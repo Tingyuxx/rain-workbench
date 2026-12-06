@@ -22,6 +22,9 @@ const DEBUG_METHODS: Record<DebugAction, string> = {
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('workbench');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem('workbench.sidebar.collapsed') === '1',
+  );
   const [result, setResult] = useState('尚未调用');
   const [hostStatus, setHostStatus] = useState('连接检查中');
   const [bundles, setBundles] = useState<BundleInfo[]>([]);
@@ -175,6 +178,22 @@ export default function App() {
     setTab('plugins');
   };
 
+  const openPlugins = (): void => {
+    setActivePluginId(null);
+    setTab('plugins');
+  };
+
+  const toggleSidebar = (): void => {
+    setSidebarCollapsed((current) => {
+      const next = !current;
+      localStorage.setItem(
+        'workbench.sidebar.collapsed',
+        next ? '1' : '0',
+      );
+      return next;
+    });
+  };
+
   return (
     <div className="app-shell">
       <WindowControls />
@@ -185,6 +204,9 @@ export default function App() {
           uiPlugins={uiPlugins}
           activePluginId={activePluginId}
           onSelectPlugin={openPlugin}
+          onOpenPlugins={openPlugins}
+          collapsed={sidebarCollapsed}
+          onToggleSidebar={toggleSidebar}
           update={update}
           hostStatus={hostStatus}
           onOpenSettings={() => setTab('settings')}
@@ -193,13 +215,10 @@ export default function App() {
         <main className="app-main">
           {tab === 'workbench' && (
             <WorkbenchPage
-              uiPlugins={uiPlugins}
               bundles={bundles}
               plugins={plugins}
               hostStatus={hostStatus}
               update={update}
-              onOpenPlugin={openPlugin}
-              onOpenSettings={() => setTab('settings')}
               onRefresh={() => void refreshSettings()}
             />
           )}
@@ -208,6 +227,7 @@ export default function App() {
             <PluginsPage
               uiPlugins={uiPlugins}
               activePlugin={activePlugin}
+              onSelectPlugin={openPlugin}
               onOpenSettings={() => setTab('settings')}
             />
           )}

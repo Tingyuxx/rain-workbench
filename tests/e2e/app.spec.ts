@@ -22,8 +22,8 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
     await expect(window.getByTestId('nav-workbench')).toBeVisible();
 
     await expect(window.getByTestId('workbench-home')).toBeVisible();
-    await expect(window.getByTestId('quick-plugin-demo')).toBeVisible();
-    await window.getByTestId('quick-plugin-demo').click();
+    await expect(window.getByTestId('nav-plugin-notes-ui')).toBeVisible();
+    await window.getByTestId('nav-plugins').click();
 
     await expect(window.getByTestId('plugin-workspace')).toBeVisible();
     const plugin = window.frameLocator('iframe.plugin-frame');

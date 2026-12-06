@@ -6,12 +6,14 @@ import type { PluginInfo } from '../types';
 interface PluginsPageProps {
   uiPlugins: PluginInfo[];
   activePlugin: PluginInfo | undefined;
+  onSelectPlugin: (id: string) => void;
   onOpenSettings: () => void;
 }
 
 export function PluginsPage({
   uiPlugins,
   activePlugin,
+  onSelectPlugin,
   onOpenSettings,
 }: PluginsPageProps) {
   if (uiPlugins.length === 0 || !activePlugin) {
@@ -21,7 +23,7 @@ export function PluginsPage({
         <EmptyState
           icon={<LayoutGrid size={22} />}
           title="没有启用的插件界面"
-          description="在设置里启用带 UI 的插件后，会出现在左侧列表。"
+          description="在设置里启用带 UI 的插件，或从工作台快捷入口打开。"
           action={
             <button className="btn primary" onClick={onOpenSettings}>
               去设置
@@ -37,7 +39,25 @@ export function PluginsPage({
       <PageHeader
         title={activePlugin.ui?.title ?? activePlugin.name ?? activePlugin.id}
         subtitle={`${activePlugin.id} · 独立源 iframe`}
-        actions={<StatusPill tone="accent">UI 插件</StatusPill>}
+        actions={
+          <>
+            {uiPlugins.length > 1 && (
+              <select
+                className="plugin-switcher"
+                data-testid="plugin-switcher"
+                value={activePlugin.id}
+                onChange={(event) => onSelectPlugin(event.target.value)}
+              >
+                {uiPlugins.map((plugin) => (
+                  <option key={plugin.id} value={plugin.id}>
+                    {plugin.ui?.title ?? plugin.id}
+                  </option>
+                ))}
+              </select>
+            )}
+            <StatusPill tone="accent">UI 插件</StatusPill>
+          </>
+        }
       />
       <div className="plugin-workspace-body">
         <PluginFrame key={activePlugin.id} plugin={activePlugin} />

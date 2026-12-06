@@ -3,12 +3,16 @@ import {
   Download,
   Home,
   LayoutGrid,
+  NotebookText,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Puzzle,
   RefreshCw,
   Settings,
   TriangleAlert,
+  type LucideIcon,
 } from 'lucide-react';
 import type { UpdateState } from '@workbench/shared/update/update';
-import { pluginColor } from '../lib/plugin-color';
 import {
   updateCompactText,
   updateTone,
@@ -16,12 +20,19 @@ import {
 } from '../lib/update';
 import type { PluginInfo, Tab } from '../types';
 
+const PLUGIN_NAV_ICONS: Record<string, LucideIcon> = {
+  'notes-ui': NotebookText,
+};
+
 interface SidebarProps {
   tab: Tab;
   onTabChange: (tab: Tab) => void;
   uiPlugins: PluginInfo[];
   activePluginId: string | null;
   onSelectPlugin: (id: string) => void;
+  onOpenPlugins: () => void;
+  collapsed: boolean;
+  onToggleSidebar: () => void;
   update: UpdateState | null;
   hostStatus: string;
   onOpenSettings: () => void;
@@ -40,6 +51,9 @@ export function Sidebar({
   uiPlugins,
   activePluginId,
   onSelectPlugin,
+  onOpenPlugins,
+  collapsed,
+  onToggleSidebar,
   update,
   hostStatus,
   onOpenSettings,
@@ -48,73 +62,89 @@ export function Sidebar({
   const summaryText = updateCompactText(update);
   const SummaryIcon = summaryIcon(tone, update?.phase);
   const hostOnline = hostStatus.includes('已连接');
+  // 需要在主导航里直接出现入口的插件
+  const sidebarPlugins = uiPlugins.filter(
+    (plugin) => plugin.ui?.slot === 'sidebar',
+  );
+  const pluginsNavActive =
+    tab === 'plugins' &&
+    !sidebarPlugins.some((plugin) => plugin.id === activePluginId);
 
   return (
-    <aside className="sidebar">
-      <div className="sidebar-brand">
-        <span className="sidebar-logo">听</span>
-        <div>
-          <strong>听雨工作台</strong>
-          <small>个人工作台</small>
+    <aside className={`sidebar${collapsed ? ' collapsed' : ''}`}>
+      <div className="sidebar-top">
+        <div className="sidebar-brand">
+          {!collapsed && <span className="sidebar-logo">听</span>}
+          <div className="sidebar-brand-text">
+            <strong>听雨工作台</strong>
+            <small>个人工作台</small>
+          </div>
         </div>
+        <button
+          className="sidebar-toggle"
+          data-testid="sidebar-toggle"
+          title={collapsed ? '展开侧边栏' : '收起侧边栏'}
+          aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'}
+          onClick={onToggleSidebar}
+        >
+          {collapsed ? (
+            <PanelLeftOpen size={16} />
+          ) : (
+            <PanelLeftClose size={16} />
+          )}
+        </button>
       </div>
 
       <nav className="sidebar-nav" aria-label="主导航">
         <button
           className={`nav-item${tab === 'workbench' ? ' active' : ''}`}
           data-testid="nav-workbench"
+          title="工作台"
           onClick={() => onTabChange('workbench')}
         >
           <Home size={18} />
-          工作台
+          <span className="nav-label">工作台</span>
         </button>
-        <button
-          className={`nav-item${tab === 'plugins' ? ' active' : ''}`}
-          data-testid="nav-plugins"
-          onClick={() => onTabChange('plugins')}
-        >
-          <LayoutGrid size={18} />
-          插件
-        </button>
-        <button
-          className={`nav-item${tab === 'settings' ? ' active' : ''}`}
-          data-testid="nav-settings"
-          onClick={() => onTabChange('settings')}
-        >
-          <Settings size={18} />
-          设置
-        </button>
-      </nav>
-
-      <div className="sidebar-section">插件</div>
-      <div className="sidebar-plugins">
-        {uiPlugins.length === 0 ? (
-          <p className="sidebar-hint">没有启用的插件界面</p>
-        ) : (
-          uiPlugins.map((plugin) => (
+        {sidebarPlugins.map((plugin) => {
+          const Icon = PLUGIN_NAV_ICONS[plugin.id] ?? Puzzle;
+          const label = plugin.ui?.title ?? plugin.id;
+          return (
             <button
               key={plugin.id}
-              className={`sidebar-plugin${
+              className={`nav-item${
                 tab === 'plugins' && activePluginId === plugin.id
                   ? ' active'
                   : ''
               }`}
               data-testid={`nav-plugin-${plugin.id}`}
+              title={label}
               onClick={() => onSelectPlugin(plugin.id)}
             >
-              <span
-                className="plugin-tile"
-                style={{ background: pluginColor(plugin.id) }}
-              >
-                {plugin.id.slice(0, 1).toUpperCase()}
-              </span>
-              <span className="plugin-name">
-                {plugin.ui?.title ?? plugin.id}
-              </span>
+              <Icon size={18} />
+              <span className="nav-label">{label}</span>
             </button>
-          ))
-        )}
-      </div>
+          );
+        })}
+
+        <button
+          className={`nav-item${pluginsNavActive ? ' active' : ''}`}
+          data-testid="nav-plugins"
+          title="插件"
+          onClick={onOpenPlugins}
+        >
+          <LayoutGrid size={18} />
+          <span className="nav-label">插件</span>
+        </button>
+        <button
+          className={`nav-item${tab === 'settings' ? ' active' : ''}`}
+          data-testid="nav-settings"
+          title="设置"
+          onClick={() => onTabChange('settings')}
+        >
+          <Settings size={18} />
+          <span className="nav-label">设置</span>
+        </button>
+      </nav>
 
       <div className="sidebar-bottom">
         <div className="sidebar-version">
@@ -122,14 +152,15 @@ export function Sidebar({
         </div>
         <button
           className={`sidebar-update tone-${tone}`}
+          title={summaryText}
           onClick={onOpenSettings}
         >
           <SummaryIcon size={14} />
-          {summaryText}
+          <span className="sidebar-update-text">{summaryText}</span>
         </button>
-        <div className="sidebar-host">
+        <div className="sidebar-host" title={hostStatus}>
           <span className={`status-dot${hostOnline ? ' online' : ''}`} />
-          {hostStatus}
+          <span className="sidebar-update-text">{hostStatus}</span>
         </div>
       </div>
     </aside>

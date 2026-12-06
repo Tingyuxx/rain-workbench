@@ -1,11 +1,4 @@
-import {
-  ArrowRight,
-  Package,
-  Plug,
-  Puzzle,
-  RefreshCw,
-  Server,
-} from 'lucide-react';
+import { Package, Plug, RefreshCw, Server } from 'lucide-react';
 import type { UpdateState } from '@workbench/shared/update/update';
 import { pluginColor } from '../lib/plugin-color';
 import {
@@ -17,13 +10,10 @@ import type { BundleInfo, PluginInfo } from '../types';
 import { Card, EmptyState, PageHeader, StatusPill } from '../components/ui';
 
 interface WorkbenchPageProps {
-  uiPlugins: PluginInfo[];
   bundles: BundleInfo[];
   plugins: PluginInfo[];
   hostStatus: string;
   update: UpdateState | null;
-  onOpenPlugin: (id: string) => void;
-  onOpenSettings: () => void;
   onRefresh: () => void;
 }
 
@@ -36,13 +26,10 @@ function greeting(): string {
 }
 
 export function WorkbenchPage({
-  uiPlugins,
   bundles,
   plugins,
   hostStatus,
   update,
-  onOpenPlugin,
-  onOpenSettings,
   onRefresh,
 }: WorkbenchPageProps) {
   const hostOnline = hostStatus.includes('已连接');
@@ -61,44 +48,6 @@ export function WorkbenchPage({
       />
 
       <div className="workbench-grid">
-        <Card title="快捷入口" extra="常用插件" className="quick-panel">
-          {uiPlugins.length === 0 ? (
-            <EmptyState
-              icon={<Puzzle size={22} />}
-              title="还没有可用的插件界面"
-              description="在设置里启用带 UI 的插件后，会出现在这里。"
-              action={
-                <button className="btn primary" onClick={onOpenSettings}>
-                  去设置
-                </button>
-              }
-            />
-          ) : (
-            <div className="quick-grid">
-              {uiPlugins.map((plugin) => (
-                <button
-                  key={plugin.id}
-                  className="quick-card"
-                  data-testid={`quick-plugin-${plugin.id}`}
-                  onClick={() => onOpenPlugin(plugin.id)}
-                >
-                  <span
-                    className="plugin-tile"
-                    style={{ background: pluginColor(plugin.id) }}
-                  >
-                    {plugin.id.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="quick-text">
-                    <strong>{plugin.ui?.title ?? plugin.id}</strong>
-                    <small>{plugin.id}</small>
-                  </span>
-                  <ArrowRight size={16} className="quick-arrow" />
-                </button>
-              ))}
-            </div>
-          )}
-        </Card>
-
         <Card title="运行状态" extra="实时" className="status-panel">
           <div className="status-list">
             <div className="status-row">

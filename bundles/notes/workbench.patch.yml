@@ -6,6 +6,7 @@
       ui:
         entry: index.html
         title: 笔记
+        slot: sidebar
         methods:
           - notes.info
           - notes.list
