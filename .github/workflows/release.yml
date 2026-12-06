@@ -26,6 +26,16 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
+      - name: Cache Electron and builder tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            electron-${{ runner.os }}-
+
       - name: Install dependencies
         shell: pwsh
         run: |

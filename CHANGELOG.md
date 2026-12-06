@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 变更
+
+- Release 工作流缓存 Electron 与 electron-builder 工具，缩短云端打包时间
+
 ## [v2026.12.06.4] - 2026-12-06
 
 ### 变更

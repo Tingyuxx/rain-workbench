@@ -46,6 +46,12 @@ git push origin vYYYY.MM.DD.N
 
 日常发版不需要在本地构建安装包，Release 里的产物就是云端构建的那一份。只有改动打包配置、依赖、更新逻辑，或需要提前验证安装包时，才建议本地执行一次 `pnpm package:win`。
 
+## 发布速度
+
+- 本地 `pnpm release` 与推送只需几秒；主要耗时在 GitHub Actions 的 Windows 云端构建，约 2 分钟。
+- Release 工作流已缓存 Electron 与 electron-builder 工具，首次运行可能是冷缓存，后续发版会更快。
+- 小改动建议先在本地开发版验证，攒几个改动发一次版；不必为每个微调单独发版。
+
 ## Release 说明模板
 
 ```markdown
