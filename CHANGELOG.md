@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [v2026.12.06.2] - 2026-12-06
+
 ### 新增
 
 - 应用自动更新（`electron-updater`）：安装版启动 5 秒后自动检查 GitHub Release
