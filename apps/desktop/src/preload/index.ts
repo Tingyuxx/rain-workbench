@@ -21,8 +21,37 @@ const update = {
   },
 };
 
+const windowControls = {
+  minimize: (): void => {
+    ipcRenderer.send('workbench:window:minimize');
+  },
+  toggleMaximize: (): void => {
+    ipcRenderer.send('workbench:window:toggle-maximize');
+  },
+  close: (): void => {
+    ipcRenderer.send('workbench:window:close');
+  },
+  isMaximized: (): Promise<boolean> =>
+    ipcRenderer.invoke('workbench:window:is-maximized'),
+  onMaximizedChange: (
+    listener: (maximized: boolean) => void,
+  ): (() => void) => {
+    const handler = (
+      _event: IpcRendererEvent,
+      maximized: boolean,
+    ): void => {
+      listener(maximized);
+    };
+    ipcRenderer.on('workbench:window:maximized', handler);
+    return () => {
+      ipcRenderer.removeListener('workbench:window:maximized', handler);
+    };
+  },
+};
+
 contextBridge.exposeInMainWorld('workbench', {
   invoke: (method: string, params?: unknown): Promise<unknown> =>
     ipcRenderer.invoke('workbench:invoke', method, params),
   update,
+  window: windowControls,
 });

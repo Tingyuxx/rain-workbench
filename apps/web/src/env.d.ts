@@ -13,6 +13,15 @@ declare global {
         install: () => Promise<UpdateState>;
         onState: (listener: (state: UpdateState) => void) => () => void;
       };
+      window?: {
+        minimize: () => void;
+        toggleMaximize: () => void;
+        close: () => void;
+        isMaximized: () => Promise<boolean>;
+        onMaximizedChange: (
+          listener: (maximized: boolean) => void,
+        ) => () => void;
+      };
     };
   }
 }

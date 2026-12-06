@@ -1,0 +1,96 @@
+import type { ReactNode } from 'react';
+
+interface CardProps {
+  title?: string;
+  extra?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}
+
+export function Card({ title, extra, className, children }: CardProps) {
+  return (
+    <section className={`card${className ? ` ${className}` : ''}`}>
+      {(title || extra) && (
+        <div className="card-header">
+          {title ? <h2>{title}</h2> : <span />}
+          {extra ? <div className="card-extra">{extra}</div> : null}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+interface PageHeaderProps {
+  title: string;
+  subtitle?: string;
+  actions?: ReactNode;
+}
+
+export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
+  return (
+    <header className="page-header">
+      <div>
+        <h1>{title}</h1>
+        {subtitle && <p>{subtitle}</p>}
+      </div>
+      {actions && <div className="page-actions">{actions}</div>}
+    </header>
+  );
+}
+
+interface SwitchProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+}
+
+export function Switch({ checked, onChange, label }: SwitchProps) {
+  return (
+    <label className="switch">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        aria-label={label}
+      />
+      <span className="switch-track">
+        <span className="switch-thumb" />
+      </span>
+    </label>
+  );
+}
+
+type PillTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
+
+interface StatusPillProps {
+  tone?: PillTone;
+  children: ReactNode;
+}
+
+export function StatusPill({ tone = 'neutral', children }: StatusPillProps) {
+  return <span className={`pill pill-${tone}`}>{children}</span>;
+}
+
+interface EmptyStateProps {
+  icon?: ReactNode;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}
+
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+}: EmptyStateProps) {
+  return (
+    <div className="empty-state">
+      {icon && <div className="empty-icon">{icon}</div>}
+      <strong>{title}</strong>
+      {description && <p>{description}</p>}
+      {action}
+    </div>
+  );
+}

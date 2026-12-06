@@ -1,4 +1,13 @@
-import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  net,
+  protocol,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+} from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { fork, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
@@ -203,10 +212,15 @@ function registerPluginProtocol(): void {
 
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
-    width: 1100,
-    height: 720,
+    width: 1200,
+    height: 800,
+    minWidth: 960,
+    minHeight: 640,
     show: false,
     title: '听雨工作台',
+    backgroundColor: '#f3f3f3',
+    frame: false,
+    thickFrame: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -215,6 +229,17 @@ function createWindow(): BrowserWindow {
       webSecurity: true,
     },
   });
+
+  const notifyMaximized = (): void => {
+    if (!window.isDestroyed()) {
+      window.webContents.send(
+        'workbench:window:maximized',
+        window.isMaximized(),
+      );
+    }
+  };
+  window.on('maximize', notifyMaximized);
+  window.on('unmaximize', notifyMaximized);
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => {
@@ -232,6 +257,7 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(async () => {
+  Menu.setApplicationMenu(null);
   registerPluginProtocol();
 
   autoUpdater.logger = console;
@@ -243,6 +269,31 @@ app.whenReady().then(async () => {
   registerUpdateIpc({
     service: updateService,
     getWindow: () => mainWindow,
+  });
+
+  const isTrustedWindowSender = (
+    event: IpcMainEvent | IpcMainInvokeEvent,
+  ): boolean =>
+    !!mainWindow &&
+    !mainWindow.isDestroyed() &&
+    event.senderFrame === mainWindow.webContents.mainFrame;
+
+  ipcMain.on('workbench:window:minimize', (event) => {
+    if (isTrustedWindowSender(event)) mainWindow?.minimize();
+  });
+  ipcMain.on('workbench:window:toggle-maximize', (event) => {
+    if (!isTrustedWindowSender(event) || !mainWindow) return;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  });
+  ipcMain.on('workbench:window:close', (event) => {
+    if (isTrustedWindowSender(event)) mainWindow?.close();
+  });
+  ipcMain.handle('workbench:window:is-maximized', (event) => {
+    if (!isTrustedWindowSender(event)) {
+      throw new Error('unauthorized sender');
+    }
+    return mainWindow?.isMaximized() ?? false;
   });
 
   ipcMain.handle(

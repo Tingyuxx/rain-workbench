@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { _electron as electron, expect, test } from '@playwright/test';
 
-test('M3: navigation, plugin UI, settings and patch persistence', async () => {
+test('Fluent UI: sidebar, plugin workspace, settings and update panel', async () => {
   const profileDir = path.resolve('test-results/e2e-profile');
   fs.rmSync(profileDir, { recursive: true, force: true });
 
@@ -18,44 +18,20 @@ test('M3: navigation, plugin UI, settings and patch persistence', async () => {
     const window = await app.firstWindow();
 
     await expect(window).toHaveTitle('听雨工作台');
+    await expect(window.getByTestId('app-titlebar')).toBeVisible();
+    await expect(window.getByTestId('nav-workbench')).toBeVisible();
 
-    await window.getByRole('button', { name: '调用 app.ping' }).click();
-    await expect(window.locator('.result')).toContainText('"pong": true');
-    await expect(window.locator('.result')).toContainText('来自 bundle');
+    await expect(window.getByTestId('workbench-home')).toBeVisible();
+    await expect(window.getByTestId('quick-plugin-demo')).toBeVisible();
+    await window.getByTestId('quick-plugin-demo').click();
 
-    await window.getByRole('button', { name: '调用 app.greet' }).click();
-    await expect(window.locator('.result')).toContainText('"from": "greeter"');
-    await expect(window.locator('.result')).toContainText(
-      '"greeting": "来自 bundle"',
-    );
-
-    await window.getByRole('button', { name: '调用 worker.echo' }).click();
-    await expect(window.locator('.result')).toContainText('"pid"');
-    const firstPid = (
-      JSON.parse(await window.locator('.result').innerText()) as {
-        result?: { pid?: number };
-      }
-    ).result?.pid;
-
-    await window.getByRole('button', { name: '让 worker 崩溃' }).click();
-    await window.waitForTimeout(2000);
-    await window.getByRole('button', { name: '调用 worker.echo' }).click();
-    await expect(window.locator('.result')).toContainText('"pid"');
-    const secondPid = (
-      JSON.parse(await window.locator('.result').innerText()) as {
-        result?: { pid?: number };
-      }
-    ).result?.pid;
-
-    expect(secondPid).not.toBe(firstPid);
-
-    await window.getByRole('button', { name: '插件', exact: true }).click();
+    await expect(window.getByTestId('plugin-workspace')).toBeVisible();
     const plugin = window.frameLocator('iframe.plugin-frame');
     await plugin.getByRole('button', { name: '经宿主调用 app.ping' }).click();
     await expect(plugin.locator('#output')).toContainText('"pong": true');
     await expect(plugin.locator('#output')).toContainText('来自 bundle');
 
-    await window.getByRole('button', { name: '设置', exact: true }).click();
+    await window.getByTestId('nav-settings').click();
     await expect(window.getByTestId('update-version')).toHaveText(
       /^v\d{4}\.\d{2}\.\d{2}\.\d+$/,
     );
@@ -66,6 +42,7 @@ test('M3: navigation, plugin UI, settings and patch persistence', async () => {
     await expect(window.getByTestId('update-status')).toHaveText(
       '开发环境不检查更新',
     );
+
     await expect(window.getByTestId('bundle-example-ping')).toBeVisible();
     await expect(window.getByTestId('bundle-example-shared')).toBeVisible();
     await expect(window.getByTestId('plugin-ping')).toBeVisible();
@@ -81,6 +58,35 @@ test('M3: navigation, plugin UI, settings and patch persistence', async () => {
       'utf8',
     );
     expect(patch).toContain('disabled: true');
+
+    await window.getByTestId('dev-tools').locator('summary').click();
+
+    await window.getByRole('button', { name: '调用 app.ping' }).click();
+    await expect(window.locator('.dev-result')).toContainText('"pong": true');
+    await expect(window.locator('.dev-result')).toContainText('来自 bundle');
+
+    await window.getByRole('button', { name: '调用 app.greet' }).click();
+    await expect(window.locator('.dev-result')).toContainText('"from": "greeter"');
+
+    await window.getByRole('button', { name: '调用 worker.echo' }).click();
+    await expect(window.locator('.dev-result')).toContainText('"pid"');
+    const firstPid = (
+      JSON.parse(await window.locator('.dev-result').innerText()) as {
+        result?: { pid?: number };
+      }
+    ).result?.pid;
+
+    await window.getByRole('button', { name: '让 worker 崩溃' }).click();
+    await window.waitForTimeout(2000);
+    await window.getByRole('button', { name: '调用 worker.echo' }).click();
+    await expect(window.locator('.dev-result')).toContainText('"pid"');
+    const secondPid = (
+      JSON.parse(await window.locator('.dev-result').innerText()) as {
+        result?: { pid?: number };
+      }
+    ).result?.pid;
+
+    expect(secondPid).not.toBe(firstPid);
   } finally {
     await app.close();
   }
