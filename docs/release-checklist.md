@@ -2,12 +2,17 @@
 
 ## 本地准备
 
+日常发版只跑本地门禁；本地打包是可选项，仅在改动打包配置、依赖或更新逻辑时执行。
+
 - [ ] `pnpm install --frozen-lockfile` 通过
 - [ ] `pnpm typecheck:host` 通过
 - [ ] `pnpm typecheck:web` 通过
 - [ ] `pnpm lint` 通过
 - [ ] `pnpm test --run` 通过
 - [ ] `pnpm test:e2e` 通过
+
+以下为可选的本地打包检查：
+
 - [ ] `pnpm package:win` 成功，`release/` 下有安装包、blockmap 与 `latest.yml`
 - [ ] `release/win-unpacked/resources/host/echo-worker.js` 存在
 - [ ] `release/win-unpacked/resources/bundles/` 存在
@@ -36,7 +41,8 @@
 - [ ] `CHANGELOG.md` 的 `## [Unreleased]` 已写好
 - [ ] `pnpm release` 生成时间版本 tag
 - [ ] 推送 `main` 与 tag
-- [ ] GitHub Actions Release 成功
+- [ ] GitHub Actions Release 成功（Release 资产由云端构建，不需要本地安装包）
 - [ ] Release 页面包含安装包、blockmap、`latest.yml`、`SHA256SUMS.txt`、完整中文说明
+- [ ] 需要冒烟时，下载 Release 里的安装包验证（与本地打包版二选一）
 - [ ] 安装上一版本后发布新版本，设置页能发现、下载并安装更新
 - [ ] 记录首次发布版本号与日期

@@ -35,14 +35,16 @@ git push origin main
 git push origin vYYYY.MM.DD.N
 ```
 
-推送 tag 后，GitHub Actions 的 `release.yml` 会在 `windows-latest` 上：
+推送 tag 后，GitHub Actions 的 `release.yml` 会在 `windows-latest` 上完成全部构建与发布：
 
 1. 安装依赖；
-2. 执行 `pnpm -r --if-present run build`；
-3. 执行 `pnpm -r --if-present run package:win`（M0 后配置 electron-builder）；
+2. 执行 `pnpm package:win`（内部先 `pnpm build`，再由 electron-builder 打包，`--publish never`）；
+3. 校验 `release/latest.yml` 与 `release/win-unpacked/resources/app-update.yml`；
 4. 生成 `release/SHA256SUMS.txt`；
 5. 从 `CHANGELOG.md` 提取当前版本说明；
-6. 创建 GitHub Release 并上传 `release/` 下的安装包与校验和。
+6. 创建 GitHub Release 并上传安装包、blockmap、`latest.yml` 与校验和。
+
+日常发版不需要在本地构建安装包，Release 里的产物就是云端构建的那一份。只有改动打包配置、依赖、更新逻辑，或需要提前验证安装包时，才建议本地执行一次 `pnpm package:win`。
 
 ## Release 说明模板
 
