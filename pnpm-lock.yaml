@@ -92,6 +92,8 @@ importers:
 
   bundles/example-shared: {}
 
+  bundles/media-poc: {}
+
   bundles/notes: {}
 
 packages:

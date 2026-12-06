@@ -1,0 +1,13 @@
+- insert:
+    - id: media-store
+      name: "@workbench/plugin-media-store"
+    - id: media-poc
+      name: "@workbench/plugin-media-poc"
+      ui:
+        entry: index.html
+        title: 媒体试玩
+        slot: sidebar
+        methods:
+          - media.import
+          - media.list
+          - media.delete

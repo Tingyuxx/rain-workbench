@@ -21,6 +21,7 @@ import {
 } from './profile-store';
 import { demoUiPlugin } from './demo-ui-plugin';
 import { greeterPlugin } from './greeter-plugin';
+import { mediaStorePlugin } from './media-store';
 import { notesStorePlugin } from './notes-store';
 import { notesUiPlugin } from './notes-ui-plugin';
 import { pingPlugin } from './ping-plugin';
@@ -32,6 +33,7 @@ const pluginRegistry: Record<string, KernelPlugin> = {
   '@workbench/plugin-demo-ui': demoUiPlugin,
   '@workbench/plugin-notes-store': notesStorePlugin,
   '@workbench/plugin-notes-ui': notesUiPlugin,
+  '@workbench/plugin-media-store': mediaStorePlugin,
 };
 
 const toggleSchema = z.object({
@@ -188,6 +190,9 @@ async function main(): Promise<void> {
     'notes.search': (params) => kernel.invoke('notes.search', params),
     'notes.links': (params) => kernel.invoke('notes.links', params),
     'notes.resolve': (params) => kernel.invoke('notes.resolve', params),
+    'media.import': (params) => kernel.invoke('media.import', params),
+    'media.list': (params) => kernel.invoke('media.list', params),
+    'media.delete': (params) => kernel.invoke('media.delete', params),
 
     'bundle.list': () => {
       const profile = readProfile(profileDir, bundleIds);

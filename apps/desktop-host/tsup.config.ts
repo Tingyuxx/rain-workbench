@@ -8,12 +8,13 @@ export default defineConfig({
   },
   outDir: 'apps/desktop-host/dist',
   format: ['cjs'],
-  target: 'node22',
+  target: 'node24',
   platform: 'node',
   bundle: true,
   splitting: false,
   clean: true,
   sourcemap: true,
+  external: ['node:sqlite'],
   noExternal: ['cordis', 'cosmokit', '@standard-schema/spec', 'zod', 'yaml'],
   esbuildOptions(options) {
     options.alias = {

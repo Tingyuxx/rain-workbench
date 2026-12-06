@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>媒体试玩</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 16px 20px;
+        font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+        background: #fff;
+        color: #1b1b1b;
+        font-size: 13px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      h1 {
+        margin: 0 10px 0 0;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .tabs {
+        display: flex;
+        gap: 2px;
+        padding: 2px;
+        background: #f1f1f1;
+        border-radius: 6px;
+      }
+      .tab {
+        padding: 5px 12px;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: #555;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .tab.active {
+        background: #fff;
+        color: #0067c0;
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+      }
+      .spacer {
+        flex: 1;
+      }
+      label.import {
+        display: inline-flex;
+        align-items: center;
+        height: 30px;
+        padding: 0 11px;
+        border: 1px solid #0067c0;
+        border-radius: 5px;
+        background: #0067c0;
+        color: #fff;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      label.import input {
+        display: none;
+      }
+      .ghost {
+        height: 30px;
+        padding: 0 10px;
+        border: 1px solid #d6d6d6;
+        border-radius: 5px;
+        background: #fff;
+        color: #444;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .status {
+        margin: 0 0 12px;
+        padding: 7px 10px;
+        border-radius: 5px;
+        background: #f7f7f7;
+        color: #666;
+        font-size: 12px;
+      }
+      .status.error {
+        background: #fde7e9;
+        color: #c42b1c;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 10px;
+      }
+      .card {
+        padding: 0;
+        border: 1px solid #e5e5e5;
+        border-radius: 6px;
+        background: #fafafa;
+        overflow: hidden;
+        text-align: left;
+        cursor: pointer;
+      }
+      .card:hover {
+        border-color: #cfe0f3;
+      }
+      .card.selected {
+        border-color: #0067c0;
+        box-shadow: 0 0 0 1px #0067c0;
+      }
+      .card .preview {
+        width: 100%;
+        height: 110px;
+        display: grid;
+        place-items: center;
+        background: #eee;
+        color: #888;
+        object-fit: cover;
+      }
+      .card .meta {
+        padding: 6px 8px;
+      }
+      .card strong {
+        display: block;
+        overflow: hidden;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .card small {
+        color: #777;
+        font-size: 10.5px;
+      }
+      .empty {
+        padding: 30px 10px;
+        color: #777;
+        text-align: center;
+      }
+      .detail {
+        margin-top: 16px;
+        padding: 12px;
+        border: 1px solid #e5e5e5;
+        border-radius: 8px;
+        background: #fff;
+      }
+      .detail h2 {
+        margin: 0 0 8px;
+        font-size: 14px;
+      }
+      .detail video,
+      .detail img {
+        max-width: 100%;
+        max-height: 420px;
+        border-radius: 6px;
+        background: #000;
+      }
+      .detail img {
+        background: #f2f2f2;
+      }
+      .detail .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 8px;
+        color: #777;
+        font-size: 11.5px;
+      }
+      .danger {
+        margin-left: auto;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid #d6d6d6;
+        border-radius: 4px;
+        background: #fff;
+        color: #c42b1c;
+        font-size: 11.5px;
+        cursor: pointer;
+      }
+      code {
+        font-size: 10.5px;
+        word-break: break-all;
+      }
+    </style>
+  </head>
+  <body data-testid="media-app">
+    <header>
+      <h1>媒体试玩</h1>
+      <div class="tabs">
+        <button class="tab active" data-kind="image" data-testid="media-tab-image">图片</button>
+        <button class="tab" data-kind="video" data-testid="media-tab-video">视频</button>
+      </div>
+      <span class="spacer"></span>
+      <label class="import">
+        导入文件
+        <input id="file" type="file" data-testid="media-file-input" />
+      </label>
+      <button class="ghost" id="refresh" data-testid="media-refresh">刷新</button>
+    </header>
+
+    <p class="status" id="status" data-testid="media-status">正在加载…</p>
+    <div class="grid" id="grid" data-testid="media-grid"></div>
+    <div id="detail"></div>
+
+    <script>
+      const nonce = new URLSearchParams(location.search).get('nonce') || '';
+      const statusEl = document.getElementById('status');
+      const gridEl = document.getElementById('grid');
+      const detailEl = document.getElementById('detail');
+      const fileInput = document.getElementById('file');
+      let kind = 'image';
+      let assets = [];
+      let selectedId = null;
+      let nextId = 0;
+      const pending = new Map();
+
+      window.addEventListener('message', (event) => {
+        const data = event.data || {};
+        if (data.source !== 'host' || data.nonce !== nonce || !data.requestId) return;
+        const waiter = pending.get(data.requestId);
+        if (!waiter) return;
+        pending.delete(data.requestId);
+        clearTimeout(waiter.timer);
+        if (data.response && data.response.error) {
+          waiter.reject(new Error(data.response.error.message || '调用失败'));
+        } else {
+          waiter.resolve(data.response ? data.response.result : undefined);
+        }
+      });
+
+      function invoke(method, params) {
+        if (!nonce) return Promise.reject(new Error('缺少 nonce'));
+        const id = String(++nextId);
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            pending.delete(id);
+            reject(new Error('调用超时：' + method));
+          }, 30000);
+          pending.set(id, { resolve, reject, timer });
+          parent.postMessage(
+            { source: 'plugin', nonce, request: { id, method, params } },
+            '*',
+          );
+        });
+      }
+
+      function setStatus(text, isError) {
+        statusEl.textContent = text;
+        statusEl.className = 'status' + (isError ? ' error' : '');
+      }
+
+      function formatSize(bytes) {
+        if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+        if (bytes >= 1024) return (bytes / 1024).toFixed(0) + ' KB';
+        return bytes + ' B';
+      }
+
+      function escapeHtml(text) {
+        return String(text).replace(/[&<>"']/g, (c) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+        })[c]);
+      }
+
+      function renderList() {
+        gridEl.textContent = '';
+        if (!assets.length) {
+          const empty = document.createElement('p');
+          empty.className = 'empty';
+          empty.textContent = kind === 'image' ? '还没有图片，先导入一张' : '还没有视频，先导入一段';
+          empty.style.gridColumn = '1 / -1';
+          gridEl.appendChild(empty);
+          return;
+        }
+        for (const asset of assets) {
+          const card = document.createElement('button');
+          card.className = 'card' + (asset.id === selectedId ? ' selected' : '');
+          card.dataset.testid = 'media-asset-' + asset.id;
+          card.addEventListener('click', () => select(asset.id));
+          if (asset.kind === 'image') {
+            const img = document.createElement('img');
+            img.className = 'preview';
+            img.loading = 'lazy';
+            img.alt = asset.title;
+            img.src = asset.url;
+            card.appendChild(img);
+          } else {
+            const preview = document.createElement('div');
+            preview.className = 'preview';
+            preview.textContent = '▶ 视频';
+            card.appendChild(preview);
+          }
+          const meta = document.createElement('div');
+          meta.className = 'meta';
+          meta.innerHTML =
+            '<strong>' + escapeHtml(asset.title) + '</strong>' +
+            '<small>' + formatSize(asset.size) + '</small>';
+          card.appendChild(meta);
+          gridEl.appendChild(card);
+        }
+      }
+
+      function renderDetail() {
+        detailEl.textContent = '';
+        const asset = assets.find((item) => item.id === selectedId);
+        if (!asset) return;
+
+        const box = document.createElement('div');
+        box.className = 'detail';
+        box.dataset.testid = 'media-detail';
+
+        const title = document.createElement('h2');
+        title.textContent = asset.title;
+        box.appendChild(title);
+
+        if (asset.kind === 'video') {
+          const video = document.createElement('video');
+          video.controls = true;
+          video.preload = 'metadata';
+          video.src = asset.url;
+          video.dataset.testid = 'media-video';
+          box.appendChild(video);
+        } else {
+          const img = document.createElement('img');
+          img.src = asset.url;
+          img.alt = asset.title;
+          img.dataset.testid = 'media-image';
+          box.appendChild(img);
+        }
+
+        const row = document.createElement('div');
+        row.className = 'row';
+        const info = document.createElement('span');
+        info.innerHTML =
+          escapeHtml(asset.mime) + ' · ' + formatSize(asset.size) +
+          ' · <code>' + escapeHtml(asset.url) + '</code>';
+        row.appendChild(info);
+
+        const remove = document.createElement('button');
+        remove.className = 'danger';
+        remove.textContent = '删除';
+        remove.dataset.testid = 'media-delete';
+        remove.addEventListener('click', async () => {
+          remove.disabled = true;
+          try {
+            await invoke('media.delete', { id: asset.id });
+            selectedId = null;
+            await load();
+            setStatus('已删除');
+          } catch (error) {
+            remove.disabled = false;
+            setStatus(String(error.message || error), true);
+          }
+        });
+        row.appendChild(remove);
+        box.appendChild(row);
+        detailEl.appendChild(box);
+      }
+
+      function select(id) {
+        selectedId = id;
+        renderList();
+        renderDetail();
+      }
+
+      async function load() {
+        try {
+          const result = await invoke('media.list', { kind });
+          assets = (result && result.assets) || [];
+          setStatus(
+            (kind === 'image' ? '图片' : '视频') + '：' + assets.length + ' 个',
+          );
+          if (selectedId && !assets.some((item) => item.id === selectedId)) {
+            selectedId = null;
+          }
+          renderList();
+          renderDetail();
+        } catch (error) {
+          setStatus(String(error.message || error), true);
+        }
+      }
+
+      document.querySelectorAll('.tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          kind = tab.dataset.kind;
+          selectedId = null;
+          document.querySelectorAll('.tab').forEach((item) => {
+            item.classList.toggle('active', item === tab);
+          });
+          fileInput.accept = kind === 'image' ? 'image/*' : 'video/*';
+          load();
+        });
+      });
+
+      fileInput.accept = 'image/*';
+      fileInput.addEventListener('change', async () => {
+        const file = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        if (!file) return;
+        setStatus('正在导入 ' + file.name + '…');
+        try {
+          const data = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(reader.error || new Error('读取失败'));
+            reader.readAsDataURL(file);
+          });
+          const asset = await invoke('media.import', {
+            kind,
+            name: file.name,
+            mime: file.type || (kind === 'image' ? 'image/png' : 'video/mp4'),
+            data,
+          });
+          selectedId = asset.id;
+          await load();
+          setStatus('已导入：' + asset.title);
+        } catch (error) {
+          setStatus(String(error.message || error), true);
+        }
+      });
+
+      document.getElementById('refresh').addEventListener('click', load);
+      load();
+    </script>
+  </body>
+</html>

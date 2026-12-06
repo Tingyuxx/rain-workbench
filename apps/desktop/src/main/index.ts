@@ -10,13 +10,21 @@ import {
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { fork, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import {
   ErrorCodes,
   fail,
   type RpcResponse,
 } from '@workbench/shared/protocol/envelope';
+import {
+  MEDIA_SCHEME,
+  mediaContentType,
+  parseRange,
+  resolveMediaFile,
+} from './media-assets';
 import {
   isValidPluginId,
   resolvePluginAsset,
@@ -35,6 +43,16 @@ protocol.registerSchemesAsPrivileged([
       secure: true,
       supportFetchAPI: true,
       corsEnabled: true,
+    },
+  },
+  {
+    scheme: MEDIA_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
     },
   },
 ]);
@@ -74,6 +92,13 @@ function rejectPending(error: Error): void {
   }
 }
 
+function profileDirPath(): string {
+  return (
+    process.env.WORKBENCH_PROFILE_DIR ??
+    path.join(app.getPath('userData'), 'profile')
+  );
+}
+
 function startHost(): Promise<void> {
   if (hostReady) return hostReady;
 
@@ -85,9 +110,7 @@ function startHost(): Promise<void> {
         WORKBENCH_BUNDLES_DIR: isDev
           ? path.resolve(projectRoot, 'bundles')
           : path.join(process.resourcesPath, 'bundles'),
-        WORKBENCH_PROFILE_DIR:
-          process.env.WORKBENCH_PROFILE_DIR ??
-          path.join(app.getPath('userData'), 'profile'),
+        WORKBENCH_PROFILE_DIR: profileDirPath(),
       },
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     });
@@ -218,7 +241,7 @@ function registerPluginProtocol(): void {
       const headers = new Headers(response.headers);
       headers.set(
         'Content-Security-Policy',
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'",
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: workbench-media:; media-src workbench-media:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'",
       );
       const contentType =
         pluginContentTypes[path.extname(filePath).toLowerCase()];
@@ -231,6 +254,66 @@ function registerPluginProtocol(): void {
     } catch {
       return new Response('Not found', { status: 404 });
     }
+  });
+}
+
+function registerMediaProtocol(): void {
+  const mediaRoot = path.join(
+    profileDirPath(),
+    'data',
+    'media-store',
+    'media',
+  );
+
+  protocol.handle(MEDIA_SCHEME, async (request) => {
+    const filePath = resolveMediaFile(mediaRoot, request.url);
+    if (!filePath) return new Response('Not found', { status: 404 });
+
+    let stat: fs.Stats;
+    try {
+      stat = await fs.promises.stat(filePath);
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+    if (!stat.isFile()) return new Response('Not found', { status: 404 });
+
+    const contentType = mediaContentType(filePath);
+    const headers = new Headers({
+      'Content-Type': contentType ?? 'application/octet-stream',
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'private, max-age=3600',
+    });
+
+    const range = parseRange(request.headers.get('range'), stat.size);
+    if (range === 'invalid') {
+      return new Response('Range Not Satisfiable', {
+        status: 416,
+        headers: { 'Content-Range': `bytes */${stat.size}` },
+      });
+    }
+
+    if (range) {
+      headers.set('Content-Length', String(range.end - range.start + 1));
+      headers.set(
+        'Content-Range',
+        `bytes ${range.start}-${range.end}/${stat.size}`,
+      );
+      const stream = fs.createReadStream(filePath, {
+        start: range.start,
+        end: range.end,
+      });
+      return new Response(Readable.toWeb(stream) as unknown as ReadableStream, {
+        status: 206,
+        headers,
+      });
+    }
+
+    headers.set('Content-Length', String(stat.size));
+    const stream = fs.createReadStream(filePath);
+    return new Response(Readable.toWeb(stream) as unknown as ReadableStream, {
+      status: 200,
+      headers,
+    });
   });
 }
 
@@ -294,6 +377,7 @@ function createWindow(): BrowserWindow {
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   registerPluginProtocol();
+  registerMediaProtocol();
 
   autoUpdater.logger = console;
   const updateService = new UpdateService({
