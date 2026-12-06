@@ -11,9 +11,9 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Tingyuxx/听雨工作台.git"
+    "url": "https://github.com/Tingyuxx/rain-workbench.git"
   },
-  "homepage": "https://github.com/Tingyuxx/听雨工作台",
+  "homepage": "https://github.com/Tingyuxx/rain-workbench",
   "scripts": {
     "version:next": "node scripts/next-version.mjs",
     "release": "node scripts/release.mjs",
