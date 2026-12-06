@@ -18,6 +18,9 @@ bundles/*/dist/
 packages/*/dist/
 apps/*/dist/
 
+# generated notes plugin UI
+apps/desktop/resources/plugins/notes-ui/
+
 # logs
 *.log
 npm-debug.log*

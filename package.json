@@ -16,9 +16,10 @@
   },
   "homepage": "https://github.com/Tingyuxx/rain-workbench",
   "scripts": {
-    "dev": "pnpm build:host && electron-vite dev",
-    "build": "pnpm build:host && electron-vite build",
+    "dev": "pnpm build:host && pnpm build:notes-ui && electron-vite dev",
+    "build": "pnpm build:host && pnpm build:notes-ui && electron-vite build",
     "build:host": "tsup --config apps/desktop-host/tsup.config.ts",
+    "build:notes-ui": "vite build --config apps/notes-ui/vite.config.ts",
     "package:win": "pnpm build && electron-builder --win nsis --publish never --config electron-builder.yml",
     "typecheck:host": "tsc -p tsconfig.host.json --noEmit",
     "typecheck:web": "tsc -p tsconfig.web.json --noEmit",
@@ -41,6 +42,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@milkdown/crepe": "7.23.1",
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",

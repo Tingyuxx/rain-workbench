@@ -21,6 +21,8 @@ import {
 } from './profile-store';
 import { demoUiPlugin } from './demo-ui-plugin';
 import { greeterPlugin } from './greeter-plugin';
+import { notesStorePlugin } from './notes-store';
+import { notesUiPlugin } from './notes-ui-plugin';
 import { pingPlugin } from './ping-plugin';
 import { WorkerSupervisor } from './worker-supervisor';
 
@@ -28,6 +30,8 @@ const pluginRegistry: Record<string, KernelPlugin> = {
   '@workbench/plugin-ping': pingPlugin,
   '@workbench/plugin-greeter': greeterPlugin,
   '@workbench/plugin-demo-ui': demoUiPlugin,
+  '@workbench/plugin-notes-store': notesStorePlugin,
+  '@workbench/plugin-notes-ui': notesUiPlugin,
 };
 
 const toggleSchema = z.object({
@@ -44,6 +48,13 @@ const bundleIds = bundles.map((bundle) => bundle.id);
 const workerSupervisor = new WorkerSupervisor();
 
 type PluginConfigStore = Map<string, Record<string, unknown>>;
+
+// 插件 id 用作数据目录名，只允许安全字符，防止路径穿越
+const safeIdPattern = /^[A-Za-z0-9._-]+$/;
+
+function isSafePluginId(id: string): boolean {
+  return safeIdPattern.test(id) && id !== '.' && id !== '..';
+}
 
 function createLogger(pluginId: string) {
   const prefix = `[plugin:${pluginId}]`;
@@ -141,10 +152,15 @@ async function main(): Promise<void> {
         throw new Error(`plugin module not found: ${row.name}`);
       }
 
+      if (!isSafePluginId(row.id)) {
+        throw new Error(`plugin id 非法：${row.id}`);
+      }
+
       await kernel.load(plugin, {
         ...row.config,
         logger,
         configService,
+        dataDir: path.join(profileDir, 'data', row.id),
       });
     },
   });
@@ -163,6 +179,13 @@ async function main(): Promise<void> {
     'app.greet': (params) => kernel.invoke('app.greet', params),
     'worker.echo': (params) => kernel.invoke('worker.echo', params),
     'worker.crash': (params) => kernel.invoke('worker.crash', params),
+    'notes.info': (params) => kernel.invoke('notes.info', params),
+    'notes.list': (params) => kernel.invoke('notes.list', params),
+    'notes.read': (params) => kernel.invoke('notes.read', params),
+    'notes.create': (params) => kernel.invoke('notes.create', params),
+    'notes.save': (params) => kernel.invoke('notes.save', params),
+    'notes.delete': (params) => kernel.invoke('notes.delete', params),
+    'notes.search': (params) => kernel.invoke('notes.search', params),
 
     'bundle.list': () => {
       const profile = readProfile(profileDir, bundleIds);

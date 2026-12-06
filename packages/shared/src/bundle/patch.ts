@@ -7,6 +7,7 @@ const uiSchema = z.object({
   entry: z.string().min(1),
   title: z.string().min(1).optional(),
   slot: z.string().min(1).optional(),
+  methods: z.array(z.string().min(1)).optional(),
 });
 
 const kindSchema = z.enum(['host', 'worker', 'ui']);
@@ -43,6 +44,7 @@ export interface UiContribution {
   entry: string;
   title?: string;
   slot?: string;
+  methods?: string[];
 }
 
 export interface PluginRow {

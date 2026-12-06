@@ -8,6 +8,8 @@
   "include": [
     "apps/web/src/**/*.ts",
     "apps/web/src/**/*.tsx",
+    "apps/notes-ui/src/**/*.ts",
+    "apps/notes-ui/src/**/*.tsx",
     "packages/shared/src/**/*.ts",
     "tests/web/**/*.ts"
   ]

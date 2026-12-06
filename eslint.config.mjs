@@ -10,6 +10,7 @@ export default tseslint.config(
       '**/out/**',
       '**/release/**',
       '**/coverage/**',
+      'apps/desktop/resources/plugins/notes-ui/**',
     ],
   },
   js.configs.recommended,

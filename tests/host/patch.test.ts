@@ -185,6 +185,23 @@ describe('bundle patch', () => {
     });
   });
 
+  it('carries ui method allowlist through resolution', () => {
+    const result = resolveComposition([
+      parsePatch(`
+- insert:
+    - id: notes-ui
+      name: plugin-notes-ui
+      ui:
+        entry: index.html
+        methods:
+          - notes.list
+          - notes.save
+`),
+    ]);
+
+    expect(result.rows[0].ui?.methods).toEqual(['notes.list', 'notes.save']);
+  });
+
   it('carries plugin kind through resolution', () => {
     const result = resolveComposition([
       parsePatch(`

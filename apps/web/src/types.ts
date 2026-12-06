@@ -2,6 +2,7 @@ export interface UiContribution {
   entry: string;
   title?: string;
   slot?: string;
+  methods?: string[];
 }
 
 export interface BundleInfo {

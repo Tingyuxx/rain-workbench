@@ -25,7 +25,11 @@ export function PluginFrame({ plugin }: { plugin: PluginInfo }) {
         | {
             source?: string;
             nonce?: string;
-            request?: { method?: string; params?: unknown };
+            request?: {
+              id?: string;
+              method?: string;
+              params?: unknown;
+            };
           }
         | undefined;
 
@@ -36,12 +40,19 @@ export function PluginFrame({ plugin }: { plugin: PluginInfo }) {
       const method = data.request?.method;
       if (!method) return;
 
-      const response = await window.workbench?.invoke(
-        method,
-        data.request?.params,
-      );
+      const allowed = ui.methods ?? [];
+      const response = allowed.includes(method)
+        ? ((await window.workbench?.invoke(method, data.request?.params)) ?? {
+            error: { code: -32603, message: 'workbench bridge unavailable' },
+          })
+        : { error: { code: -32601, message: 'method not allowed' } };
       iframe.contentWindow?.postMessage(
-        { source: 'host', nonce, response },
+        {
+          source: 'host',
+          nonce,
+          requestId: data.request?.id,
+          response,
+        },
         origin,
       );
     };

@@ -167,6 +167,27 @@ async function callHost(
   });
 }
 
+const pluginContentTypes: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.wasm': 'application/wasm',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
 function registerPluginProtocol(): void {
   protocol.handle('workbench-plugin', async (request) => {
     const url = new URL(request.url);
@@ -197,8 +218,11 @@ function registerPluginProtocol(): void {
       const headers = new Headers(response.headers);
       headers.set(
         'Content-Security-Policy',
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'",
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'",
       );
+      const contentType =
+        pluginContentTypes[path.extname(filePath).toLowerCase()];
+      if (contentType) headers.set('Content-Type', contentType);
       headers.set('X-Content-Type-Options', 'nosniff');
       return new Response(response.body, {
         status: response.status,
@@ -244,6 +268,17 @@ function createWindow(): BrowserWindow {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => {
     event.preventDefault();
+  });
+  // 插件 iframe 只允许加载自定义协议资源，拒绝外部网页与脚本跳转
+  window.webContents.on('will-frame-navigate', (event) => {
+    if (event.isMainFrame || event.url === 'about:blank') return;
+    try {
+      if (new URL(event.url).protocol !== 'workbench-plugin:') {
+        event.preventDefault();
+      }
+    } catch {
+      event.preventDefault();
+    }
   });
   window.once('ready-to-show', () => window.show());
 

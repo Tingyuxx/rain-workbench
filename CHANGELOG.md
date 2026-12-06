@@ -4,9 +4,24 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 笔记插件：本地 Markdown、WYSIWYG（Milkdown Crepe）、标签、搜索、自动保存
+- `notes` 功能包：`notes-store` 宿主存储插件 + `notes-ui` 界面插件
+
 ### 变更
 
 - Release 工作流缓存 Electron 与 electron-builder 工具，缩短云端打包时间
+
+### 修复
+
+- 笔记自动保存：保存过程中继续输入再切换笔记不再丢失最后一次修改；切换插件或隐藏窗口前会先落盘
+- 笔记文件解析：兼容 UTF-8 BOM，正文以 `---` 开头或 frontmatter 解析失败时不再被误删；保留自定义 frontmatter 字段
+
+### 安全
+
+- 插件界面调用宿主方法增加白名单，UI 插件只能调用 bundle 中声明的方法
+- 插件 iframe 禁止跳转到自定义协议以外的地址；插件资源按扩展名返回 `Content-Type` 并禁止 MIME 嗅探
 
 ## [v2026.12.06.4] - 2026-12-06
 
