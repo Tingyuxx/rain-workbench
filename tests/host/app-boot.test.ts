@@ -17,7 +17,8 @@ describe('app boot', () => {
     ];
 
     const result = await loadComposition(layers, {
-      canLoad: (name) => name === 'plugin-a' || name === 'plugin-b',
+      canLoad: (row) =>
+        row.name === 'plugin-a' || row.name === 'plugin-b',
       load: async (row) => {
         loaded.push(row.id);
       },

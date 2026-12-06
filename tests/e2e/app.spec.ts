@@ -29,6 +29,26 @@ test('M3: navigation, plugin UI, settings and patch persistence', async () => {
       '"greeting": "来自 bundle"',
     );
 
+    await window.getByRole('button', { name: '调用 worker.echo' }).click();
+    await expect(window.locator('.result')).toContainText('"pid"');
+    const firstPid = (
+      JSON.parse(await window.locator('.result').innerText()) as {
+        result?: { pid?: number };
+      }
+    ).result?.pid;
+
+    await window.getByRole('button', { name: '让 worker 崩溃' }).click();
+    await window.waitForTimeout(2000);
+    await window.getByRole('button', { name: '调用 worker.echo' }).click();
+    await expect(window.locator('.result')).toContainText('"pid"');
+    const secondPid = (
+      JSON.parse(await window.locator('.result').innerText()) as {
+        result?: { pid?: number };
+      }
+    ).result?.pid;
+
+    expect(secondPid).not.toBe(firstPid);
+
     await window.getByRole('button', { name: '插件', exact: true }).click();
     const plugin = window.frameLocator('iframe.plugin-frame');
     await plugin.getByRole('button', { name: '经宿主调用 app.ping' }).click();
@@ -41,6 +61,7 @@ test('M3: navigation, plugin UI, settings and patch persistence', async () => {
     await expect(window.getByTestId('plugin-ping')).toBeVisible();
     await expect(window.getByTestId('plugin-greeter')).toBeVisible();
     await expect(window.getByTestId('plugin-demo')).toBeVisible();
+    await expect(window.getByTestId('plugin-echo-worker')).toBeVisible();
 
     await window.getByTestId('plugin-ping').getByRole('checkbox').uncheck();
     await expect(window.getByText('已保存，重启后生效')).toBeVisible();

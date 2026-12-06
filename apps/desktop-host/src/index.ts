@@ -1,7 +1,12 @@
 import path from 'node:path';
+import type { Context } from 'cordis';
 import { z } from 'zod';
 import { loadCompositionLayers } from '@workbench/app-boot';
-import { createKernel, type KernelPlugin } from '@workbench/kernel';
+import {
+  createKernel,
+  type KernelPlugin,
+  type KernelPluginConfig,
+} from '@workbench/kernel';
 import { createRouter, handleRequest } from '@workbench/ipc';
 import {
   resolveCompositionLayers,
@@ -17,6 +22,7 @@ import {
 import { demoUiPlugin } from './demo-ui-plugin';
 import { greeterPlugin } from './greeter-plugin';
 import { pingPlugin } from './ping-plugin';
+import { WorkerSupervisor } from './worker-supervisor';
 
 const pluginRegistry: Record<string, KernelPlugin> = {
   '@workbench/plugin-ping': pingPlugin,
@@ -35,6 +41,7 @@ const profileDir =
   path.join(process.cwd(), '.workbench-profile');
 const bundles = discoverBundles(bundlesDir);
 const bundleIds = bundles.map((bundle) => bundle.id);
+const workerSupervisor = new WorkerSupervisor();
 
 type PluginConfigStore = Map<string, Record<string, unknown>>;
 
@@ -86,12 +93,58 @@ async function main(): Promise<void> {
   const initial = currentLayers();
 
   const composition = await loadCompositionLayers(initial.layers, {
-    canLoad: (name) => Boolean(pluginRegistry[name]),
+    canLoad: (row) => {
+      const kind = row.kind ?? (row.ui ? 'ui' : 'host');
+      if (kind === 'worker' || kind === 'ui') return true;
+      return Boolean(pluginRegistry[row.name]);
+    },
     load: async (row) => {
-      await kernel.load(pluginRegistry[row.name], {
+      const kind = row.kind ?? (row.ui ? 'ui' : 'host');
+      const logger = createLogger(row.id);
+      const configService = createConfigService(configStore, row.id);
+
+      if (kind === 'worker') {
+        const entry =
+          typeof row.config.entry === 'string'
+            ? row.config.entry
+            : `${row.id}.js`;
+        const handle = await workerSupervisor.start(
+          row.id,
+          path.resolve(__dirname, entry),
+        );
+
+        const adapter: KernelPlugin = {
+          name: row.name,
+          apply(_ctx: Context, pluginConfig: KernelPluginConfig) {
+            for (const method of handle.methods) {
+              pluginConfig.register(method, (params) =>
+                workerSupervisor.call(row.id, method, params),
+              );
+            }
+          },
+        };
+
+        await kernel.load(adapter, {
+          ...row.config,
+          logger,
+          configService,
+        });
+        return;
+      }
+
+      const plugin =
+        kind === 'ui'
+          ? pluginRegistry[row.name] ?? demoUiPlugin
+          : pluginRegistry[row.name];
+
+      if (!plugin) {
+        throw new Error(`plugin module not found: ${row.name}`);
+      }
+
+      await kernel.load(plugin, {
         ...row.config,
-        logger: createLogger(row.id),
-        configService: createConfigService(configStore, row.id),
+        logger,
+        configService,
       });
     },
   });
@@ -108,6 +161,8 @@ async function main(): Promise<void> {
   const router = createRouter({
     'app.ping': (params) => kernel.invoke('app.ping', params),
     'app.greet': (params) => kernel.invoke('app.greet', params),
+    'worker.echo': (params) => kernel.invoke('worker.echo', params),
+    'worker.crash': (params) => kernel.invoke('worker.crash', params),
 
     'bundle.list': () => {
       const profile = readProfile(profileDir, bundleIds);
@@ -159,11 +214,16 @@ async function main(): Promise<void> {
     },
   });
 
+  async function shutdown(): Promise<void> {
+    await workerSupervisor.stopAll();
+    await kernel.dispose();
+  }
+
   process.on('message', async (message: any) => {
     try {
       if (message?.type === 'shutdown') {
         try {
-          await kernel.dispose();
+          await shutdown();
         } finally {
           process.exit(0);
         }
@@ -179,7 +239,7 @@ async function main(): Promise<void> {
   });
 
   process.on('disconnect', () => {
-    void kernel.dispose().finally(() => process.exit(0));
+    void shutdown().finally(() => process.exit(0));
   });
 
   process.send?.({ type: 'ready' });

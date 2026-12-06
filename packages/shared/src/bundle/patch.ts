@@ -9,9 +9,12 @@ const uiSchema = z.object({
   slot: z.string().min(1).optional(),
 });
 
+const kindSchema = z.enum(['host', 'worker', 'ui']);
+
 const insertRowSchema = z.object({
   id: z.string().min(1).optional(),
   name: z.string().min(1),
+  kind: kindSchema.optional(),
   config: configSchema.optional(),
   disabled: z.boolean().optional(),
   ui: uiSchema.optional(),
@@ -24,6 +27,7 @@ const insertSchema = z.object({
 const overrideSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).optional(),
+  kind: kindSchema.optional(),
   config: configSchema.optional(),
   disabled: z.boolean().optional(),
   ui: uiSchema.optional(),
@@ -33,6 +37,7 @@ const entrySchema = z.union([insertSchema, overrideSchema]);
 const patchSchema = z.array(entrySchema);
 
 export type PluginConfig = Record<string, unknown>;
+export type PluginKind = 'host' | 'worker' | 'ui';
 
 export interface UiContribution {
   entry: string;
@@ -43,6 +48,7 @@ export interface UiContribution {
 export interface PluginRow {
   id: string;
   name: string;
+  kind?: PluginKind;
   config: PluginConfig;
   disabled: boolean;
   ui?: UiContribution;
@@ -51,6 +57,7 @@ export interface PluginRow {
 export interface PatchInsertRow {
   id?: string;
   name: string;
+  kind?: PluginKind;
   config?: PluginConfig;
   disabled?: boolean;
   ui?: UiContribution;
@@ -63,6 +70,7 @@ export interface PatchInsert {
 export interface PatchOverride {
   id: string;
   name?: string;
+  kind?: PluginKind;
   config?: PluginConfig;
   disabled?: boolean;
   ui?: UiContribution;
@@ -94,6 +102,7 @@ export function parsePatch(input: string): PatchEntry[] {
 
 export interface OverrideChanges {
   name?: string;
+  kind?: PluginKind;
   config?: PluginConfig;
   disabled?: boolean;
   ui?: UiContribution;
@@ -180,6 +189,7 @@ export function resolveCompositionLayers(
             name: item.name,
             config: item.config ?? {},
             disabled: item.disabled ?? false,
+            ...(item.kind ? { kind: item.kind } : {}),
             ...(item.ui ? { ui: item.ui } : {}),
           };
           rows.push(row);
@@ -201,6 +211,7 @@ export function resolveCompositionLayers(
       if (entry.config !== undefined) target.config = entry.config;
       if (entry.disabled !== undefined) target.disabled = entry.disabled;
       if (entry.name !== undefined) target.name = entry.name;
+      if (entry.kind !== undefined) target.kind = entry.kind;
       if (entry.ui !== undefined) target.ui = entry.ui;
     }
   }

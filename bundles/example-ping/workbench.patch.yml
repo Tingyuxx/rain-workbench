@@ -10,3 +10,8 @@
       ui:
         entry: index.html
         title: 示例插件
+    - id: echo-worker
+      name: "@workbench/worker-echo"
+      kind: worker
+      config:
+        entry: echo-worker.js

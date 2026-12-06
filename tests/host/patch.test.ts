@@ -184,4 +184,17 @@ describe('bundle patch', () => {
       title: '示例插件',
     });
   });
+
+  it('carries plugin kind through resolution', () => {
+    const result = resolveComposition([
+      parsePatch(`
+- insert:
+    - id: echo
+      name: worker-echo
+      kind: worker
+`),
+    ]);
+
+    expect(result.rows[0].kind).toBe('worker');
+  });
 });

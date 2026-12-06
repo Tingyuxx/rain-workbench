@@ -24,6 +24,9 @@
 - M3：界面增加「工作台 / 插件 / 设置」三页导航
 - 插件 UI 贡献点：bundle row 可声明 `ui.entry` / `ui.title`，界面按插件 id 动态加载独立源 iframe
 - 示例 UI 插件 `demo`，可在插件页切换与调用；设置页继续管理 bundle/插件
+- M4：worker 插件以独立 Node 进程运行（`child_process.fork`），JSON-RPC 调用
+- worker 崩溃后自动重启（默认最多 3 次），pending 请求立即 reject
+- 示例 `echo-worker`：`worker.echo` / `worker.crash`，界面可验证崩溃重启
 
 ### 变更
 

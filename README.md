@@ -10,6 +10,7 @@ Windows 个人自用的「功能聚合型」桌面工作台。薄内核 + 插件
 - **M2 配置分层已接入**：profile 的 bundle 选择持久化到用户目录，插件开关写回 `workbench.patch.yml`，设置页可查看并切换功能包/插件（重启后生效）。
 - **M2.5 多插件 bundle 已接入**：`ping` 提供服务、`greeter` 消费服务；`example-shared` 复用 `ping`，跨 bundle 同 id 只加载一次。
 - **M3 插件 UI 已接入**：界面分为「工作台 / 插件 / 设置」三页，bundle 可通过 `ui.entry` / `ui.title` 声明独立源 iframe 插件页面。
+- **M4 worker 插件已接入**：`kind: worker` 的插件在独立 Node 进程中运行，JSON-RPC 调用，崩溃后自动重启。
 - 首版技术路线：Electron + Cordis（`cordis@4.0.0-rc.14`），pnpm workspace，TypeScript，React。
 
 ## 技术路线

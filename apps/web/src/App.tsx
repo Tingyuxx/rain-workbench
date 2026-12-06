@@ -219,6 +219,28 @@ export default function App() {
     setResult(stringify(response));
   };
 
+  const echo = async () => {
+    if (!window.workbench) {
+      setResult('preload 未加载');
+      return;
+    }
+    const response = await window.workbench.invoke('worker.echo', {
+      from: 'host-ui',
+    });
+    setResult(stringify(response));
+  };
+
+  const crash = async () => {
+    if (!window.workbench) {
+      setResult('preload 未加载');
+      return;
+    }
+    const response = await window.workbench.invoke('worker.crash', {
+      from: 'host-ui',
+    });
+    setResult(stringify(response));
+  };
+
   return (
     <main className="app">
       <header className="header">
@@ -256,6 +278,8 @@ export default function App() {
           <div className="button-row">
             <button onClick={ping}>调用 app.ping</button>
             <button onClick={greet}>调用 app.greet</button>
+            <button onClick={echo}>调用 worker.echo</button>
+            <button onClick={crash}>让 worker 崩溃</button>
           </div>
           <pre className="result">{result}</pre>
         </section>

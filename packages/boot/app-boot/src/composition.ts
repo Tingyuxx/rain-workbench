@@ -7,7 +7,7 @@ import {
 } from '@workbench/shared/bundle/patch';
 
 export interface CompositionLoader {
-  canLoad(name: string): boolean;
+  canLoad(row: PluginRow): boolean;
   load(row: PluginRow): Promise<unknown> | unknown;
 }
 
@@ -46,7 +46,7 @@ export async function loadCompositionLayers(
       continue;
     }
 
-    if (!loader.canLoad(row.name)) {
+    if (!loader.canLoad(row)) {
       diagnostics.push({
         level: 'error',
         message: `plugin module not found: ${row.name}`,

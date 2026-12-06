@@ -61,14 +61,14 @@ Electron 的窗口、`ipcMain`、`protocol`、`globalShortcut`、`Tray`、`Menu`
 ```
 ┌──────────────── apps/desktop（Electron 主进程，唯一使用 Electron API）──┐
 │  BrowserWindow / Tray / Menu / globalShortcut / protocol / ipcMain      │
-│  utilityProcess（worker 插件宿主）                                      │
 │  启动并监督 desktop-host 子进程（ELECTRON_RUN_AS_NODE）                  │
 │  桥接：renderer ⇄ main ⇄ host；fatal 时提示/退出/重启                    │
 └───────────────┬───────────────────────────────────────────────────────┘
                 │ Node IPC（process.send / process.on）
 ┌───────────────▼────────────── apps/desktop-host（纯 Node 子进程）──────┐
 │  Cordis Context + 内置 Service + 插件 + BundleLoader（profile/patch）    │
-│  通过 Node IPC 向 main 请求窗口/协议/worker/文件等能力                  │
+│  WorkerSupervisor：fork 独立 Node 进程（worker 插件）                   │
+│  通过 Node IPC 向 main 请求窗口/协议/文件等能力                         │
 └────────────────────────────────────────────────────────────────────────┘
 
 ┌──────────────── apps/web（React，sandbox，无 Node）───────────────────┐
@@ -80,10 +80,10 @@ Electron 的窗口、`ipcMain`、`protocol`、`globalShortcut`、`Tray`、`Menu`
 
 | 层 | 负责 | 不负责 |
 |---|---|---|
-| Electron main | 窗口/托盘/菜单/协议/globalShortcut/ipcMain/utilityProcess、Host 进程监督 | 插件业务、Cordis |
-| desktop-host（Node） | Cordis Context、插件加载、Service、profile/bundle/patch | Electron UI/窗口 |
+| Electron main | 窗口/托盘/菜单/协议/globalShortcut/ipcMain、Host 进程监督 | 插件业务、Cordis |
+| desktop-host（Node） | Cordis Context、插件加载、Service、profile/bundle/patch、WorkerSupervisor | Electron UI/窗口 |
 | Web renderer | 界面、导航、iframe 容器 | Node/Electron/插件 Node 代码 |
-| utilityProcess | 大型/高风险 worker 插件 | UI |
+| worker 子进程（host fork） | 大型/高风险 worker 插件 | UI |
 
 Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并退出应用（后续再做自动重启）。M0.5 验证启动/退出顺序。
 
@@ -161,10 +161,10 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
 | 形态 | 运行位置 | 适合 | 隔离 |
 |---|---|---|---|
 | `host` | desktop-host 的 Cordis Context | 轻量、可信、提供 Service | 进程内 |
-| `worker` | utilityProcess（由 main 托管） | 重计算、AI、易崩溃、第三方 | 独立进程 |
+| `worker` | 独立 Node 进程（desktop-host fork） | 重计算、AI、易崩溃、第三方 | 独立进程 |
 | `client` | Web，独立源 iframe | 纯界面插件 | 独立 origin + postMessage |
 
-首版实现 `host` + `client`；`worker` 在 M4 接入（M0.5 只验证 main 侧 utilityProcess 可用性）。
+首版实现 `host` + `client`；`worker` 在 M4 已接入（由 desktop-host fork 独立 Node 进程）。
 
 ### 插件包声明（`package.json.workbench`）
 
@@ -215,7 +215,7 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
 
 1. **Web ↔ main**：preload + `contextBridge` + `ipcMain/ipcRenderer`。
 2. **main ↔ host**：Node IPC（`child.send` / `process.send`），统一 envelope。
-3. **main ↔ utilityProcess**：`utilityProcess.fork` + `process.parentPort`（父侧 `child.postMessage`）。
+3. **host ↔ worker**：`child_process.fork` + `process.send` / `process.on('message')`。
 
 ### 8.2 envelope
 
@@ -235,11 +235,13 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
 - postMessage 校验 `origin` + `source` + 一次性 nonce；回发精确 `targetOrigin`。
 - CSP 由 `protocol.handle` 注入；宿主与插件各自独立 CSP。
 
-### 8.4 worker（M4）
+### 8.4 worker（M4，已实现）
 
-- 由 main 创建 `utilityProcess.fork(entry)`；通道 `process.parentPort`。
-- Host 通过 `bridge` 请求 main 启动/调用 worker；Host 侧注册 Promise 代理 Service。
-- 崩溃时 main 通知 host，pending 请求 reject；重启策略默认 3 次、指数退避。
+- 由 desktop-host 使用 `child_process.fork(entry)` 托管独立 Node 进程，通道 `process.send` / `process.on('message')`。
+  - 原因：desktop-host 已是纯 Node 子进程，直接 fork 可避免 main↔host 二次桥接；隔离与崩溃重启语义等同。
+- Host 侧为 worker 声明的方法注册 Promise 代理 handler。
+- 崩溃时 pending 请求立即 reject；默认最多重启 3 次，间隔 `500ms * 次数`。
+- worker 入口随 `resources/host` 一起打包（如 `echo-worker.js`）。
 
 ## 9. 目录结构
 
@@ -254,7 +256,7 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
 │  ├─ research/
 │  └─ specs/
 ├─ apps/
-│  ├─ desktop/                 # Electron main：窗口/协议/ipcMain/utilityProcess/打包
+│  ├─ desktop/                 # Electron main：窗口/协议/ipcMain/打包
 │  ├─ desktop-host/            # 纯 Node 子进程：Cordis + 插件
 │  └─ web/                     # React
 ├─ packages/
@@ -310,7 +312,7 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
 | M2 配置分层 | profile + bundle + patch 叠加、显式 insert、按 id 覆盖、行级 disabled、bundle 开关 | 上层 patch 覆盖下层；错 id 只报诊断不新增行；重复 id 报错；开关只改 user patch |
 | M2.5 多插件 bundle | 双插件 bundle（一个 service + 一个 consumer）+ 同 id 去重 | bundle 整体启停；同 id 只加载一次；缺失 Service 时错误可读 |
 | M3 Web UI | apps/web + 导航 + 设置 + client 插件 iframe 容器 | 插件 UI 加载并可经 postMessage 调用 host 方法；origin/nonce 校验生效；iframe 无 Node |
-| M4 worker | main 侧 utilityProcess + parentPort + 崩溃重启 + worker 插件 | 请求往返成功；强杀后重启；超时/pending reject 正确 |
+| M4 worker | desktop-host fork 独立 Node 进程 + JSON-RPC + 崩溃重启 + worker 插件 | 请求往返成功；强杀后重启；超时/pending reject 正确 |
 | M5 打包 | electron-builder NSIS、图标、内置 bundle 解析、干净 Windows 冒烟 | 干净 Windows 10/11 安装启动；内置 bundle/插件可加载；卸载干净；**不承诺用户外部 bundle** |
 
 性能基线（M0.5 定测量法，M5 定门限）：
@@ -380,7 +382,7 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
 2. Cordis rc.14 在纯 Node host 子进程中加载与 reload；`@cordisjs/include/group/loader/hmr` 与 schemastery 的可用性（或自建 patch loader）；
 3. Host 崩溃时 main 的行为（提示/退出/重启）可接受；
 4. patch 语义：显式 insert、按 id 覆盖、config 整体替换、disabled 单键、last-write-wins、重复 id 报错；
-5. main 侧 `utilityProcess` + `parentPort`（M4 前只验证可用性）；
+5. desktop-host `fork` 独立 Node 进程 + JSON-RPC（M4 已验证）；
 6. `workbench-plugin://` 自定义 scheme 的 origin、CSP、iframe storage、nonce；
 7. sandbox preload 打成 CJS 可用；
 8. 打包后内置 bundle 与 workspace 插件的路径/依赖解析（pnpm symlink、asar、extraResources）；
