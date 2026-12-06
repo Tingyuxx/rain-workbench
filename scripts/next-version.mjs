@@ -15,7 +15,7 @@ export function computeNextVersion(date = new Date()) {
   const day = date.getDate();
   const dateDisplay = `${yyyy}.${String(month).padStart(2, '0')}.${String(day).padStart(2, '0')}`;
 
-  let tags: string[];
+  let tags;
   try {
     tags = execFileSync('git', ['tag', '-l'], { encoding: 'utf8' })
       .split(/\r?\n/)
