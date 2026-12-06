@@ -27,6 +27,8 @@
 - M4：worker 插件以独立 Node 进程运行（`child_process.fork`），JSON-RPC 调用
 - worker 崩溃后自动重启（默认最多 3 次），pending 请求立即 reject
 - 示例 `echo-worker`：`worker.echo` / `worker.crash`，界面可验证崩溃重启
+- M5：应用图标 `assets/icon.png`，安装包内附 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`
+- 新增干净 Windows 发版检查清单 `docs/release-checklist.md`
 
 ### 变更
 

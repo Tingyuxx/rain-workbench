@@ -14,7 +14,12 @@ extraResources:
     to: plugins
   - from: bundles
     to: bundles
+  - from: THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+  - from: LICENSE
+    to: LICENSE
 win:
+  icon: assets/icon.png
   target:
     - target: nsis
       arch:

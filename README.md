@@ -26,6 +26,8 @@ Windows 个人自用的「功能聚合型」桌面工作台。薄内核 + 插件
 - 技术调研：`docs/research/2026-12-06-windows-workbench-architecture.md`
 - 方案对比：`docs/research/2026-12-06-cordis-vs-dotnet-electron.md`
 - 发版指南：`docs/release-guide.md`
+- 发版检查清单：`docs/release-checklist.md`
+- 第三方许可：`THIRD_PARTY_NOTICES.md`
 - 协作入口：`AGENTS.md`
 
 ## 开发
