@@ -46,4 +46,6 @@ git push origin <tag> # 触发 GitHub Actions 构建并创建 Release
 
 ## 许可
 
-MIT，见 `LICENSE`。
+GNU Affero General Public License v3.0（`AGPL-3.0-only`），见 `LICENSE`。
+
+这是最严格的主流开源 copyleft 许可证：修改后分发，或通过网络向他人提供服务，都需要按 AGPL 公开对应源码。个人本地使用不受限制。
