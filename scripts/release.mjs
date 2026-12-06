@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import { computeNextVersion, writePackageVersion } from './next-version.mjs';
 
 function git(args, options = {}) {
-  return execFileSync('git', args, { encoding: 'utf8', ...options }).trim();
+  const output = execFileSync('git', args, { encoding: 'utf8', ...options });
+  return typeof output === 'string' ? output.trim() : '';
 }
 
 function fail(message) {
