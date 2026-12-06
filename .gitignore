@@ -1,0 +1,52 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+out/
+build/
+release/
+coverage/
+*.tsbuildinfo
+.vite/
+.electron-vite/
+
+# plugin / bundle build output
+plugins/*/dist/
+bundles/*/dist/
+packages/*/dist/
+apps/*/dist/
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# environment / secrets
+.env
+.env.*
+!.env.example
+
+# editor / OS
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# agent / local workflow state
+.claude/
+
+# other package managers
+package-lock.json
+yarn.lock
+
+# installers
+*.exe
+*.msi
+*.nsis
+*.7z
+*.zip

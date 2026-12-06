@@ -1,0 +1,22 @@
+{
+  "name": "tingyu-workbench",
+  "version": "0.0.0",
+  "private": true,
+  "description": "听雨工作台：Windows 个人自用的功能聚合型工作台",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Tingyuxx/听雨工作台.git"
+  },
+  "homepage": "https://github.com/Tingyuxx/听雨工作台",
+  "scripts": {
+    "version:next": "node scripts/next-version.mjs",
+    "release": "node scripts/release.mjs",
+    "release:notes": "node scripts/extract-release-notes.mjs"
+  }
+}

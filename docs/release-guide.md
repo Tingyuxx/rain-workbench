@@ -1,0 +1,101 @@
+# 发版指南
+
+## 版本号规则
+
+- 显示 / Git tag / GitHub Release：`vYYYY.MM.DD.N`，例如 `v2026.12.06.1`。
+- `package.json` 的 `version` 必须是合法 semver：`YYYY.M.D-N`，例如 `2026.12.6-1`。
+- `N` 是当天的第几个版本，从 1 递增；脚本会读取当天已有 tag 自动加 1，**一天多版不会撞号**。
+- 日期按运行发版脚本的机器本地时区计算。
+
+## 发版前检查
+
+1. 工作区干净：`git status` 无未提交改动（发版脚本会强制检查）。
+2. `CHANGELOG.md` 的 `## [Unreleased]` 已写好本次变更；没有内容会记为“- 无”。
+3. 快测 / 门禁通过。
+4. 如果是公开发布，确认没有敏感信息进入本次提交或构建产物。
+
+## 本地发版命令
+
+```sh
+pnpm release
+```
+
+脚本会：
+
+1. 读取 `git tag`，计算今天的下一个版本号；
+2. 更新 `package.json` 的 `version`；
+3. 把 `CHANGELOG.md` 的 `## [Unreleased]` 内容移动到新的 `## [vYYYY.MM.DD.N] - YYYY-MM-DD` 段落，并保留一个新的空 `## [Unreleased]`；
+4. 提交 `chore(release): vYYYY.MM.DD.N`；
+5. 打 tag `vYYYY.MM.DD.N`。
+
+脚本**不会自动推送**。确认后执行：
+
+```sh
+git push origin main
+git push origin vYYYY.MM.DD.N
+```
+
+推送 tag 后，GitHub Actions 的 `release.yml` 会在 `windows-latest` 上：
+
+1. 安装依赖；
+2. 执行 `pnpm -r --if-present run build`；
+3. 执行 `pnpm -r --if-present run package:win`（M0 后配置 electron-builder）；
+4. 生成 `release/SHA256SUMS.txt`；
+5. 从 `CHANGELOG.md` 提取当前版本说明；
+6. 创建 GitHub Release 并上传 `release/` 下的安装包与校验和。
+
+## Release 说明模板
+
+```markdown
+## [v2026.12.06.1] - 2026-12-06
+
+### 新增
+- 功能点
+
+### 变更
+- 行为变化
+
+### 修复
+- 问题修复
+
+### 移除
+- 删除内容
+
+### 已知问题
+- 限制说明
+
+安装包：
+- TingyuWorkbench-Setup-2026.12.06.1.exe
+- SHA-256 见 SHA256SUMS.txt
+
+系统要求：Windows 10/11 x64。
+说明：首版安装包未做代码签名，Windows SmartScreen 可能提示“未知发布者”。
+```
+
+## 一天多个版本
+
+- 每次运行 `pnpm release` 都会生成递增的 `N`；
+- 每次推送新 tag 都会触发一次独立 Release；
+- `CHANGELOG.md` 按版本追加，不覆盖历史；
+- 若同一天发版频繁，建议每版只写实际变更，不必重复整篇说明。
+
+## 发版失败与回滚
+
+- 构建失败：修复后重新发一个版本（`N+1`），不要复用已推送的 tag。
+- 需要撤回：在 GitHub Release 页面删除对应 Release 与 tag，然后发布新版本；已在本地 clone 的 tag 需要手动清理。
+- 不要修改已推送 tag 指向的 commit；发版 commit 应只包含版本号与 CHANGELOG。
+
+## 安装包命名
+
+为避免中文编码问题，构建产物使用 ASCII 文件名：
+
+```
+TingyuWorkbench-Setup-<version>.exe
+```
+
+应用显示名、窗口标题、开始菜单名称仍使用「听雨工作台」。
+
+## 签名与自动更新
+
+- 首版不做 Windows 代码签名；公开下载会出现 SmartScreen 提示。
+- 首版不做自动更新；后续需要时再接入 `electron-updater`。

@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          if (Test-Path pnpm-lock.yaml) {
+            pnpm install --frozen-lockfile
+          } else {
+            pnpm install --no-frozen-lockfile
+          }
+
+      - name: Build
+        run: pnpm -r --if-present run build
+
+      - name: Package for Windows
+        run: pnpm -r --if-present run package:win
+
+      - name: Ensure artifacts exist
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path release -Recurse -File -ErrorAction SilentlyContinue
+          if (-not $files) {
+            throw "release/ 下没有产物。请先配置 electron-builder，并确认 package:win 脚本存在。"
+          }
+
+      - name: Generate SHA-256
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path release).Path
+          Get-ChildItem -Path release -Recurse -File |
+            Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
+            ForEach-Object {
+              $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+              $relative = $_.FullName.Substring($root.Length + 1).Replace('\\', '/')
+              "$hash  $relative"
+            } | Set-Content -Path (Join-Path $root 'SHA256SUMS.txt') -Encoding utf8
+
+      - name: Extract release notes
+        run: node scripts/extract-release-notes.mjs "${{ github.ref_name }}" --output release-notes.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: release-notes.md
+          files: release/**
+          fail_on_unmatched_files: false

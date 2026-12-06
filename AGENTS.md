@@ -1,0 +1,42 @@
+# 听雨工作台 · 协作入口
+
+## 项目
+
+Windows 个人自用的「功能聚合型」桌面工作台。技术路线：Electron + Cordis，薄内核 + 插件 + 功能包（bundle）。个人开发、长期迭代、功能按需添加。
+
+## 文档路由
+
+| 任务 | 先读 |
+|---|---|
+| 理解进程边界、插件/bundle 契约 | `docs/specs/2026-12-06-workbench-architecture.md` |
+| 技术选型与外部调研 | `docs/research/` |
+| 发版、版本号、Release 说明 | `docs/release-guide.md` |
+| 历史变更 | `CHANGELOG.md` |
+
+## 红线
+
+- 不提交密钥、令牌、`.env`、账号凭据、本机私人路径。
+- 公开仓库：推送前确认没有敏感信息；`git diff --cached` 自检。
+- 发版只通过 Git tag；版本号只由 `scripts/next-version.mjs` 生成。
+- 不手改 `CHANGELOG.md` 中已发布的历史版本段落；新变更写在 `## [Unreleased]`。
+- 不手改生成目录：`node_modules/`、`dist/`、`release/`、各包 `dist/`。
+- 合并/推送/删除分支/tag 前先确认；不擅自改写已推送历史。
+
+## 常用命令
+
+M0 完成后补充应用命令；当前工作流命令：
+
+```sh
+pnpm install
+node scripts/next-version.mjs
+pnpm release
+```
+
+## 开发约定（oil-dev）
+
+- 快测：`pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run`（M0 后按实际脚本调整）
+- 门禁：`pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run && pnpm build`
+- 高风险：`packages/boot/kernel/**`、`packages/boot/app-boot/**`、`packages/host/ipc/**`、`packages/host/workers/**`、`packages/shared/**`、`apps/desktop/**`、`apps/desktop-host/**`、`src/preload/**`、打包配置
+- 禁改：`node_modules/`、`dist/`、`release/`、各包 `dist/`
+- 重构建：`apps/desktop/**`、`apps/desktop-host/**`、`apps/web/**`
+- 文件上限：`400`

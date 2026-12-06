@@ -1,0 +1,49 @@
+# 听雨工作台
+
+Windows 个人自用的「功能聚合型」桌面工作台。薄内核 + 插件 + 功能包（bundle），功能按需添加；大型功能可以是一个由多个插件组成的 bundle。
+
+## 当前状态
+
+- 架构与工作流已确定，详见 `docs/specs/2026-12-06-workbench-architecture.md`。
+- 应用脚手架尚未开始（M0 待启动）。
+- 首版技术路线：Electron + Cordis（`cordis@4.0.0-rc.14`），pnpm workspace，TypeScript，React。
+
+## 技术路线
+
+- **Electron 主进程**：窗口、托盘、菜单、本地协议、间通信、大型插件的独立进程。
+- **desktop-host（纯 Node 子进程）**：Cordis 内核、插件、配置分层（profile / bundle / patch）。
+- **Web 界面**：React，只做 UI，通过 preload → main → host 调用功能。
+- **插件形态**：`host`（进程内）、`worker`（独立进程，后置）、`client`（独立源 iframe）。
+
+## 文档
+
+- 架构规格：`docs/specs/2026-12-06-workbench-architecture.md`
+- 技术调研：`docs/research/2026-12-06-windows-workbench-architecture.md`
+- 方案对比：`docs/research/2026-12-06-cordis-vs-dotnet-electron.md`
+- 发版指南：`docs/release-guide.md`
+- 协作入口：`AGENTS.md`
+
+## 开发
+
+M0 完成后补充安装、启动、快测命令。当前先确保：
+
+```sh
+corepack enable
+pnpm install
+```
+
+## 发版
+
+版本号使用时间样式：显示与 tag 为 `vYYYY.MM.DD.N`，`package.json` 为 `YYYY.M.D-N`（semver 合法）。同一天第 N 个版本由脚本自动计算。
+
+```sh
+pnpm release          # 计算版本 → 更新 CHANGELOG → 提交 → 打 tag
+git push origin main
+git push origin <tag> # 触发 GitHub Actions 构建并创建 Release
+```
+
+详细流程见 `docs/release-guide.md`。
+
+## 许可
+
+MIT，见 `LICENSE`。
