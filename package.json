@@ -19,7 +19,7 @@
     "dev": "pnpm build:host && electron-vite dev",
     "build": "pnpm build:host && electron-vite build",
     "build:host": "tsup --config apps/desktop-host/tsup.config.ts",
-    "package:win": "pnpm build && electron-builder --win nsis --config electron-builder.yml",
+    "package:win": "pnpm build && electron-builder --win nsis --publish never --config electron-builder.yml",
     "typecheck:host": "tsc -p tsconfig.host.json --noEmit",
     "typecheck:web": "tsc -p tsconfig.web.json --noEmit",
     "lint": "eslint .",
