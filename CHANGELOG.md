@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [v2026.12.06.5] - 2026-12-06
+
 ### 新增
 
 - 笔记插件：本地 Markdown、WYSIWYG（Milkdown Crepe）、标签、搜索、自动保存
