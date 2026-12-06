@@ -2,7 +2,7 @@
   "name": "@workbench/bundle-media-poc",
   "version": "0.1.0",
   "private": true,
-  "description": "媒体库 PoC（图片/视频导入与播放）",
+  "description": "媒体库（图片库 / 视频试玩）",
   "workbench": {
     "bundle": {
       "patch": "workbench.patch.yml"

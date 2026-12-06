@@ -12,8 +12,9 @@ let store: MediaStore;
 
 beforeEach(async () => {
   tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'workbench-media-'));
-  store = new MediaStore(tempDir);
+  store = new MediaStore(tempDir, path.join(tempDir, 'notes'));
   await store.init();
+  await fs.mkdir(path.join(tempDir, 'notes'), { recursive: true });
 });
 
 afterEach(async () => {
@@ -99,6 +100,58 @@ describe('media store', () => {
         data: pngBase64,
       }),
     ).rejects.toThrow('媒体类型与分类不匹配');
+  });
+
+  it('searches and updates tags, title and favorite', async () => {
+    const asset = await store.import({
+      kind: 'image',
+      name: '海边日落.png',
+      mime: 'image/png',
+      data: pngBase64,
+    });
+
+    const updated = await store.update({
+      id: asset.id,
+      title: '海边',
+      tags: ['旅行', '旅行 ', '风景'],
+      favorite: true,
+    });
+    expect(updated.title).toBe('海边');
+    expect(updated.tags).toEqual(['旅行', '风景']);
+    expect(updated.favorite).toBe(true);
+
+    expect((await store.search({ query: '旅行' })).map((item) => item.id)).toEqual([
+      asset.id,
+    ]);
+    expect((await store.search({ tag: '风景' })).map((item) => item.id)).toEqual([
+      asset.id,
+    ]);
+    expect((await store.search({ favorite: true })).map((item) => item.id)).toEqual([
+      asset.id,
+    ]);
+    expect(await store.search({ query: '不存在' })).toEqual([]);
+  });
+
+  it('blocks deleting a media used by notes until forced', async () => {
+    const asset = await store.import({
+      kind: 'image',
+      name: '图.png',
+      mime: 'image/png',
+      data: pngBase64,
+    });
+    await fs.writeFile(
+      path.join(tempDir, 'notes', 'note-1.md'),
+      `---\ntitle: 引用图片\n---\n\n![](${asset.url})`,
+      'utf8',
+    );
+
+    expect(await store.usage(asset.id)).toEqual([
+      { id: 'note-1', title: '引用图片' },
+    ]);
+    await expect(store.delete(asset.id)).rejects.toThrow('正被 1 篇笔记引用');
+
+    await store.delete(asset.id, true);
+    expect(await store.list()).toEqual([]);
   });
 
   it('deletes the row and file', async () => {

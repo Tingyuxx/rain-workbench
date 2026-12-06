@@ -1,6 +1,19 @@
 - insert:
     - id: media-store
       name: "@workbench/plugin-media-store"
+    - id: media-images
+      name: "@workbench/plugin-media-images"
+      ui:
+        entry: index.html
+        title: 图片
+        slot: sidebar
+        methods:
+          - media.import
+          - media.list
+          - media.search
+          - media.update
+          - media.usage
+          - media.delete
     - id: media-poc
       name: "@workbench/plugin-media-poc"
       ui:

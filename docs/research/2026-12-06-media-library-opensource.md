@@ -52,7 +52,7 @@ media 功能包
 ### 3.2 存储布局
 
 ```text
-<profile>/data/media/
+<profile>/data/media-store/media/
   images/2026/12/<uuid>-<原名>.<ext>
   videos/2026/12/<uuid>-<原名>.<ext>
   thumbs/images/<uuid>.jpg        # 可重建

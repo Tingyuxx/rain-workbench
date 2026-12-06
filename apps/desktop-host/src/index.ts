@@ -192,6 +192,9 @@ async function main(): Promise<void> {
     'notes.resolve': (params) => kernel.invoke('notes.resolve', params),
     'media.import': (params) => kernel.invoke('media.import', params),
     'media.list': (params) => kernel.invoke('media.list', params),
+    'media.search': (params) => kernel.invoke('media.search', params),
+    'media.update': (params) => kernel.invoke('media.update', params),
+    'media.usage': (params) => kernel.invoke('media.usage', params),
     'media.delete': (params) => kernel.invoke('media.delete', params),
 
     'bundle.list': () => {

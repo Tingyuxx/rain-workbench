@@ -18,8 +18,9 @@ bundles/*/dist/
 packages/*/dist/
 apps/*/dist/
 
-# generated notes plugin UI
+# generated notes / media plugin UI
 apps/desktop/resources/plugins/notes-ui/
+apps/desktop/resources/plugins/media-images/
 
 # logs
 *.log

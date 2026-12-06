@@ -10,6 +10,8 @@
     "apps/web/src/**/*.tsx",
     "apps/notes-ui/src/**/*.ts",
     "apps/notes-ui/src/**/*.tsx",
+    "apps/media-ui/src/**/*.ts",
+    "apps/media-ui/src/**/*.tsx",
     "packages/shared/src/**/*.ts",
     "tests/web/**/*.ts"
   ]

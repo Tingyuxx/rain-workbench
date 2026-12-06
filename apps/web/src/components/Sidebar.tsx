@@ -1,7 +1,9 @@
 import {
   CircleCheck,
+  Clapperboard,
   Download,
   Home,
+  Image as ImageIcon,
   LayoutGrid,
   NotebookText,
   PanelLeftClose,
@@ -22,6 +24,8 @@ import type { PluginInfo, Tab } from '../types';
 
 const PLUGIN_NAV_ICONS: Record<string, LucideIcon> = {
   'notes-ui': NotebookText,
+  'media-images': ImageIcon,
+  'media-poc': Clapperboard,
 };
 
 interface SidebarProps {

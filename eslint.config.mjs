@@ -11,6 +11,7 @@ export default tseslint.config(
       '**/release/**',
       '**/coverage/**',
       'apps/desktop/resources/plugins/notes-ui/**',
+      'apps/desktop/resources/plugins/media-images/**',
     ],
   },
   js.configs.recommended,
