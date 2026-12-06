@@ -17,3 +17,6 @@
           - notes.search
           - notes.links
           - notes.resolve
+          - media.list
+          - media.search
+          - media.import

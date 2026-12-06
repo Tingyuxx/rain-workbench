@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ListTree } from 'lucide-react';
+import { ImagePlus, ListTree } from 'lucide-react';
+import { MediaPicker } from './MediaPicker';
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
 import { NoteLinks } from './NoteLinks';
 import { parseOutline, type OutlineItem } from './outline';
 import { invoke } from './rpc';
-import type { Note, NoteLinks as NoteLinksData, NoteSummary } from './types';
+import type {
+  MediaAsset,
+  Note,
+  NoteLinks as NoteLinksData,
+  NoteSummary,
+} from './types';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -43,6 +49,11 @@ export default function App() {
   const [showOutline, setShowOutline] = useState(
     () => localStorage.getItem('notes.outline') === '1',
   );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [mediaPreview, setMediaPreview] = useState<{
+    url: string;
+    title: string;
+  } | null>(null);
 
   const filtersRef = useRef({ query: '', tag: '' });
   const draftRef = useRef({
@@ -365,6 +376,15 @@ export default function App() {
     });
   }
 
+  function insertMedia(asset: MediaAsset): void {
+    if (asset.kind === 'image') {
+      editorRef.current?.insertImage(asset.url, asset.title);
+    } else {
+      editorRef.current?.insertVideo(asset.url, asset.title);
+    }
+    setPickerOpen(false);
+  }
+
   const statusText =
     status === 'saving'
       ? '保存中…'
@@ -489,6 +509,16 @@ export default function App() {
               </div>
 
               <button
+                className="notes-outline-toggle"
+                data-testid="notes-insert-media"
+                title="从媒体库插入图片或视频"
+                onClick={() => setPickerOpen(true)}
+              >
+                <ImagePlus size={14} />
+                插入媒体
+              </button>
+
+              <button
                 className={`notes-outline-toggle${showOutline ? ' active' : ''}`}
                 data-testid="notes-outline-toggle"
                 title={showOutline ? '隐藏大纲' : '显示大纲'}
@@ -544,6 +574,9 @@ export default function App() {
                   onChange={changeBody}
                   onError={setError}
                   onOpenWikiLink={(linkTitle) => void openWikiLink(linkTitle)}
+                  onOpenMedia={(url, mediaTitle) =>
+                    setMediaPreview({ url, title: mediaTitle })
+                  }
                   editorRef={editorRef}
                 />
                 <NoteLinks
@@ -593,6 +626,42 @@ export default function App() {
           </div>
         )}
       </section>
+
+      {pickerOpen && (
+        <MediaPicker
+          onClose={() => setPickerOpen(false)}
+          onInsert={insertMedia}
+        />
+      )}
+
+      {mediaPreview && (
+        <div
+          className="notes-media-preview"
+          data-testid="notes-media-preview"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setMediaPreview(null);
+          }}
+        >
+          <div className="notes-media-preview-box">
+            <div className="notes-media-preview-head">
+              <strong>{mediaPreview.title}</strong>
+              <button
+                data-testid="notes-media-preview-close"
+                onClick={() => setMediaPreview(null)}
+              >
+                ×
+              </button>
+            </div>
+            <video
+              data-testid="notes-media-preview-video"
+              src={mediaPreview.url}
+              controls
+              autoPlay
+              preload="metadata"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
