@@ -23,7 +23,6 @@ extraResources:
     to: LICENSE
 electronLanguages:
   - zh-CN
-  - en-US
 win:
   icon: assets/icon.png
   target:
