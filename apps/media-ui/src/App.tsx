@@ -7,19 +7,51 @@ import {
   type DragEvent,
 } from 'react';
 import {
+  Clapperboard,
   Image as ImageIcon,
   RefreshCw,
   Star,
   Upload,
 } from 'lucide-react';
-import { ImageDetail } from './ImageDetail';
+import { MediaDetail } from './MediaDetail';
 import { invoke } from './rpc';
-import type { MediaAsset } from './types';
+import type { MediaAsset, MediaKind } from './types';
+
+const kind: MediaKind =
+  import.meta.env.MODE === 'video' ? 'video' : 'image';
+const isVideo = kind === 'video';
 
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${bytes} B`;
+}
+
+function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  const total = Math.round(seconds);
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
+
+function VideoPreview({ asset }: { asset: MediaAsset }) {
+  const [duration, setDuration] = useState(0);
+  return (
+    <span className="media-video-thumb">
+      <video
+        src={asset.url}
+        preload="metadata"
+        muted
+        playsInline
+        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
+      />
+      <span className="media-play">▶</span>
+      {duration > 0 && (
+        <span className="media-duration">{formatDuration(duration)}</span>
+      )}
+    </span>
+  );
 }
 
 function errorMessage(error: unknown): string {
@@ -51,7 +83,7 @@ export default function App() {
   const loadTags = useCallback(async () => {
     try {
       const result = await invoke<{ assets: MediaAsset[] }>('media.list', {
-        kind: 'image',
+        kind,
       });
       const tags = new Set<string>();
       for (const asset of result?.assets ?? []) {
@@ -66,14 +98,14 @@ export default function App() {
   const loadAssets = useCallback(async () => {
     try {
       const result = await invoke<{ assets: MediaAsset[] }>('media.search', {
-        kind: 'image',
+        kind,
         query: query.trim() || undefined,
         tag: tagFilter || undefined,
         favorite: favoriteOnly || undefined,
       });
       const list = result?.assets ?? [];
       setAssets(list);
-      setStatus(`共 ${list.length} 张图片`);
+      setStatus(`共 ${list.length} ${isVideo ? '段视频' : '张图片'}`);
       setError('');
     } catch (loadError) {
       setError(errorMessage(loadError));
@@ -90,9 +122,11 @@ export default function App() {
   }, [loadAssets]);
 
   async function importFiles(files: File[]): Promise<void> {
-    const images = files.filter((file) => file.type.startsWith('image/'));
-    if (images.length === 0) {
-      setError('没有可导入的图片文件');
+    const mediaFiles = files.filter(
+      (file) => !file.type || file.type.startsWith(`${kind}/`),
+    );
+    if (mediaFiles.length === 0) {
+      setError(isVideo ? '没有可导入的视频文件' : '没有可导入的图片文件');
       return;
     }
 
@@ -101,13 +135,13 @@ export default function App() {
     let imported = 0;
     const failures: string[] = [];
 
-    for (const file of images) {
+    for (const file of mediaFiles) {
       setStatus(`正在导入 ${file.name}…`);
       try {
         await invoke('media.import', {
-          kind: 'image',
+          kind,
           name: file.name,
-          mime: file.type || 'image/png',
+          mime: file.type || (isVideo ? 'video/mp4' : 'image/png'),
           data: await readFile(file),
         });
         imported += 1;
@@ -117,7 +151,7 @@ export default function App() {
     }
 
     setImporting(false);
-    setStatus(`已导入 ${imported} 张图片`);
+    setStatus(`已导入 ${imported} ${isVideo ? '段视频' : '张图片'}`);
     if (failures.length > 0) setError(failures.join('；'));
     await Promise.all([loadAssets(), loadTags()]);
   }
@@ -165,8 +199,8 @@ export default function App() {
     >
       <header className="media-header">
         <div className="media-heading">
-          <ImageIcon size={18} />
-          <h1>图片库</h1>
+          {isVideo ? <Clapperboard size={18} /> : <ImageIcon size={18} />}
+          <h1>{isVideo ? '视频库' : '图片库'}</h1>
           <span className="media-status" data-testid="media-status">
             {status}
           </span>
@@ -213,11 +247,11 @@ export default function App() {
           </button>
           <label className={`media-import${importing ? ' busy' : ''}`}>
             <Upload size={14} />
-            {importing ? '导入中…' : '导入图片'}
+            {importing ? '导入中…' : isVideo ? '导入视频' : '导入图片'}
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept={isVideo ? 'video/*' : 'image/*'}
               multiple
               data-testid="media-import"
               onChange={onFilesChosen}
@@ -230,14 +264,14 @@ export default function App() {
 
       {assets.length === 0 ? (
         <div className="media-empty" data-testid="media-empty">
-          <p>还没有图片</p>
+          <p>{isVideo ? '还没有视频' : '还没有图片'}</p>
           <button
             className="media-primary"
             onClick={() => fileInputRef.current?.click()}
           >
-            导入第一张图片
+            {isVideo ? '导入第一段视频' : '导入第一张图片'}
           </button>
-          <small>也可以把图片拖进窗口，或粘贴截图</small>
+          <small>{isVideo ? '也可以把视频拖进窗口' : '也可以把图片拖进窗口，或粘贴截图'}</small>
         </div>
       ) : (
         <div className="media-grid" data-testid="media-grid">
@@ -250,12 +284,16 @@ export default function App() {
               data-testid={`media-card-${asset.id}`}
               onClick={() => setSelected(asset)}
             >
-              <img
-                className="media-thumb"
-                src={asset.url}
-                alt={asset.title}
-                loading="lazy"
-              />
+              {asset.kind === 'video' ? (
+                <VideoPreview asset={asset} />
+              ) : (
+                <img
+                  className="media-thumb"
+                  src={asset.url}
+                  alt={asset.title}
+                  loading="lazy"
+                />
+              )}
               {asset.favorite && <span className="media-card-star">★</span>}
               <span className="media-card-meta">
                 <strong>{asset.title}</strong>
@@ -270,7 +308,7 @@ export default function App() {
       )}
 
       {selected && (
-        <ImageDetail
+        <MediaDetail
           asset={selected}
           onClose={() => setSelected(null)}
           onUpdated={onUpdated}

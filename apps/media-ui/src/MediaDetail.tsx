@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from './rpc';
 import type { MediaAsset, MediaUsageNote } from './types';
 
-interface ImageDetailProps {
+interface MediaDetailProps {
   asset: MediaAsset;
   onClose: () => void;
   onUpdated: (asset: MediaAsset) => void;
@@ -28,12 +28,12 @@ function formatDate(value: string): string {
       });
 }
 
-export function ImageDetail({
+export function MediaDetail({
   asset,
   onClose,
   onUpdated,
   onDeleted,
-}: ImageDetailProps) {
+}: MediaDetailProps) {
   const [title, setTitle] = useState(asset.title);
   const [tags, setTags] = useState(asset.tags);
   const [tagInput, setTagInput] = useState('');
@@ -130,7 +130,17 @@ export function ImageDetail({
     >
       <div className="media-detail">
         <div className="media-detail-preview">
-          <img src={asset.url} alt={title} data-testid="media-detail-image" />
+          {asset.kind === 'video' ? (
+            <video
+              className="media-detail-video"
+              data-testid="media-detail-video"
+              src={asset.url}
+              controls
+              preload="metadata"
+            />
+          ) : (
+            <img src={asset.url} alt={title} data-testid="media-detail-image" />
+          )}
         </div>
 
         <div className="media-detail-body">

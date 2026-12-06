@@ -20,7 +20,7 @@
     "build": "pnpm build:host && pnpm build:notes-ui && pnpm build:media-ui && electron-vite build",
     "build:host": "tsup --config apps/desktop-host/tsup.config.ts",
     "build:notes-ui": "vite build --config apps/notes-ui/vite.config.ts",
-    "build:media-ui": "vite build --config apps/media-ui/vite.config.ts",
+    "build:media-ui": "vite build --config apps/media-ui/vite.config.ts && vite build --config apps/media-ui/vite.config.ts --mode video",
     "package:win": "pnpm build && electron-builder --win nsis --publish never --config electron-builder.yml",
     "typecheck:host": "tsc -p tsconfig.host.json --noEmit",
     "typecheck:web": "tsc -p tsconfig.web.json --noEmit",
