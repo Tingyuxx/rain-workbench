@@ -1,0 +1,90 @@
+import type { Context } from 'cordis';
+import { describe, expect, it } from 'vitest';
+import {
+  createKernel,
+  type KernelPluginConfig,
+} from '@workbench/kernel';
+
+describe('WorkbenchKernel', () => {
+  it('loads a Cordis plugin and invokes a registered method', async () => {
+    const kernel = await createKernel();
+
+    await kernel.load({
+      name: 'demo',
+      apply(_ctx: Context, config: KernelPluginConfig) {
+        config.register('app.ping', (params: unknown) => ({
+          pong: true,
+          params,
+        }));
+      },
+    });
+
+    await expect(kernel.invoke('app.ping', { x: 1 })).resolves.toEqual({
+      pong: true,
+      params: { x: 1 },
+    });
+
+    await kernel.dispose();
+  });
+
+  it('rejects unknown methods', async () => {
+    const kernel = await createKernel();
+    await expect(kernel.invoke('missing')).rejects.toThrow(
+      'unknown method: missing',
+    );
+    await kernel.dispose();
+  });
+
+  it('clears handlers after dispose', async () => {
+    const kernel = await createKernel();
+
+    await kernel.load({
+      name: 'demo',
+      apply(_ctx: Context, config: KernelPluginConfig) {
+        config.register('app.ping', (params: unknown) => params);
+      },
+    });
+
+    await kernel.dispose();
+
+    await expect(kernel.invoke('app.ping')).rejects.toThrow(
+      'unknown method: app.ping',
+    );
+  });
+
+  it('rejects duplicate handler registrations', async () => {
+    const kernel = await createKernel();
+
+    await expect(
+      kernel.load({
+        name: 'duplicate',
+        apply(_ctx: Context, config: KernelPluginConfig) {
+          config.register('dup', () => 1);
+          config.register('dup', () => 2);
+        },
+      }),
+    ).rejects.toThrow('duplicate handler: dup');
+
+    await kernel.dispose();
+  });
+
+  it('cleans up handlers when plugin loading fails', async () => {
+    const kernel = await createKernel();
+
+    await expect(
+      kernel.load({
+        name: 'failing',
+        apply(_ctx: Context, config: KernelPluginConfig) {
+          config.register('leaked', () => 1);
+          throw new Error('load failed');
+        },
+      }),
+    ).rejects.toThrow('load failed');
+
+    await expect(kernel.invoke('leaked')).rejects.toThrow(
+      'unknown method: leaked',
+    );
+
+    await kernel.dispose();
+  });
+});

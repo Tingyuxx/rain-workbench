@@ -4,3 +4,8 @@ packages:
   - "packages/*/*"
   - "bundles/*"
   - "plugins/*"
+
+allowBuilds:
+  esbuild: true
+  electron: true
+  electron-winstaller: false

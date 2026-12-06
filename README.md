@@ -5,7 +5,7 @@ Windows 个人自用的「功能聚合型」桌面工作台。薄内核 + 插件
 ## 当前状态
 
 - 架构与工作流已确定，详见 `docs/specs/2026-12-06-workbench-architecture.md`。
-- 应用脚手架尚未开始（M0 待启动）。
+- **M0 脚手架与 M0.5 垂直切片已完成**：界面 → Electron main → desktop-host（Cordis）→ 插件，以及 `workbench-plugin://` 下的 iframe 插件通信。
 - 首版技术路线：Electron + Cordis（`cordis@4.0.0-rc.14`），pnpm workspace，TypeScript，React。
 
 ## 技术路线
@@ -25,11 +25,17 @@ Windows 个人自用的「功能聚合型」桌面工作台。薄内核 + 插件
 
 ## 开发
 
-M0 完成后补充安装、启动、快测命令。当前先确保：
-
 ```sh
 corepack enable
 pnpm install
+pnpm dev          # 构建 desktop-host 并启动 Electron
+pnpm test         # Vitest 单元/集成测试
+pnpm test:e2e     # 构建后运行 Playwright Electron E2E
+pnpm typecheck:host
+pnpm typecheck:web
+pnpm lint
+pnpm build
+pnpm package:win  # 构建 Windows NSIS 安装包到 release/
 ```
 
 ## 发版

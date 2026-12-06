@@ -28,14 +28,19 @@ M0 完成后补充应用命令；当前工作流命令：
 
 ```sh
 pnpm install
+pnpm dev
+pnpm test
+pnpm test:e2e
+pnpm package:win
 node scripts/next-version.mjs
 pnpm release
 ```
 
 ## 开发约定（oil-dev）
 
-- 快测：`pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run`（M0 后按实际脚本调整）
-- 门禁：`pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run && pnpm build`
+- 快测：`pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run`
+- 重测：`pnpm test:e2e`
+- 门禁：`pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run && pnpm build && pnpm test:e2e`
 - 高风险：`packages/boot/kernel/**`、`packages/boot/app-boot/**`、`packages/host/ipc/**`、`packages/host/workers/**`、`packages/shared/**`、`apps/desktop/**`、`apps/desktop-host/**`、`src/preload/**`、打包配置
 - 禁改：`node_modules/`、`dist/`、`release/`、各包 `dist/`
 - 重构建：`apps/desktop/**`、`apps/desktop-host/**`、`apps/web/**`

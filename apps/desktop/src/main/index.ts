@@ -1,0 +1,272 @@
+import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
+import { fork, type ChildProcess } from 'node:child_process';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  ErrorCodes,
+  fail,
+  type RpcResponse,
+} from '@workbench/shared/protocol/envelope';
+import {
+  isValidPluginId,
+  resolvePluginAsset,
+} from './protocol/plugin-assets';
+
+const isDev = !app.isPackaged;
+const projectRoot = app.getAppPath();
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'workbench-plugin',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+    },
+  },
+]);
+
+let host: ChildProcess | null = null;
+let hostReady: Promise<void> | null = null;
+let mainWindow: BrowserWindow | null = null;
+let nextRequestId = 0;
+let quitting = false;
+
+const pending = new Map<
+  string,
+  {
+    resolve: (value: RpcResponse) => void;
+    reject: (error: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }
+>();
+
+function hostEntryPath(): string {
+  return isDev
+    ? path.resolve(projectRoot, 'apps/desktop-host/dist/index.js')
+    : path.join(process.resourcesPath, 'host', 'index.js');
+}
+
+function pluginsRoot(): string {
+  return isDev
+    ? path.resolve(projectRoot, 'apps/desktop/resources/plugins')
+    : path.join(process.resourcesPath, 'plugins');
+}
+
+function rejectPending(error: Error): void {
+  for (const [id, waiter] of pending) {
+    clearTimeout(waiter.timer);
+    waiter.reject(error);
+    pending.delete(id);
+  }
+}
+
+function startHost(): Promise<void> {
+  if (hostReady) return hostReady;
+
+  hostReady = new Promise<void>((resolve, reject) => {
+    const child = fork(hostEntryPath(), [], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+    });
+    host = child;
+
+    let settled = false;
+
+    const settle = (error?: Error): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve();
+    };
+
+    const timer = setTimeout(() => {
+      settle(new Error('desktop-host 启动超时'));
+      child.kill();
+    }, 15000);
+
+    child.on('message', (message: any) => {
+      if (message?.type === 'ready') {
+        settle();
+      }
+
+      if (message?.type === 'rpc:response') {
+        const waiter = pending.get(message.response.id);
+        if (!waiter) return;
+        clearTimeout(waiter.timer);
+        pending.delete(message.response.id);
+        waiter.resolve(message.response as RpcResponse);
+      }
+    });
+
+    child.on('exit', (code, signal) => {
+      const wasReady = settled;
+      host = null;
+      hostReady = null;
+      clearTimeout(timer);
+      rejectPending(new Error(`desktop-host 已退出：${code ?? signal}`));
+      if (!wasReady) {
+        settle(new Error(`desktop-host 启动前退出：${code ?? signal}`));
+      }
+    });
+
+    child.on('error', (error) => {
+      host = null;
+      hostReady = null;
+      clearTimeout(timer);
+      rejectPending(error);
+      settle(error);
+    });
+  });
+
+  return hostReady;
+}
+
+async function callHost(
+  method: string,
+  params?: unknown,
+): Promise<RpcResponse> {
+  await startHost();
+  if (!host) {
+    return fail('host', ErrorCodes.Internal, 'desktop-host 不可用');
+  }
+
+  const id = String(++nextRequestId);
+
+  return new Promise<RpcResponse>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`desktop-host 请求超时：${method}`));
+    }, 30000);
+
+    pending.set(id, { resolve, reject, timer });
+    host!.send({ type: 'rpc', request: { id, method, params } });
+  });
+}
+
+function registerPluginProtocol(): void {
+  protocol.handle('workbench-plugin', async (request) => {
+    const url = new URL(request.url);
+    const pluginId = url.hostname;
+    const root = pluginsRoot();
+
+    if (!isValidPluginId(pluginId)) {
+      return new Response('Not found', { status: 404 });
+    }
+
+    const filePath = resolvePluginAsset(
+      path.join(root, pluginId),
+      pluginId,
+      request.url,
+    );
+
+    if (!filePath) {
+      return new Response('Not found', { status: 404 });
+    }
+
+    const relative = path.relative(root, filePath);
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+      return new Response('Not found', { status: 404 });
+    }
+
+    try {
+      const response = await net.fetch(pathToFileURL(filePath).toString());
+      const headers = new Headers(response.headers);
+      headers.set(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'",
+      );
+      headers.set('X-Content-Type-Options', 'nosniff');
+      return new Response(response.body, {
+        status: response.status,
+        headers,
+      });
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+  });
+}
+
+function createWindow(): BrowserWindow {
+  const window = new BrowserWindow({
+    width: 1100,
+    height: 720,
+    show: false,
+    title: '听雨工作台',
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+    },
+  });
+
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.once('ready-to-show', () => window.show());
+
+  if (isDev && process.env.ELECTRON_RENDERER_URL) {
+    void window.loadURL(process.env.ELECTRON_RENDERER_URL);
+  } else {
+    void window.loadFile(path.join(__dirname, '../renderer/index.html'));
+  }
+
+  return window;
+}
+
+app.whenReady().then(async () => {
+  registerPluginProtocol();
+
+  ipcMain.handle(
+    'workbench:invoke',
+    async (event, method: string, params?: unknown) => {
+      if (!mainWindow || event.senderFrame !== mainWindow.webContents.mainFrame) {
+        return fail('unknown', ErrorCodes.InvalidRequest, 'unauthorized sender');
+      }
+
+      if (typeof method !== 'string' || method.length === 0) {
+        return fail('unknown', ErrorCodes.InvalidRequest, 'invalid method');
+      }
+
+      try {
+        return await callHost(method, params);
+      } catch (error) {
+        return fail(
+          'unknown',
+          ErrorCodes.Internal,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    },
+  );
+
+  try {
+    await startHost();
+  } catch (error) {
+    console.error('[main] desktop-host 启动失败：', error);
+  }
+
+  mainWindow = createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      mainWindow = createWindow();
+    }
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+  if (quitting) return;
+  quitting = true;
+  host?.send({ type: 'shutdown' });
+  setTimeout(() => {
+    host?.kill();
+    host = null;
+  }, 1500);
+});

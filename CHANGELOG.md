@@ -8,6 +8,10 @@
 
 - 项目工作流与治理文件：Git、版本脚本、CHANGELOG、发版指南、CI 与 Release 工作流
 - L3 架构规格 v3 与两份技术调研报告
+- M0 脚手架：pnpm workspace、Host/Web tsconfig、electron-vite、React、ESLint、Vitest
+- M0.5 垂直切片：Electron main → desktop-host（Cordis）→ 插件 → renderer，以及自定义协议下 iframe 插件通信
+- Playwright Electron E2E：验证「界面 → 主进程 → 宿主 → 插件」整条链
+- Windows NSIS 安装包构建（electron-builder），产物输出到 `release/`
 
 ### 变更
 
@@ -15,7 +19,11 @@
 
 ### 修复
 
-- 无
+- 修复 desktop-host 启动前退出/超时导致 Promise 永久挂起，并在退出时清理 pending 请求
+- 修复 Cordis 适配层 handler 未随 dispose 释放、加载失败泄漏 handler
+- 修复自定义协议 `workbench-plugin://` 的 `..` hostname 可越出插件目录
+- 修复 CI 使用 `pnpm -r` 在无 workspace 包时空跑；改为显式根脚本
+- 主进程 IPC 增加 senderFrame 校验；宿主 shutdown 增加 try/finally
 
 ### 移除
 

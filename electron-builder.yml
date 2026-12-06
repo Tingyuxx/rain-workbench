@@ -1,0 +1,27 @@
+appId: com.tingyuxx.rainworkbench
+productName: 听雨工作台
+copyright: Copyright © 2026 Tingyu
+directories:
+  output: release
+files:
+  - out/**/*
+  - package.json
+  - "!node_modules/**/*"
+extraResources:
+  - from: apps/desktop-host/dist
+    to: host
+  - from: apps/desktop/resources/plugins
+    to: plugins
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: TingyuWorkbench-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+npmRebuild: false

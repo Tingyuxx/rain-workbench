@@ -39,15 +39,17 @@ jobs:
             pnpm install --no-frozen-lockfile
           }
 
-      # M0 之后这些脚本才会实际存在；--if-present 让工作流先保持可用。
-      - name: Typecheck
-        run: pnpm -r --if-present run typecheck
+      - name: Typecheck host
+        run: pnpm typecheck:host
+
+      - name: Typecheck web
+        run: pnpm typecheck:web
 
       - name: Lint
-        run: pnpm -r --if-present run lint
+        run: pnpm lint
 
-      - name: Test
-        run: pnpm -r --if-present run test
+      - name: Unit and integration tests
+        run: pnpm test --run
 
       - name: Build
-        run: pnpm -r --if-present run build
+        run: pnpm build

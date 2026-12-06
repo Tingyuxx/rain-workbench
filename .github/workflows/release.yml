@@ -35,29 +35,26 @@ jobs:
             pnpm install --no-frozen-lockfile
           }
 
-      - name: Build
-        run: pnpm -r --if-present run build
-
       - name: Package for Windows
-        run: pnpm -r --if-present run package:win
+        run: pnpm package:win
 
-      - name: Ensure artifacts exist
+      - name: Ensure installer exists
         shell: pwsh
         run: |
-          $files = Get-ChildItem -Path release -Recurse -File -ErrorAction SilentlyContinue
-          if (-not $files) {
-            throw "release/ 下没有产物。请先配置 electron-builder，并确认 package:win 脚本存在。"
+          $installer = Get-ChildItem -Path release -Filter "*.exe" -File -ErrorAction SilentlyContinue
+          if (-not $installer) {
+            throw "release/ 下没有安装包。请检查 electron-builder 配置。"
           }
 
       - name: Generate SHA-256
         shell: pwsh
         run: |
           $root = (Resolve-Path release).Path
-          Get-ChildItem -Path release -Recurse -File |
+          Get-ChildItem -Path release -File |
             Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
             ForEach-Object {
               $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-              $relative = $_.FullName.Substring($root.Length + 1).Replace('\\', '/')
+              $relative = $_.Name
               "$hash  $relative"
             } | Set-Content -Path (Join-Path $root 'SHA256SUMS.txt') -Encoding utf8
 
@@ -68,5 +65,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           body_path: release-notes.md
-          files: release/**
+          files: |
+            release/*.exe
+            release/*.blockmap
+            release/SHA256SUMS.txt
           fail_on_unmatched_files: false

@@ -23,6 +23,10 @@ apps/*/dist/
 npm-debug.log*
 pnpm-debug.log*
 
+# test artifacts
+test-results/
+playwright-report/
+
 # environment / secrets
 .env
 .env.*

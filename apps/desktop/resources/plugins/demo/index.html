@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>示例插件</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+        background: #0d1117;
+        color: #c9d1d9;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 16px;
+      }
+      p {
+        margin: 0 0 12px;
+        color: #8b95a5;
+        font-size: 13px;
+      }
+      button {
+        border: 1px solid #3b82f6;
+        background: #1d4ed8;
+        color: #fff;
+        border-radius: 8px;
+        padding: 8px 12px;
+        cursor: pointer;
+      }
+      pre {
+        margin-top: 12px;
+        padding: 10px;
+        background: #161b22;
+        border: 1px solid #21262d;
+        border-radius: 8px;
+        font-size: 12px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>示例插件</h1>
+    <p>这是一个运行在独立源 iframe 中的插件页面。</p>
+    <button id="ping">经宿主调用 app.ping</button>
+    <pre id="output">尚未调用</pre>
+
+    <script>
+      const nonce = new URLSearchParams(location.search).get('nonce') || '';
+      const output = document.getElementById('output');
+
+      window.addEventListener('message', (event) => {
+        const data = event.data || {};
+        if (data.source !== 'host' || data.nonce !== nonce) return;
+        output.textContent = JSON.stringify(data.response, null, 2);
+      });
+
+      document.getElementById('ping').addEventListener('click', () => {
+        parent.postMessage(
+          {
+            source: 'plugin',
+            pluginId: 'demo',
+            nonce,
+            request: {
+              id: '1',
+              method: 'app.ping',
+              params: { from: 'iframe' },
+            },
+          },
+          '*',
+        );
+      });
+    </script>
+  </body>
+</html>
