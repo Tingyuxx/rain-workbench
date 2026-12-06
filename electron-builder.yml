@@ -21,6 +21,9 @@ extraResources:
     to: THIRD_PARTY_NOTICES.md
   - from: LICENSE
     to: LICENSE
+electronLanguages:
+  - zh-CN
+  - en-US
 win:
   icon: assets/icon.png
   target:

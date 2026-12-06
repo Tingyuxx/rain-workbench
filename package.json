@@ -32,18 +32,18 @@
     "release:notes": "node scripts/extract-release-notes.mjs"
   },
   "dependencies": {
-    "cordis": "4.0.0-rc.14",
     "electron-updater": "6.8.11",
-    "lucide-react": "^1.88.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@milkdown/crepe": "7.23.1",
     "@playwright/test": "^1.65.2",
+    "cordis": "4.0.0-rc.14",
+    "lucide-react": "^1.88.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "yaml": "^2.9.1",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
