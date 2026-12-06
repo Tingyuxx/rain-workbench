@@ -3,11 +3,18 @@ import { z } from 'zod';
 
 const configSchema = z.record(z.string(), z.unknown());
 
+const uiSchema = z.object({
+  entry: z.string().min(1),
+  title: z.string().min(1).optional(),
+  slot: z.string().min(1).optional(),
+});
+
 const insertRowSchema = z.object({
   id: z.string().min(1).optional(),
   name: z.string().min(1),
   config: configSchema.optional(),
   disabled: z.boolean().optional(),
+  ui: uiSchema.optional(),
 });
 
 const insertSchema = z.object({
@@ -19,6 +26,7 @@ const overrideSchema = z.object({
   name: z.string().min(1).optional(),
   config: configSchema.optional(),
   disabled: z.boolean().optional(),
+  ui: uiSchema.optional(),
 });
 
 const entrySchema = z.union([insertSchema, overrideSchema]);
@@ -26,11 +34,18 @@ const patchSchema = z.array(entrySchema);
 
 export type PluginConfig = Record<string, unknown>;
 
+export interface UiContribution {
+  entry: string;
+  title?: string;
+  slot?: string;
+}
+
 export interface PluginRow {
   id: string;
   name: string;
   config: PluginConfig;
   disabled: boolean;
+  ui?: UiContribution;
 }
 
 export interface PatchInsertRow {
@@ -38,6 +53,7 @@ export interface PatchInsertRow {
   name: string;
   config?: PluginConfig;
   disabled?: boolean;
+  ui?: UiContribution;
 }
 
 export interface PatchInsert {
@@ -49,6 +65,7 @@ export interface PatchOverride {
   name?: string;
   config?: PluginConfig;
   disabled?: boolean;
+  ui?: UiContribution;
 }
 
 export type PatchEntry = PatchInsert | PatchOverride;
@@ -79,6 +96,7 @@ export interface OverrideChanges {
   name?: string;
   config?: PluginConfig;
   disabled?: boolean;
+  ui?: UiContribution;
 }
 
 export function upsertOverride(
@@ -162,6 +180,7 @@ export function resolveCompositionLayers(
             name: item.name,
             config: item.config ?? {},
             disabled: item.disabled ?? false,
+            ...(item.ui ? { ui: item.ui } : {}),
           };
           rows.push(row);
           byId.set(id, row);
@@ -182,6 +201,7 @@ export function resolveCompositionLayers(
       if (entry.config !== undefined) target.config = entry.config;
       if (entry.disabled !== undefined) target.disabled = entry.disabled;
       if (entry.name !== undefined) target.name = entry.name;
+      if (entry.ui !== undefined) target.ui = entry.ui;
     }
   }
 

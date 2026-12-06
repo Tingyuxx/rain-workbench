@@ -14,12 +14,14 @@ import {
   toggleBundle,
   togglePlugin,
 } from './profile-store';
+import { demoUiPlugin } from './demo-ui-plugin';
 import { greeterPlugin } from './greeter-plugin';
 import { pingPlugin } from './ping-plugin';
 
 const pluginRegistry: Record<string, KernelPlugin> = {
   '@workbench/plugin-ping': pingPlugin,
   '@workbench/plugin-greeter': greeterPlugin,
+  '@workbench/plugin-demo-ui': demoUiPlugin,
 };
 
 const toggleSchema = z.object({
@@ -131,6 +133,7 @@ async function main(): Promise<void> {
           name: row.name,
           enabled: !row.disabled,
           config: row.config,
+          ...(row.ui ? { ui: row.ui } : {}),
         })),
       };
     },

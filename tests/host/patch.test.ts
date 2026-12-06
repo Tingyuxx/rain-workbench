@@ -166,4 +166,22 @@ describe('bundle patch', () => {
     expect(result.rows[0].name).toBe('plugin-a');
     expect(result.diagnostics[0].message).toContain('conflict');
   });
+
+  it('carries ui contributions through resolution', () => {
+    const result = resolveComposition([
+      parsePatch(`
+- insert:
+    - id: demo
+      name: plugin-demo-ui
+      ui:
+        entry: index.html
+        title: 示例插件
+`),
+    ]);
+
+    expect(result.rows[0].ui).toEqual({
+      entry: 'index.html',
+      title: '示例插件',
+    });
+  });
 });

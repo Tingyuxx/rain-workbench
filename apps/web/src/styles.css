@@ -86,6 +86,44 @@ button:hover {
   gap: 10px;
 }
 
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.tab {
+  background: #161b22;
+  border-color: #2a3442;
+  color: #c9d1d9;
+}
+
+.tab.active {
+  background: #1d4ed8;
+  border-color: #3b82f6;
+  color: #fff;
+}
+
+.plugin-toolbar {
+  margin-bottom: 12px;
+}
+
+.plugin-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #9aa4b2;
+  font-size: 13px;
+}
+
+select {
+  background: #0d1117;
+  color: #e6e9ef;
+  border: 1px solid #2a3442;
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
 .result {
   margin: 14px 0 0;
   padding: 12px;

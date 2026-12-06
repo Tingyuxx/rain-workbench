@@ -21,6 +21,9 @@
 - M2.5：跨 bundle 共享插件去重（同 id 同名只加载一次，记录引用来源）
 - 插件服务注册表：插件可 `provideService` / `getService`，缺失服务时记录可读诊断
 - 示例双插件 bundle：`ping`（service）+ `greeter`（consumer），并新增复用 ping 的 `example-shared` bundle
+- M3：界面增加「工作台 / 插件 / 设置」三页导航
+- 插件 UI 贡献点：bundle row 可声明 `ui.entry` / `ui.title`，界面按插件 id 动态加载独立源 iframe
+- 示例 UI 插件 `demo`，可在插件页切换与调用；设置页继续管理 bundle/插件
 
 ### 变更
 
