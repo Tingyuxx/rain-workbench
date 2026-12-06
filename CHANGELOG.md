@@ -15,6 +15,9 @@
 - M1：bundle/patch 加载器（显式 `insert`、按 id 覆盖 config/disabled、重复 id 与未知 id 诊断）
 - desktop-host 通过 bundle 加载插件，并向插件提供 `logger`、`configService` 内置服务
 - 示例 bundle `bundles/example-ping/workbench.patch.yml`
+- M2：profile 的 bundle 选择持久化到用户目录 `package.json`
+- 插件启用/禁用写回 `workbench.patch.yml`（按 id upsert override）
+- 设置页展示功能包与插件列表，开关即时保存并提示“重启后生效”
 
 ### 变更
 

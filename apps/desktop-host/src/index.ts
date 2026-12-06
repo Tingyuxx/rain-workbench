@@ -1,17 +1,33 @@
-import fs from 'node:fs';
 import path from 'node:path';
+import { z } from 'zod';
 import { loadComposition } from '@workbench/app-boot';
 import { createKernel, type KernelPlugin } from '@workbench/kernel';
 import { createRouter, handleRequest } from '@workbench/ipc';
+import { resolveComposition } from '@workbench/shared/bundle/patch';
 import {
-  parsePatch,
-  type PatchEntry,
-} from '@workbench/shared/bundle/patch';
+  discoverBundles,
+  readProfile,
+  readUserPatch,
+  toggleBundle,
+  togglePlugin,
+} from './profile-store';
 import { pingPlugin } from './ping-plugin';
 
 const pluginRegistry: Record<string, KernelPlugin> = {
   '@workbench/plugin-ping': pingPlugin,
 };
+
+const toggleSchema = z.object({
+  id: z.string().min(1),
+  enabled: z.boolean(),
+});
+
+const bundlesDir = process.env.WORKBENCH_BUNDLES_DIR;
+const profileDir =
+  process.env.WORKBENCH_PROFILE_DIR ??
+  path.join(process.cwd(), '.workbench-profile');
+const bundles = discoverBundles(bundlesDir);
+const bundleIds = bundles.map((bundle) => bundle.id);
 
 type PluginConfigStore = Map<string, Record<string, unknown>>;
 
@@ -37,45 +53,26 @@ function createConfigService(store: PluginConfigStore, pluginId: string) {
   };
 }
 
-function readPatchFile(filePath: string): PatchEntry[] {
-  return parsePatch(fs.readFileSync(filePath, 'utf8'));
-}
-
-function readCompositionLayers(): PatchEntry[][] {
-  const layers: PatchEntry[][] = [];
-  const bundlesDir = process.env.WORKBENCH_BUNDLES_DIR;
-
-  if (bundlesDir && fs.existsSync(bundlesDir)) {
-    const bundleDirs = fs
-      .readdirSync(bundlesDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-    for (const bundle of bundleDirs) {
-      const patchPath = path.join(
-        bundlesDir,
-        bundle.name,
-        'workbench.patch.yml',
-      );
-      if (fs.existsSync(patchPath)) {
-        layers.push(readPatchFile(patchPath));
-      }
-    }
-  }
-
-  const userPatch = process.env.WORKBENCH_USER_PATCH;
-  if (userPatch && fs.existsSync(userPatch)) {
-    layers.push(readPatchFile(userPatch));
-  }
-
-  return layers;
+function currentLayers() {
+  const profile = readProfile(profileDir, bundleIds);
+  const userPatch = readUserPatch(profileDir);
+  return {
+    profile,
+    layers: [
+      ...bundles
+        .filter((bundle) => profile.bundles.includes(bundle.id))
+        .map((bundle) => bundle.patch),
+      userPatch,
+    ],
+  };
 }
 
 async function main(): Promise<void> {
   const kernel = await createKernel();
   const configStore: PluginConfigStore = new Map();
+  const initial = currentLayers();
 
-  const composition = await loadComposition(readCompositionLayers(), {
+  const composition = await loadComposition(initial.layers, {
     canLoad: (name) => Boolean(pluginRegistry[name]),
     load: async (row) => {
       await kernel.load(pluginRegistry[row.name], {
@@ -92,11 +89,56 @@ async function main(): Promise<void> {
   }
 
   console.log(
-    `[desktop-host] loaded ${composition.loaded.length} plugin(s), skipped ${composition.skipped.length}`,
+    `[desktop-host] bundles: ${bundles.map((bundle) => bundle.id).join(', ') || '(none)'}; loaded ${composition.loaded.length} plugin(s), skipped ${composition.skipped.length}`,
   );
 
   const router = createRouter({
     'app.ping': (params) => kernel.invoke('app.ping', params),
+
+    'bundle.list': () => {
+      const profile = readProfile(profileDir, bundleIds);
+      const userPatch = readUserPatch(profileDir);
+      return {
+        bundles: bundles.map((bundle) => ({
+          id: bundle.id,
+          name: bundle.name,
+          enabled: profile.bundles.includes(bundle.id),
+          pluginCount: resolveComposition([bundle.patch, userPatch]).rows.length,
+        })),
+      };
+    },
+
+    'plugin.list': () => {
+      const { layers } = currentLayers();
+      return {
+        plugins: resolveComposition(layers).rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          enabled: !row.disabled,
+          config: row.config,
+        })),
+      };
+    },
+
+    'bundle.toggle': (params) => {
+      const { id, enabled } = toggleSchema.parse(params);
+      if (!bundleIds.includes(id)) {
+        throw new Error(`unknown bundle: ${id}`);
+      }
+      toggleBundle(profileDir, bundles, id, enabled);
+      return { ok: true, restartRequired: true };
+    },
+
+    'plugin.toggle': (params) => {
+      const { id, enabled } = toggleSchema.parse(params);
+      const { layers } = currentLayers();
+      const rows = resolveComposition(layers).rows;
+      if (!rows.some((row) => row.id === id)) {
+        throw new Error(`unknown plugin: ${id}`);
+      }
+      togglePlugin(profileDir, id, enabled);
+      return { ok: true, restartRequired: true };
+    },
   });
 
   process.on('message', async (message: any) => {

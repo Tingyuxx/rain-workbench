@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   parsePatch,
   resolveComposition,
+  serializePatch,
+  upsertOverride,
 } from '@workbench/shared/bundle/patch';
 
 describe('bundle patch', () => {
@@ -85,5 +87,33 @@ describe('bundle patch', () => {
         (item) => item.level === 'error' && item.message.includes('duplicate'),
       ),
     ).toBe(true);
+  });
+
+  it('appends an override when none exists and round-trips through YAML', () => {
+    const entries = parsePatch(`
+- insert:
+    - id: ping
+      name: plugin-ping
+`);
+
+    const updated = upsertOverride(entries, 'ping', { disabled: true });
+
+    expect(resolveComposition([updated]).rows[0].disabled).toBe(true);
+    expect(parsePatch(serializePatch(updated))).toEqual(updated);
+  });
+
+  it('updates the last matching override instead of appending', () => {
+    const entries = parsePatch(`
+- insert:
+    - id: ping
+      name: plugin-ping
+- id: ping
+  disabled: true
+`);
+
+    const updated = upsertOverride(entries, 'ping', { disabled: false });
+
+    expect(updated.filter((entry) => !('insert' in entry))).toHaveLength(1);
+    expect(resolveComposition([updated]).rows[0].disabled).toBe(false);
   });
 });

@@ -1,7 +1,18 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { _electron as electron, expect, test } from '@playwright/test';
 
-test('M0.5 vertical slice: renderer -> main -> host -> plugin', async () => {
-  const app = await electron.launch({ args: ['.'] });
+test('M2: vertical slice, settings list, and patch persistence', async () => {
+  const profileDir = path.resolve('test-results/e2e-profile');
+  fs.rmSync(profileDir, { recursive: true, force: true });
+
+  const app = await electron.launch({
+    args: ['.'],
+    env: {
+      ...process.env,
+      WORKBENCH_PROFILE_DIR: profileDir,
+    } as Record<string, string>,
+  });
 
   try {
     const window = await app.firstWindow();
@@ -16,6 +27,18 @@ test('M0.5 vertical slice: renderer -> main -> host -> plugin', async () => {
     await plugin.getByRole('button', { name: '经宿主调用 app.ping' }).click();
     await expect(plugin.locator('#output')).toContainText('"pong": true');
     await expect(plugin.locator('#output')).toContainText('来自 bundle');
+
+    await expect(window.getByTestId('bundle-example-ping')).toBeVisible();
+    await expect(window.getByTestId('plugin-ping')).toBeVisible();
+
+    await window.getByTestId('plugin-ping').getByRole('checkbox').uncheck();
+    await expect(window.getByText('已保存，重启后生效')).toBeVisible();
+
+    const patch = fs.readFileSync(
+      path.join(profileDir, 'workbench.patch.yml'),
+      'utf8',
+    );
+    expect(patch).toContain('disabled: true');
   } finally {
     await app.close();
   }

@@ -109,3 +109,55 @@ code {
   border-radius: 8px;
   background: #0d1117;
 }
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.settings-grid h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #9fd0ff;
+}
+
+.check-row {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 4px 8px;
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.check-row:hover {
+  background: #1b222c;
+}
+
+.check-row input {
+  grid-row: span 2;
+}
+
+.muted {
+  color: #8b95a5;
+  font-size: 12px;
+}
+
+.notice {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #14281c;
+  border: 1px solid #1f5135;
+  color: #8ee2a4;
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}

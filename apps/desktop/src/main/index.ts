@@ -73,11 +73,9 @@ function startHost(): Promise<void> {
         WORKBENCH_BUNDLES_DIR: isDev
           ? path.resolve(projectRoot, 'bundles')
           : path.join(process.resourcesPath, 'bundles'),
-        WORKBENCH_USER_PATCH: path.join(
-          app.getPath('userData'),
-          'profile',
-          'workbench.patch.yml',
-        ),
+        WORKBENCH_PROFILE_DIR:
+          process.env.WORKBENCH_PROFILE_DIR ??
+          path.join(app.getPath('userData'), 'profile'),
       },
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     });

@@ -1,4 +1,4 @@
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 
 const configSchema = z.record(z.string(), z.unknown());
@@ -67,6 +67,34 @@ export function parsePatch(input: string): PatchEntry[] {
   const data = parse(input);
   if (data === null || data === undefined) return [];
   return patchSchema.parse(data) as PatchEntry[];
+}
+
+export interface OverrideChanges {
+  name?: string;
+  config?: PluginConfig;
+  disabled?: boolean;
+}
+
+export function upsertOverride(
+  entries: PatchEntry[],
+  id: string,
+  changes: OverrideChanges,
+): PatchEntry[] {
+  const next = [...entries];
+
+  for (let index = next.length - 1; index >= 0; index -= 1) {
+    const entry = next[index];
+    if ('insert' in entry || entry.id !== id) continue;
+    next[index] = { ...entry, ...changes };
+    return next;
+  }
+
+  next.push({ id, ...changes });
+  return next;
+}
+
+export function serializePatch(entries: PatchEntry[]): string {
+  return stringify(entries);
 }
 
 export function resolveComposition(layers: PatchEntry[][]): PatchResolution {

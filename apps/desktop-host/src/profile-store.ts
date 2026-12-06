@@ -1,0 +1,145 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  createDefaultProfile,
+  parseProfileJson,
+  serializeProfile,
+  setBundleEnabled,
+  type Profile,
+} from '@workbench/shared/profile/profile';
+import {
+  parsePatch,
+  serializePatch,
+  upsertOverride,
+  type PatchEntry,
+} from '@workbench/shared/bundle/patch';
+
+export interface BundleDescriptor {
+  id: string;
+  name: string;
+  patch: PatchEntry[];
+}
+
+export function discoverBundles(
+  bundlesDir: string | undefined,
+): BundleDescriptor[] {
+  if (!bundlesDir || !fs.existsSync(bundlesDir)) return [];
+
+  return fs
+    .readdirSync(bundlesDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((entry) => {
+      const dir = path.join(bundlesDir, entry.name);
+      const patchPath = path.join(dir, 'workbench.patch.yml');
+      if (!fs.existsSync(patchPath)) return [];
+
+      let name = entry.name;
+      const packagePath = path.join(dir, 'package.json');
+      if (fs.existsSync(packagePath)) {
+        try {
+          const pkg = JSON.parse(
+            fs.readFileSync(packagePath, 'utf8'),
+          ) as { description?: unknown };
+          if (typeof pkg.description === 'string') {
+            name = pkg.description;
+          }
+        } catch {
+          // 忽略损坏的 bundle package.json，继续用目录名
+        }
+      }
+
+      return [
+        {
+          id: entry.name,
+          name,
+          patch: parsePatch(fs.readFileSync(patchPath, 'utf8')),
+        },
+      ];
+    });
+}
+
+function profilePaths(profileDir: string) {
+  return {
+    profile: path.join(profileDir, 'package.json'),
+    userPatch: path.join(profileDir, 'workbench.patch.yml'),
+  };
+}
+
+export function readProfile(
+  profileDir: string,
+  bundleIds: string[],
+): Profile {
+  const { profile } = profilePaths(profileDir);
+  if (!fs.existsSync(profile)) {
+    return createDefaultProfile(bundleIds);
+  }
+
+  try {
+    return parseProfileJson(fs.readFileSync(profile, 'utf8'), bundleIds);
+  } catch {
+    return createDefaultProfile(bundleIds);
+  }
+}
+
+export function writeProfile(
+  profileDir: string,
+  profile: Profile,
+): void {
+  fs.mkdirSync(profileDir, { recursive: true });
+  fs.writeFileSync(
+    profilePaths(profileDir).profile,
+    serializeProfile(profile),
+    'utf8',
+  );
+}
+
+export function readUserPatch(profileDir: string): PatchEntry[] {
+  const { userPatch } = profilePaths(profileDir);
+  if (!fs.existsSync(userPatch)) return [];
+
+  try {
+    return parsePatch(fs.readFileSync(userPatch, 'utf8'));
+  } catch {
+    return [];
+  }
+}
+
+export function writeUserPatch(
+  profileDir: string,
+  entries: PatchEntry[],
+): void {
+  fs.mkdirSync(profileDir, { recursive: true });
+  fs.writeFileSync(
+    profilePaths(profileDir).userPatch,
+    serializePatch(entries),
+    'utf8',
+  );
+}
+
+export function toggleBundle(
+  profileDir: string,
+  bundles: BundleDescriptor[],
+  bundleId: string,
+  enabled: boolean,
+): Profile {
+  const profile = readProfile(
+    profileDir,
+    bundles.map((bundle) => bundle.id),
+  );
+  const next = setBundleEnabled(profile, bundleId, enabled);
+  writeProfile(profileDir, next);
+  return next;
+}
+
+export function togglePlugin(
+  profileDir: string,
+  pluginId: string,
+  enabled: boolean,
+): void {
+  const entries = readUserPatch(profileDir);
+  writeUserPatch(
+    profileDir,
+    upsertOverride(entries, pluginId, { disabled: !enabled }),
+  );
+}

@@ -7,6 +7,7 @@ Windows 个人自用的「功能聚合型」桌面工作台。薄内核 + 插件
 - 架构与工作流已确定，详见 `docs/specs/2026-12-06-workbench-architecture.md`。
 - **M0 脚手架与 M0.5 垂直切片已完成**：界面 → Electron main → desktop-host（Cordis）→ 插件，以及 `workbench-plugin://` 下的 iframe 插件通信。
 - **M1 bundle/patch 加载器已接入**：示例 bundle 位于 `bundles/example-ping/`，支持显式 `insert`、按 id 覆盖配置/禁用、重复与未知 id 诊断。
+- **M2 配置分层已接入**：profile 的 bundle 选择持久化到用户目录，插件开关写回 `workbench.patch.yml`，设置页可查看并切换功能包/插件（重启后生效）。
 - 首版技术路线：Electron + Cordis（`cordis@4.0.0-rc.14`），pnpm workspace，TypeScript，React。
 
 ## 技术路线
