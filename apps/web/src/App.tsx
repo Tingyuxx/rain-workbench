@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { UpdateState } from '@workbench/shared/update/update';
 import { Sidebar } from './components/Sidebar';
-import { TitleBar } from './components/TitleBar';
+import { WindowControls } from './components/WindowControls';
 import { PluginsPage } from './pages/PluginsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorkbenchPage } from './pages/WorkbenchPage';
@@ -175,16 +175,9 @@ export default function App() {
     setTab('plugins');
   };
 
-  const pageTitle =
-    tab === 'workbench'
-      ? '工作台'
-      : tab === 'plugins'
-        ? (activePlugin?.ui?.title ?? activePlugin?.id ?? '插件')
-        : '设置';
-
   return (
     <div className="app-shell">
-      <TitleBar title={pageTitle} />
+      <WindowControls />
       <div className="app-body">
         <Sidebar
           tab={tab}

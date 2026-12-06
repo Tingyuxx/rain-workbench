@@ -18,7 +18,7 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
     const window = await app.firstWindow();
 
     await expect(window).toHaveTitle('听雨工作台');
-    await expect(window.getByTestId('app-titlebar')).toBeVisible();
+    await expect(window.getByTestId('window-controls')).toBeVisible();
     await expect(window.getByTestId('nav-workbench')).toBeVisible();
 
     await expect(window.getByTestId('workbench-home')).toBeVisible();
