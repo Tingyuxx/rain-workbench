@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@workbench/shared': path.resolve('packages/shared/src'),
+      '@workbench/app-boot': path.resolve('packages/boot/app-boot/src/index.ts'),
       '@workbench/kernel': path.resolve('packages/boot/kernel/src/index.ts'),
       '@workbench/ipc': path.resolve('packages/host/ipc/src/index.ts'),
     },

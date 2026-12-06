@@ -12,6 +12,8 @@ extraResources:
     to: host
   - from: apps/desktop/resources/plugins
     to: plugins
+  - from: bundles
+    to: bundles
 win:
   target:
     - target: nsis

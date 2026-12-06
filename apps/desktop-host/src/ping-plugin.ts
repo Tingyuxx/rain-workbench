@@ -5,9 +5,13 @@ export function pingPlugin(
   _ctx: Context,
   config: KernelPluginConfig,
 ): void {
+  const greeting =
+    typeof config.greeting === 'string' ? config.greeting : 'hello';
+
   config.register('app.ping', (params) => ({
     pong: true,
     params,
+    greeting,
     at: new Date().toISOString(),
   }));
 }

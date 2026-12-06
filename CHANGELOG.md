@@ -12,6 +12,9 @@
 - M0.5 垂直切片：Electron main → desktop-host（Cordis）→ 插件 → renderer，以及自定义协议下 iframe 插件通信
 - Playwright Electron E2E：验证「界面 → 主进程 → 宿主 → 插件」整条链
 - Windows NSIS 安装包构建（electron-builder），产物输出到 `release/`
+- M1：bundle/patch 加载器（显式 `insert`、按 id 覆盖 config/disabled、重复 id 与未知 id 诊断）
+- desktop-host 通过 bundle 加载插件，并向插件提供 `logger`、`configService` 内置服务
+- 示例 bundle `bundles/example-ping/workbench.patch.yml`
 
 ### 变更
 

@@ -67,7 +67,18 @@ function startHost(): Promise<void> {
 
   hostReady = new Promise<void>((resolve, reject) => {
     const child = fork(hostEntryPath(), [], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: '1',
+        WORKBENCH_BUNDLES_DIR: isDev
+          ? path.resolve(projectRoot, 'bundles')
+          : path.join(process.resourcesPath, 'bundles'),
+        WORKBENCH_USER_PATCH: path.join(
+          app.getPath('userData'),
+          'profile',
+          'workbench.patch.yml',
+        ),
+      },
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     });
     host = child;

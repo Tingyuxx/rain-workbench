@@ -12,6 +12,7 @@
     "noEmit": true,
     "paths": {
       "@workbench/shared/*": ["./packages/shared/src/*"],
+      "@workbench/app-boot": ["./packages/boot/app-boot/src/index.ts"],
       "@workbench/kernel": ["./packages/boot/kernel/src/index.ts"],
       "@workbench/ipc": ["./packages/host/ipc/src/index.ts"]
     }

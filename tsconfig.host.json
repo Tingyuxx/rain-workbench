@@ -6,6 +6,7 @@
   },
   "include": [
     "packages/shared/src/**/*.ts",
+    "packages/boot/app-boot/src/**/*.ts",
     "packages/boot/kernel/src/**/*.ts",
     "packages/host/ipc/src/**/*.ts",
     "apps/desktop-host/src/**/*.ts",
