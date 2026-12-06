@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { UpdateState } from '@workbench/shared/update/update';
 
 interface UiContribution {
   entry: string;
@@ -29,6 +30,31 @@ type Tab = 'workbench' | 'plugins' | 'settings';
 
 function stringify(value: unknown): string {
   return JSON.stringify(value, null, 2);
+}
+
+function updateStatusText(state: UpdateState | null): string {
+  if (!state) return '正在读取版本信息…';
+
+  switch (state.phase) {
+    case 'idle':
+      return '尚未检查更新';
+    case 'disabled':
+      return state.message ?? '当前环境不检查更新';
+    case 'checking':
+      return '正在检查更新…';
+    case 'available':
+      return `发现新版本 ${state.availableVersion ?? ''}`.trim();
+    case 'not-available':
+      return '已是最新版本';
+    case 'downloading':
+      return `正在下载更新 ${state.progress?.percent ?? 0}%`;
+    case 'downloaded':
+      return '下载完成，点击「重启并安装」';
+    case 'error':
+      return state.message ?? '更新失败';
+    default:
+      return '';
+  }
 }
 
 function PluginFrame({ plugin }: { plugin: PluginInfo }) {
@@ -109,6 +135,8 @@ export default function App() {
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   const [activePluginId, setActivePluginId] = useState<string | null>(null);
   const [settingsNotice, setSettingsNotice] = useState('');
+  const [update, setUpdate] = useState<UpdateState | null>(null);
+  const [updateError, setUpdateError] = useState('');
 
   async function invoke<T>(
     method: string,
@@ -185,6 +213,43 @@ export default function App() {
     }
   }, []);
 
+  useEffect(() => {
+    const api = window.workbench?.update;
+    if (!api) return;
+
+    let pushed = false;
+    const unsubscribe = api.onState((state) => {
+      pushed = true;
+      setUpdateError('');
+      setUpdate(state);
+    });
+
+    void api
+      .getState()
+      .then((state) => {
+        if (!pushed) setUpdate(state);
+      })
+      .catch((error: unknown) => {
+        setUpdateError(error instanceof Error ? error.message : String(error));
+      });
+
+    return unsubscribe;
+  }, []);
+
+  async function runUpdate(
+    action: 'check' | 'download' | 'install',
+  ): Promise<void> {
+    const api = window.workbench?.update;
+    if (!api) return;
+
+    setUpdateError('');
+    try {
+      setUpdate(await api[action]());
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   const uiPlugins = plugins.filter(
     (plugin) => plugin.enabled && Boolean(plugin.ui?.entry),
   );
@@ -248,7 +313,19 @@ export default function App() {
           <h1>听雨工作台</h1>
           <p className="subtitle">M3 插件 UI · Electron + Cordis</p>
         </div>
-        <span className="status">{hostStatus}</span>
+        <div className="header-status">
+          {update &&
+            (update.phase === 'available' ||
+              update.phase === 'downloaded') && (
+              <button
+                className="status update-chip"
+                onClick={() => setTab('settings')}
+              >
+                {update.phase === 'available' ? '发现新版本' : '更新待安装'}
+              </button>
+            )}
+          <span className="status">{hostStatus}</span>
+        </div>
       </header>
 
       <nav className="tabs">
@@ -318,14 +395,80 @@ export default function App() {
       )}
 
       {tab === 'settings' && (
-        <section className="panel">
-          <h2>功能包与插件</h2>
-          <p className="hint">
-            开关会写入 profile 与 user patch，重启应用后生效。
-          </p>
-          {settingsNotice && <p className="notice">{settingsNotice}</p>}
+        <>
+          <section className="panel">
+            <h2>应用更新</h2>
+            <div className="update-row">
+              <span>
+                当前版本{' '}
+                <strong data-testid="update-version">
+                  {update?.currentVersion ?? '读取中'}
+                </strong>
+              </span>
+              <span className="muted" data-testid="update-status">
+                {updateStatusText(update)}
+              </span>
+            </div>
 
-          <div className="settings-grid">
+            {update?.phase === 'downloading' && (
+              <div
+                className="progress"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={update.progress?.percent ?? 0}
+              >
+                <div
+                  className="progress-bar"
+                  style={{ width: `${update.progress?.percent ?? 0}%` }}
+                />
+              </div>
+            )}
+
+            <div className="button-row">
+              <button
+                data-testid="update-check"
+                onClick={() => void runUpdate('check')}
+                disabled={
+                  update?.phase === 'checking' ||
+                  update?.phase === 'downloading' ||
+                  update?.phase === 'downloaded'
+                }
+              >
+                检查更新
+              </button>
+              {update?.phase === 'available' && (
+                <button
+                  data-testid="update-download"
+                  onClick={() => void runUpdate('download')}
+                >
+                  下载更新
+                </button>
+              )}
+              {update?.phase === 'downloaded' && (
+                <button
+                  data-testid="update-install"
+                  onClick={() => void runUpdate('install')}
+                >
+                  重启并安装
+                </button>
+              )}
+            </div>
+
+            {update?.message && (
+              <p className="hint update-message">{update.message}</p>
+            )}
+            {updateError && <p className="notice error">{updateError}</p>}
+          </section>
+
+          <section className="panel">
+            <h2>功能包与插件</h2>
+            <p className="hint">
+              开关会写入 profile 与 user patch，重启应用后生效。
+            </p>
+            {settingsNotice && <p className="notice">{settingsNotice}</p>}
+
+            <div className="settings-grid">
             <div>
               <h3>功能包</h3>
               {bundles.length === 0 && <p className="hint">未发现功能包</p>}
@@ -373,8 +516,9 @@ export default function App() {
                 </label>
               ))}
             </div>
-          </div>
-        </section>
+            </div>
+          </section>
+        </>
       )}
     </main>
   );

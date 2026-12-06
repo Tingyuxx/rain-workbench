@@ -97,5 +97,12 @@ TingyuWorkbench-Setup-<version>.exe
 
 ## 签名与自动更新
 
-- 首版不做 Windows 代码签名；公开下载会出现 SmartScreen 提示。
-- 首版不做自动更新；后续需要时再接入 `electron-updater`。
+- 暂不做 Windows 代码签名；公开下载会出现 SmartScreen 提示。
+- 应用已接入 `electron-updater`，从包含该功能的首个版本开始支持自动更新：
+  - 应用启动 5 秒后自动检查更新（仅安装版，开发环境不检查）；
+  - 「设置 → 应用更新」可手动检查、下载、重启并安装；
+  - 更新源使用固定 generic feed：`https://github.com/Tingyuxx/rain-workbench/releases/latest/download`，客户端直接读取该地址下的 `latest.yml`，无需令牌。
+- 每个 Release 必须包含 `latest.yml`（工作流已自动上传并校验），否则客户端无法发现更新。
+- 更新源不依赖 GitHub API 的 tag 解析，因此四段时间 tag（如 `v2026.12.06.1`）不影响更新；`latest.yml` 内的 `version` 是合法 semver（如 `2026.12.6-1`），同日序号递增可被正确比较。
+- Release 不要标记为 prerelease，否则 GitHub 的 `releases/latest` 不会指向它。
+- 早于自动更新功能的旧版本（如 `v2026.12.06.1`）需要手动安装一次新版本，之后才能自动更新。

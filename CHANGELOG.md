@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 应用自动更新（`electron-updater`）：安装版启动 5 秒后自动检查 GitHub Release
+- 设置页「应用更新」：显示当前版本、检查更新、下载进度、重启并安装
+- 更新 IPC 通过 preload 白名单暴露，主进程校验 senderFrame
+- Release 工作流上传 `latest.yml`，供客户端发现新版本
+
+### 修复
+
+- 修复安装包未包含运行依赖（`zod`、`electron-updater` 等）导致脱离开发目录后启动报错
+- 宿主进程内联 `yaml`，不再依赖外部 `node_modules`
+
 ## [v2026.12.06.1] - 2026-12-06
 
 ### 新增

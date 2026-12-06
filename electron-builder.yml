@@ -6,7 +6,10 @@ directories:
 files:
   - out/**/*
   - package.json
-  - "!node_modules/**/*"
+publish:
+  provider: generic
+  url: https://github.com/Tingyuxx/rain-workbench/releases/latest/download
+  channel: latest
 extraResources:
   - from: apps/desktop-host/dist
     to: host

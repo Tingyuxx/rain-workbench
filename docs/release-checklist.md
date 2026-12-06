@@ -8,10 +8,12 @@
 - [ ] `pnpm lint` 通过
 - [ ] `pnpm test --run` 通过
 - [ ] `pnpm test:e2e` 通过
-- [ ] `pnpm package:win` 成功，`release/` 下有安装包与 blockmap
+- [ ] `pnpm package:win` 成功，`release/` 下有安装包、blockmap 与 `latest.yml`
 - [ ] `release/win-unpacked/resources/host/echo-worker.js` 存在
 - [ ] `release/win-unpacked/resources/bundles/` 存在
 - [ ] `release/win-unpacked/resources/THIRD_PARTY_NOTICES.md` 与 `LICENSE` 存在
+- [ ] `app.asar` 内包含 `node_modules`（至少 `zod`、`electron-updater`）
+- [ ] 把 `release/win-unpacked` 复制到项目目录外仍能正常启动（验证不依赖开发目录）
 
 ## 干净 Windows 冒烟（Windows 10/11 x64）
 
@@ -35,5 +37,6 @@
 - [ ] `pnpm release` 生成时间版本 tag
 - [ ] 推送 `main` 与 tag
 - [ ] GitHub Actions Release 成功
-- [ ] Release 页面包含安装包、`SHA256SUMS.txt`、完整中文说明
+- [ ] Release 页面包含安装包、blockmap、`latest.yml`、`SHA256SUMS.txt`、完整中文说明
+- [ ] 安装上一版本后发布新版本，设置页能发现、下载并安装更新
 - [ ] 记录首次发布版本号与日期

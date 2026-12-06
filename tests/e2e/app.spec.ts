@@ -56,6 +56,16 @@ test('M3: navigation, plugin UI, settings and patch persistence', async () => {
     await expect(plugin.locator('#output')).toContainText('来自 bundle');
 
     await window.getByRole('button', { name: '设置', exact: true }).click();
+    await expect(window.getByTestId('update-version')).toHaveText(
+      /^v\d{4}\.\d{2}\.\d{2}\.\d+$/,
+    );
+    await expect(window.getByTestId('update-status')).toHaveText(
+      '开发环境不检查更新',
+    );
+    await window.getByTestId('update-check').click();
+    await expect(window.getByTestId('update-status')).toHaveText(
+      '开发环境不检查更新',
+    );
     await expect(window.getByTestId('bundle-example-ping')).toBeVisible();
     await expect(window.getByTestId('bundle-example-shared')).toBeVisible();
     await expect(window.getByTestId('plugin-ping')).toBeVisible();

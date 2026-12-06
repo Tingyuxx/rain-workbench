@@ -57,6 +57,48 @@ h2 {
   white-space: nowrap;
 }
 
+.header-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-chip {
+  cursor: pointer;
+  background: #2b2214;
+  border-color: #7a5a24;
+  color: #ffd08a;
+}
+
+.update-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.progress {
+  height: 8px;
+  margin: 8px 0 12px;
+  border-radius: 999px;
+  background: #0d1117;
+  border: 1px solid #21262d;
+  overflow: hidden;
+}
+
+.progress-bar {
+  height: 100%;
+  background: #3b82f6;
+  transition: width 0.2s ease;
+}
+
+.update-message {
+  margin: 10px 0 0;
+}
+
 .panel {
   margin-top: 18px;
   padding: 18px;
@@ -198,6 +240,12 @@ code {
   border: 1px solid #1f5135;
   color: #8ee2a4;
   font-size: 13px;
+}
+
+.notice.error {
+  background: #2a1517;
+  border-color: #6b2529;
+  color: #ff9da3;
 }
 
 @media (max-width: 720px) {

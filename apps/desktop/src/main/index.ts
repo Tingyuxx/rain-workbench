@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import { fork, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,6 +12,8 @@ import {
   isValidPluginId,
   resolvePluginAsset,
 } from './protocol/plugin-assets';
+import { registerUpdateIpc } from './update/update-ipc';
+import { UpdateService, type UpdaterLike } from './update/update-service';
 
 const isDev = !app.isPackaged;
 const projectRoot = app.getAppPath();
@@ -214,6 +217,9 @@ function createWindow(): BrowserWindow {
   });
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (event) => {
+    event.preventDefault();
+  });
   window.once('ready-to-show', () => window.show());
 
   if (isDev && process.env.ELECTRON_RENDERER_URL) {
@@ -227,6 +233,17 @@ function createWindow(): BrowserWindow {
 
 app.whenReady().then(async () => {
   registerPluginProtocol();
+
+  autoUpdater.logger = console;
+  const updateService = new UpdateService({
+    updater: autoUpdater as unknown as UpdaterLike,
+    currentVersion: app.getVersion(),
+    isPackaged: app.isPackaged,
+  });
+  registerUpdateIpc({
+    service: updateService,
+    getWindow: () => mainWindow,
+  });
 
   ipcMain.handle(
     'workbench:invoke',
@@ -258,6 +275,14 @@ app.whenReady().then(async () => {
   }
 
   mainWindow = createWindow();
+
+  if (app.isPackaged) {
+    setTimeout(() => {
+      updateService.check().catch((error) => {
+        console.error('[update] 自动检查更新失败：', error);
+      });
+    }, 5000);
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

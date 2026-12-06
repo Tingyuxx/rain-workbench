@@ -38,12 +38,18 @@ jobs:
       - name: Package for Windows
         run: pnpm package:win
 
-      - name: Ensure installer exists
+      - name: Ensure installer and update manifests exist
         shell: pwsh
         run: |
           $installer = Get-ChildItem -Path release -Filter "*.exe" -File -ErrorAction SilentlyContinue
           if (-not $installer) {
             throw "release/ 下没有安装包。请检查 electron-builder 配置。"
+          }
+          if (-not (Test-Path release/latest.yml)) {
+            throw "release/latest.yml 缺失，客户端将无法检查更新。"
+          }
+          if (-not (Test-Path release/win-unpacked/resources/app-update.yml)) {
+            throw "app-update.yml 缺失，更新源未写入安装包。"
           }
 
       - name: Generate SHA-256
@@ -68,5 +74,6 @@ jobs:
           files: |
             release/*.exe
             release/*.blockmap
+            release/latest.yml
             release/SHA256SUMS.txt
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true

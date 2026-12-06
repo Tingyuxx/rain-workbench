@@ -14,7 +14,7 @@ export default defineConfig({
   splitting: false,
   clean: true,
   sourcemap: true,
-  noExternal: ['cordis', 'cosmokit', '@standard-schema/spec', 'zod'],
+  noExternal: ['cordis', 'cosmokit', '@standard-schema/spec', 'zod', 'yaml'],
   esbuildOptions(options) {
     options.alias = {
       '@workbench/app-boot': path.resolve('packages/boot/app-boot/src/index.ts'),

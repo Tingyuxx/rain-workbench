@@ -27,6 +27,9 @@ pnpm-debug.log*
 test-results/
 playwright-report/
 
+# generated release notes
+release-notes.md
+
 # local profile fallback when WORKBENCH_PROFILE_DIR is unset
 .workbench-profile/
 
