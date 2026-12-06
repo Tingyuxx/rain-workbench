@@ -21,6 +21,9 @@ importers:
       '@milkdown/crepe':
         specifier: 7.23.1
         version: 7.23.1(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.1)(supports-color@7.2.0)(typescript@6.0.3)
+      '@milkdown/kit':
+        specifier: 7.23.1
+        version: 7.23.1(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)(supports-color@7.2.0)(typescript@6.0.3)
       '@playwright/test':
         specifier: ^1.65.2
         version: 1.65.2

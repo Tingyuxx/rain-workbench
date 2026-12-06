@@ -186,6 +186,8 @@ async function main(): Promise<void> {
     'notes.save': (params) => kernel.invoke('notes.save', params),
     'notes.delete': (params) => kernel.invoke('notes.delete', params),
     'notes.search': (params) => kernel.invoke('notes.search', params),
+    'notes.links': (params) => kernel.invoke('notes.links', params),
+    'notes.resolve': (params) => kernel.invoke('notes.resolve', params),
 
     'bundle.list': () => {
       const profile = readProfile(profileDir, bundleIds);

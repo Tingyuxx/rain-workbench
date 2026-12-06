@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { NoteEditor } from './NoteEditor';
+import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
+import { NoteLinks } from './NoteLinks';
 import { invoke } from './rpc';
-import type { Note, NoteSummary } from './types';
+import type { Note, NoteLinks as NoteLinksData, NoteSummary } from './types';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -35,6 +36,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dataDir, setDataDir] = useState('');
+  const [links, setLinks] = useState<NoteLinksData | null>(null);
 
   const filtersRef = useRef({ query: '', tag: '' });
   const draftRef = useRef({
@@ -43,6 +45,8 @@ export default function App() {
     tags: [] as string[],
     body: '',
   });
+  const editorRef = useRef<NoteEditorHandle | null>(null);
+  const linksTokenRef = useRef(0);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSaveRef = useRef(false);
   const savingRef = useRef(false);
@@ -67,6 +71,18 @@ export default function App() {
     return filtered.notes;
   }
 
+  async function refreshLinks(id: string): Promise<void> {
+    const token = ++linksTokenRef.current;
+    try {
+      const next = await invoke<NoteLinksData>('notes.links', { id });
+      // 只接受当前笔记的最新一次结果，避免快速切换时旧响应覆盖
+      if (token !== linksTokenRef.current || draftRef.current.id !== id) return;
+      setLinks(next);
+    } catch {
+      if (token === linksTokenRef.current) setLinks(null);
+    }
+  }
+
   function scheduleSave(delay = 400): void {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => {
@@ -81,6 +97,7 @@ export default function App() {
   }
 
   async function flushSave(): Promise<boolean> {
+    editorRef.current?.flush();
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -120,6 +137,7 @@ export default function App() {
           );
           setStatus('saved');
           void refreshList().catch(() => {});
+          void refreshLinks(saved.id);
           return true;
         } catch (saveError) {
           setStatus('error');
@@ -147,6 +165,9 @@ export default function App() {
       return;
     }
 
+    linksTokenRef.current += 1;
+    setLinks(null);
+
     try {
       const note = await invoke<Note>('notes.read', { id });
       setActiveId(id);
@@ -163,6 +184,7 @@ export default function App() {
         tags: note.tags,
         body: note.body,
       };
+      void refreshLinks(id);
     } catch (readError) {
       setError(errorMessage(readError));
     }
@@ -230,16 +252,39 @@ export default function App() {
     };
   }, []);
 
-  async function createNote(): Promise<void> {
+  async function createNoteWithTitle(noteTitle: string): Promise<void> {
     try {
       if (!(await flushSave())) return;
-      const note = await invoke<Note>('notes.create', {
-        title: '未命名笔记',
-      });
+      const note = await invoke<Note>('notes.create', { title: noteTitle });
       await refreshList();
       await selectNote(note.id);
     } catch (createError) {
       setError(errorMessage(createError));
+    }
+  }
+
+  async function createNote(): Promise<void> {
+    await createNoteWithTitle('未命名笔记');
+  }
+
+  async function openWikiLink(linkTitle: string): Promise<void> {
+    try {
+      if (!(await flushSave())) return;
+      const resolved = await invoke<{
+        id: string | null;
+        ambiguous: boolean;
+      }>('notes.resolve', { title: linkTitle });
+      if (resolved?.ambiguous) {
+        setError(`有多篇同名笔记「${linkTitle}」，无法确定要打开哪一篇`);
+        return;
+      }
+      if (resolved?.id) {
+        await selectNote(resolved.id);
+        return;
+      }
+      await createNoteWithTitle(linkTitle);
+    } catch (resolveError) {
+      setError(errorMessage(resolveError));
     }
   }
 
@@ -264,6 +309,8 @@ export default function App() {
       setTags([]);
       setTagInput('');
       setConfirmDelete(false);
+      linksTokenRef.current += 1;
+      setLinks(null);
       draftRef.current = { id: null, title: '', tags: [], body: '' };
       const list = await refreshList();
       if (list[0]) await selectNote(list[0].id);
@@ -296,6 +343,7 @@ export default function App() {
   }
 
   const changeBody = useCallback((markdown: string) => {
+    if (draftRef.current.body === markdown) return;
     draftRef.current.body = markdown;
     markDirty();
   }, []);
@@ -467,6 +515,13 @@ export default function App() {
                 note={activeNote}
                 onChange={changeBody}
                 onError={setError}
+                onOpenWikiLink={(linkTitle) => void openWikiLink(linkTitle)}
+                editorRef={editorRef}
+              />
+              <NoteLinks
+                links={links}
+                onOpen={(id) => void selectNote(id)}
+                onCreate={(linkTitle) => void createNoteWithTitle(linkTitle)}
               />
             </div>
           </>

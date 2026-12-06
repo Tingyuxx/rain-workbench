@@ -38,6 +38,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@milkdown/crepe": "7.23.1",
+    "@milkdown/kit": "7.23.1",
     "@playwright/test": "^1.65.2",
     "cordis": "4.0.0-rc.14",
     "lucide-react": "^1.88.0",

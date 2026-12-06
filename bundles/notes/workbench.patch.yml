@@ -15,3 +15,5 @@
           - notes.save
           - notes.delete
           - notes.search
+          - notes.links
+          - notes.resolve

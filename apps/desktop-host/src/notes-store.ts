@@ -19,6 +19,17 @@ export interface Note extends NoteSummary {
   body: string;
 }
 
+export interface NoteLink {
+  title: string;
+  id: string | null;
+  ambiguous: boolean;
+}
+
+export interface NoteLinks {
+  outgoing: NoteLink[];
+  backlinks: NoteSummary[];
+}
+
 interface Frontmatter {
   title?: unknown;
   tags?: unknown;
@@ -32,6 +43,8 @@ const noteIdPattern =
 const knownMetaKeys = ['title', 'tags', 'created', 'updated'] as const;
 
 const readSchema = z.object({ id: z.string().min(1) });
+const linkTitleSchema = z.object({ title: z.string().min(1).max(200) });
+const createSchema = z.object({ title: z.string().max(200).optional() });
 const saveSchema = z.object({
   id: z.string().min(1),
   title: z.string().max(200),
@@ -101,6 +114,33 @@ function normalizeDate(value: unknown, fallback: string): string {
 function titleFromBody(body: string, fallback: string): string {
   const heading = body.split(/\r?\n/).find((line) => /^#\s+/.test(line));
   return heading ? heading.replace(/^#\s+/, '').trim() : fallback;
+}
+
+const wikiLinkPattern = /\[\[([^[\]\n]{1,200})\]\]/g;
+
+function stripCodeFromBody(body: string): string {
+  // 代码块与行内代码里的 [[...]] 只是示例，不算真实双链
+  return body
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/~~~[\s\S]*?~~~/g, ' ')
+    .replace(/(`+)[^\n]*?\1/g, ' ');
+}
+
+function extractWikiTitles(body: string): string[] {
+  const titles: string[] = [];
+  const seen = new Set<string>();
+  for (const match of stripCodeFromBody(body).matchAll(wikiLinkPattern)) {
+    const title = match[1].trim();
+    const key = normalizeTitle(title);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    titles.push(title);
+  }
+  return titles;
+}
+
+function normalizeTitle(title: string): string {
+  return title.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 function excerptFromBody(body: string): string {
@@ -334,6 +374,59 @@ export class NotesStore {
     );
   }
 
+  async links(id: string): Promise<NoteLinks> {
+    await this.init();
+    const all = await this.readAll();
+    const target = all.find((note) => note.id === id);
+    if (!target) {
+      throw new Error('无效的笔记 id');
+    }
+
+    const byTitle = new Map<string, string>();
+    const ambiguous = new Set<string>();
+    for (const note of all) {
+      const key = normalizeTitle(note.title);
+      if (!key) continue;
+      if (byTitle.has(key)) ambiguous.add(key);
+      else byTitle.set(key, note.id);
+    }
+
+    const outgoing = extractWikiTitles(target.body).map((title) => {
+      const key = normalizeTitle(title);
+      return {
+        title,
+        id: ambiguous.has(key) ? null : byTitle.get(key) ?? null,
+        ambiguous: ambiguous.has(key),
+      };
+    });
+
+    const targetKey = normalizeTitle(target.title);
+    const backlinks = all
+      .filter(
+        (note) =>
+          note.id !== id &&
+          Boolean(targetKey) &&
+          extractWikiTitles(note.body).some(
+            (title) => normalizeTitle(title) === targetKey,
+          ),
+      )
+      .map(({ body: _body, ...summary }) => summary);
+
+    return { outgoing, backlinks: sortByUpdatedDesc(backlinks) };
+  }
+
+  async resolveTitle(
+    title: string,
+  ): Promise<{ id: string | null; ambiguous: boolean }> {
+    await this.init();
+    const key = normalizeTitle(title);
+    if (!key) return { id: null, ambiguous: false };
+    const all = await this.readAll();
+    const matches = all.filter((note) => normalizeTitle(note.title) === key);
+    if (matches.length === 1) return { id: matches[0].id, ambiguous: false };
+    return { id: null, ambiguous: matches.length > 1 };
+  }
+
   private async writeNote(
     note: Note,
     extraMeta: Record<string, unknown> = {},
@@ -373,13 +466,9 @@ export async function notesStorePlugin(
   config.register('notes.read', (params) =>
     store.read(readSchema.parse(params).id),
   );
-  config.register('notes.create', (params) => {
-    const title =
-      params && typeof params === 'object' && 'title' in params
-        ? String((params as { title?: unknown }).title ?? '')
-        : '';
-    return store.create(title);
-  });
+  config.register('notes.create', (params) =>
+    store.create(createSchema.parse(params ?? {}).title),
+  );
   config.register('notes.save', (params) => {
     const input = saveSchema.parse(params);
     return store.save(input);
@@ -392,4 +481,10 @@ export async function notesStorePlugin(
     const input = searchSchema.parse(params ?? {});
     return { notes: await store.search(input.query, input.tag) };
   });
+  config.register('notes.links', (params) =>
+    store.links(readSchema.parse(params).id),
+  );
+  config.register('notes.resolve', (params) =>
+    store.resolveTitle(linkTitleSchema.parse(params).title),
+  );
 }

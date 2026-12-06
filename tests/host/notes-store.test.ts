@@ -203,6 +203,122 @@ describe('notes store', () => {
     await expect(fs.access(stale)).rejects.toThrow();
   });
 
+  it('computes backlinks and outgoing wiki links', async () => {
+    const plan = await store.create();
+    await store.save({
+      id: plan.id,
+      title: '项目计划',
+      tags: [],
+      body: '# 项目计划\n\n正文',
+    });
+    const meeting = await store.create();
+    await store.save({
+      id: meeting.id,
+      title: '会议记录',
+      tags: [],
+      body: '参见 [[项目计划]] 和 [[不存在]]',
+    });
+
+    const planLinks = await store.links(plan.id);
+    expect(planLinks.backlinks.map((note) => note.id)).toEqual([meeting.id]);
+
+    const meetingLinks = await store.links(meeting.id);
+    expect(meetingLinks.outgoing).toEqual([
+      { title: '项目计划', id: plan.id, ambiguous: false },
+      { title: '不存在', id: null, ambiguous: false },
+    ]);
+  });
+
+  it('matches wiki links case-insensitively and deduplicates', async () => {
+    const plan = await store.create();
+    await store.save({
+      id: plan.id,
+      title: 'Project Plan',
+      tags: [],
+      body: '',
+    });
+    const source = await store.create();
+    await store.save({
+      id: source.id,
+      title: '引用',
+      tags: [],
+      body: '[[ project plan ]] 与 [[Project Plan]] 与 [[  Project   Plan  ]]',
+    });
+
+    const links = await store.links(source.id);
+    expect(links.outgoing).toEqual([{ title: 'project plan', id: plan.id, ambiguous: false }]);
+  });
+
+  it('treats duplicate note titles as ambiguous', async () => {
+    const first = await store.create();
+    await store.save({ id: first.id, title: '重名', tags: [], body: '' });
+    const second = await store.create();
+    await store.save({ id: second.id, title: '重名', tags: [], body: '' });
+    const source = await store.create();
+    await store.save({
+      id: source.id,
+      title: '来源',
+      tags: [],
+      body: '[[重名]]',
+    });
+
+    expect((await store.links(source.id)).outgoing).toEqual([
+      { title: '重名', id: null, ambiguous: true },
+    ]);
+    expect(await store.resolveTitle('重名')).toEqual({
+      id: null,
+      ambiguous: true,
+    });
+  });
+
+  it('excludes self references from backlinks', async () => {
+    const note = await store.create();
+    await store.save({
+      id: note.id,
+      title: '自引用',
+      tags: [],
+      body: '[[自引用]]',
+    });
+
+    expect((await store.links(note.id)).backlinks).toEqual([]);
+  });
+
+  it('resolves note ids by exact title', async () => {
+    const plan = await store.create();
+    await store.save({ id: plan.id, title: '项目计划', tags: [], body: '' });
+
+    expect(await store.resolveTitle(' 项目计划 ')).toEqual({
+      id: plan.id,
+      ambiguous: false,
+    });
+    expect(await store.resolveTitle('项目')).toEqual({
+      id: null,
+      ambiguous: false,
+    });
+  });
+
+  it('ignores wiki links inside code blocks and inline code', async () => {
+    const plan = await store.create();
+    await store.save({ id: plan.id, title: '示例', tags: [], body: '' });
+    const source = await store.create();
+    await store.save({
+      id: source.id,
+      title: '代码',
+      tags: [],
+      body: [
+        '```md',
+        '[[示例]]',
+        '```',
+        '',
+        '行内 `[[示例]]` 不算，正文 [[示例]] 才算。',
+      ].join('\n'),
+    });
+
+    expect((await store.links(source.id)).outgoing).toEqual([
+      { title: '示例', id: plan.id, ambiguous: false },
+    ]);
+  });
+
   it('does not leave temporary files after saving', async () => {
     const created = await store.create();
     await store.save({
@@ -238,6 +354,8 @@ describe('notes store', () => {
       'notes.save',
       'notes.delete',
       'notes.search',
+      'notes.links',
+      'notes.resolve',
     ]);
 
     const created = (await handlers.get('notes.create')!({

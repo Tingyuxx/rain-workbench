@@ -363,3 +363,114 @@ select:focus-visible {
 .note-editor .ProseMirror:focus {
   outline: none;
 }
+
+.wiki-link {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.wiki-link:hover {
+  background: #d7e8fa;
+}
+
+.notes-links {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.notes-links h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.notes-links-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+}
+
+.notes-links-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notes-link-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  text-align: left;
+}
+
+.notes-link-item:hover {
+  border-color: #cfe0f3;
+  background: #f4f9ff;
+}
+
+.notes-link-item strong {
+  font-size: 12px;
+}
+
+.notes-link-item small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-link-missing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.notes-link-ambiguous {
+  color: #9a6b00;
+  font-size: 10.5px;
+}
+
+.notes-link-missing button {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.notes-links-empty {
+  margin: 18px 0 0;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.notes-links-empty code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #f1f1f1;
+}
