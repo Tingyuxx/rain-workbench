@@ -19,6 +19,7 @@ import {
 
 export interface NoteEditorHandle {
   flush: () => void;
+  scrollToHeading: (index: number) => void;
 }
 
 interface NoteEditorProps {
@@ -66,6 +67,16 @@ export function NoteEditor({
       flush: () => {
         // 监听器有 200ms 防抖，切换/保存前主动取一次最新 Markdown
         if (active) onChangeRef.current(crepe.getMarkdown());
+      },
+      scrollToHeading: (index: number) => {
+        if (!active) return;
+        const headings = root.querySelectorAll(
+          '.ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4, .ProseMirror h5, .ProseMirror h6',
+        );
+        headings[index]?.scrollIntoView({
+          block: 'center',
+          behavior: 'smooth',
+        });
       },
     };
 

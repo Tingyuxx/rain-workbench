@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ListTree } from 'lucide-react';
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
 import { NoteLinks } from './NoteLinks';
+import { parseOutline, type OutlineItem } from './outline';
 import { invoke } from './rpc';
 import type { Note, NoteLinks as NoteLinksData, NoteSummary } from './types';
 
@@ -37,6 +39,10 @@ export default function App() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dataDir, setDataDir] = useState('');
   const [links, setLinks] = useState<NoteLinksData | null>(null);
+  const [outline, setOutline] = useState<OutlineItem[]>([]);
+  const [showOutline, setShowOutline] = useState(
+    () => localStorage.getItem('notes.outline') === '1',
+  );
 
   const filtersRef = useRef({ query: '', tag: '' });
   const draftRef = useRef({
@@ -184,6 +190,7 @@ export default function App() {
         tags: note.tags,
         body: note.body,
       };
+      setOutline(parseOutline(note.body));
       void refreshLinks(id);
     } catch (readError) {
       setError(errorMessage(readError));
@@ -311,6 +318,7 @@ export default function App() {
       setConfirmDelete(false);
       linksTokenRef.current += 1;
       setLinks(null);
+      setOutline([]);
       draftRef.current = { id: null, title: '', tags: [], body: '' };
       const list = await refreshList();
       if (list[0]) await selectNote(list[0].id);
@@ -345,8 +353,17 @@ export default function App() {
   const changeBody = useCallback((markdown: string) => {
     if (draftRef.current.body === markdown) return;
     draftRef.current.body = markdown;
+    setOutline(parseOutline(markdown));
     markDirty();
   }, []);
+
+  function toggleOutline(): void {
+    setShowOutline((current) => {
+      const next = !current;
+      localStorage.setItem('notes.outline', next ? '1' : '0');
+      return next;
+    });
+  }
 
   const statusText =
     status === 'saving'
@@ -471,6 +488,16 @@ export default function App() {
                 />
               </div>
 
+              <button
+                className={`notes-outline-toggle${showOutline ? ' active' : ''}`}
+                data-testid="notes-outline-toggle"
+                title={showOutline ? '隐藏大纲' : '显示大纲'}
+                onClick={toggleOutline}
+              >
+                <ListTree size={14} />
+                大纲
+              </button>
+
               <span className="notes-save" data-testid="notes-save-status">
                 {statusText}
               </span>
@@ -509,20 +536,49 @@ export default function App() {
               )}
             </div>
 
-            <div className="notes-editor-wrap">
-              <NoteEditor
-                key={activeNote.id}
-                note={activeNote}
-                onChange={changeBody}
-                onError={setError}
-                onOpenWikiLink={(linkTitle) => void openWikiLink(linkTitle)}
-                editorRef={editorRef}
-              />
-              <NoteLinks
-                links={links}
-                onOpen={(id) => void selectNote(id)}
-                onCreate={(linkTitle) => void createNoteWithTitle(linkTitle)}
-              />
+            <div className="notes-body">
+              <div className="notes-editor-wrap">
+                <NoteEditor
+                  key={activeNote.id}
+                  note={activeNote}
+                  onChange={changeBody}
+                  onError={setError}
+                  onOpenWikiLink={(linkTitle) => void openWikiLink(linkTitle)}
+                  editorRef={editorRef}
+                />
+                <NoteLinks
+                  links={links}
+                  onOpen={(id) => void selectNote(id)}
+                  onCreate={(linkTitle) => void createNoteWithTitle(linkTitle)}
+                />
+              </div>
+
+              {showOutline && (
+                <aside className="notes-outline" data-testid="notes-outline">
+                  <h3>大纲</h3>
+                  {outline.length === 0 ? (
+                    <p className="notes-outline-empty">
+                      用标题（#）组织正文，这里会显示目录
+                    </p>
+                  ) : (
+                    <div className="notes-outline-list">
+                      {outline.map((item, index) => (
+                        <button
+                          key={`${index}-${item.level}-${item.text}`}
+                          className="notes-outline-item"
+                          data-testid={`notes-outline-item-${index}`}
+                          style={{
+                            paddingLeft: `${10 + (item.level - 1) * 10}px`,
+                          }}
+                          onClick={() => editorRef.current?.scrollToHeading(index)}
+                        >
+                          {item.text}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </aside>
+              )}
             </div>
           </>
         ) : (
