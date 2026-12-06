@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parsePatch,
   resolveComposition,
+  resolveCompositionLayers,
   serializePatch,
   upsertOverride,
 } from '@workbench/shared/bundle/patch';
@@ -115,5 +116,54 @@ describe('bundle patch', () => {
 
     expect(updated.filter((entry) => !('insert' in entry))).toHaveLength(1);
     expect(resolveComposition([updated]).rows[0].disabled).toBe(false);
+  });
+
+  it('deduplicates a plugin shared by multiple bundle layers', () => {
+    const first = parsePatch(`
+- insert:
+    - id: ping
+      name: plugin-ping
+      config: { greeting: a }
+`);
+
+    const second = parsePatch(`
+- insert:
+    - id: ping
+      name: plugin-ping
+      config: { greeting: b }
+`);
+
+    const result = resolveCompositionLayers([
+      { source: 'bundle-a', entries: first },
+      { source: 'bundle-b', entries: second },
+    ]);
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].config).toEqual({ greeting: 'a' });
+    expect(result.references.ping).toEqual(['bundle-a', 'bundle-b']);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it('reports conflicting names for the same plugin id across layers', () => {
+    const first = parsePatch(`
+- insert:
+    - id: ping
+      name: plugin-a
+`);
+
+    const second = parsePatch(`
+- insert:
+    - id: ping
+      name: plugin-b
+`);
+
+    const result = resolveCompositionLayers([
+      { source: 'bundle-a', entries: first },
+      { source: 'bundle-b', entries: second },
+    ]);
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].name).toBe('plugin-a');
+    expect(result.diagnostics[0].message).toContain('conflict');
   });
 });

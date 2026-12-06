@@ -78,6 +78,8 @@ importers:
 
   bundles/example-ping: {}
 
+  bundles/example-shared: {}
+
 packages:
 
   '@babel/code-frame@7.29.17':

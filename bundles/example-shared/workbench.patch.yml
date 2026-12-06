@@ -1,0 +1,3 @@
+- insert:
+    - id: ping
+      name: "@workbench/plugin-ping"

@@ -18,6 +18,9 @@
 - M2：profile 的 bundle 选择持久化到用户目录 `package.json`
 - 插件启用/禁用写回 `workbench.patch.yml`（按 id upsert override）
 - 设置页展示功能包与插件列表，开关即时保存并提示“重启后生效”
+- M2.5：跨 bundle 共享插件去重（同 id 同名只加载一次，记录引用来源）
+- 插件服务注册表：插件可 `provideService` / `getService`，缺失服务时记录可读诊断
+- 示例双插件 bundle：`ping`（service）+ `greeter`（consumer），并新增复用 ping 的 `example-shared` bundle
 
 ### 变更
 

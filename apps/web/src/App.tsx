@@ -164,6 +164,17 @@ export default function App() {
     setResult(stringify(response));
   };
 
+  const greet = async () => {
+    if (!window.workbench) {
+      setResult('preload 未加载');
+      return;
+    }
+    const response = await window.workbench.invoke('app.greet', {
+      from: 'host-ui',
+    });
+    setResult(stringify(response));
+  };
+
   return (
     <main className="app">
       <header className="header">
@@ -176,7 +187,10 @@ export default function App() {
 
       <section className="panel">
         <h2>主进程 → 宿主 → 插件</h2>
-        <button onClick={ping}>调用 app.ping</button>
+        <div className="button-row">
+          <button onClick={ping}>调用 app.ping</button>
+          <button onClick={greet}>调用 app.greet</button>
+        </div>
         <pre className="result">{result}</pre>
       </section>
 

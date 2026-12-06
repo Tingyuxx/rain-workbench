@@ -50,4 +50,29 @@ describe('app boot', () => {
       ),
     ).toBe(true);
   });
+
+  it('records loader failures and continues', async () => {
+    const layers = [
+      parsePatch(`
+- insert:
+    - id: a
+      name: plugin-a
+`),
+    ];
+
+    const result = await loadComposition(layers, {
+      canLoad: () => true,
+      load: async () => {
+        throw new Error('missing service');
+      },
+    });
+
+    expect(result.loaded).toEqual([]);
+    expect(
+      result.diagnostics.some(
+        (item) =>
+          item.level === 'error' && item.message.includes('missing service'),
+      ),
+    ).toBe(true);
+  });
 });

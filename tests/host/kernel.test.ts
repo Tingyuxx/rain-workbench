@@ -87,4 +87,29 @@ describe('WorkbenchKernel', () => {
 
     await kernel.dispose();
   });
+
+  it('provides and resolves services, clearing them on dispose', async () => {
+    const kernel = await createKernel();
+
+    await kernel.load({
+      name: 'provider',
+      apply(_ctx: Context, config: KernelPluginConfig) {
+        config.provideService('demo.value', 42);
+      },
+    });
+
+    await kernel.load({
+      name: 'consumer',
+      apply(_ctx: Context, config: KernelPluginConfig) {
+        config.register('demo.get', () => config.getService('demo.value'));
+      },
+    });
+
+    await expect(kernel.invoke('demo.get')).resolves.toBe(42);
+
+    await kernel.dispose();
+    await expect(kernel.invoke('demo.get')).rejects.toThrow(
+      'unknown method: demo.get',
+    );
+  });
 });

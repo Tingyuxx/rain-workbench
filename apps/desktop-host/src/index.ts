@@ -1,9 +1,12 @@
 import path from 'node:path';
 import { z } from 'zod';
-import { loadComposition } from '@workbench/app-boot';
+import { loadCompositionLayers } from '@workbench/app-boot';
 import { createKernel, type KernelPlugin } from '@workbench/kernel';
 import { createRouter, handleRequest } from '@workbench/ipc';
-import { resolveComposition } from '@workbench/shared/bundle/patch';
+import {
+  resolveCompositionLayers,
+  type PatchLayer,
+} from '@workbench/shared/bundle/patch';
 import {
   discoverBundles,
   readProfile,
@@ -11,10 +14,12 @@ import {
   toggleBundle,
   togglePlugin,
 } from './profile-store';
+import { greeterPlugin } from './greeter-plugin';
 import { pingPlugin } from './ping-plugin';
 
 const pluginRegistry: Record<string, KernelPlugin> = {
   '@workbench/plugin-ping': pingPlugin,
+  '@workbench/plugin-greeter': greeterPlugin,
 };
 
 const toggleSchema = z.object({
@@ -53,7 +58,10 @@ function createConfigService(store: PluginConfigStore, pluginId: string) {
   };
 }
 
-function currentLayers() {
+function currentLayers(): {
+  profile: ReturnType<typeof readProfile>;
+  layers: PatchLayer[];
+} {
   const profile = readProfile(profileDir, bundleIds);
   const userPatch = readUserPatch(profileDir);
   return {
@@ -61,8 +69,11 @@ function currentLayers() {
     layers: [
       ...bundles
         .filter((bundle) => profile.bundles.includes(bundle.id))
-        .map((bundle) => bundle.patch),
-      userPatch,
+        .map((bundle) => ({
+          source: bundle.id,
+          entries: bundle.patch,
+        })),
+      { source: 'user', entries: userPatch },
     ],
   };
 }
@@ -72,7 +83,7 @@ async function main(): Promise<void> {
   const configStore: PluginConfigStore = new Map();
   const initial = currentLayers();
 
-  const composition = await loadComposition(initial.layers, {
+  const composition = await loadCompositionLayers(initial.layers, {
     canLoad: (name) => Boolean(pluginRegistry[name]),
     load: async (row) => {
       await kernel.load(pluginRegistry[row.name], {
@@ -94,6 +105,7 @@ async function main(): Promise<void> {
 
   const router = createRouter({
     'app.ping': (params) => kernel.invoke('app.ping', params),
+    'app.greet': (params) => kernel.invoke('app.greet', params),
 
     'bundle.list': () => {
       const profile = readProfile(profileDir, bundleIds);
@@ -103,7 +115,10 @@ async function main(): Promise<void> {
           id: bundle.id,
           name: bundle.name,
           enabled: profile.bundles.includes(bundle.id),
-          pluginCount: resolveComposition([bundle.patch, userPatch]).rows.length,
+          pluginCount: resolveCompositionLayers([
+            { source: bundle.id, entries: bundle.patch },
+            { source: 'user', entries: userPatch },
+          ]).rows.length,
         })),
       };
     },
@@ -111,7 +126,7 @@ async function main(): Promise<void> {
     'plugin.list': () => {
       const { layers } = currentLayers();
       return {
-        plugins: resolveComposition(layers).rows.map((row) => ({
+        plugins: resolveCompositionLayers(layers).rows.map((row) => ({
           id: row.id,
           name: row.name,
           enabled: !row.disabled,
@@ -132,7 +147,7 @@ async function main(): Promise<void> {
     'plugin.toggle': (params) => {
       const { id, enabled } = toggleSchema.parse(params);
       const { layers } = currentLayers();
-      const rows = resolveComposition(layers).rows;
+      const rows = resolveCompositionLayers(layers).rows;
       if (!rows.some((row) => row.id === id)) {
         throw new Error(`unknown plugin: ${id}`);
       }

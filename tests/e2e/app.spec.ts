@@ -23,13 +23,21 @@ test('M2: vertical slice, settings list, and patch persistence', async () => {
     await expect(window.locator('.result')).toContainText('"pong": true');
     await expect(window.locator('.result')).toContainText('来自 bundle');
 
+    await window.getByRole('button', { name: '调用 app.greet' }).click();
+    await expect(window.locator('.result')).toContainText('"from": "greeter"');
+    await expect(window.locator('.result')).toContainText(
+      '"greeting": "来自 bundle"',
+    );
+
     const plugin = window.frameLocator('iframe.plugin-frame');
     await plugin.getByRole('button', { name: '经宿主调用 app.ping' }).click();
     await expect(plugin.locator('#output')).toContainText('"pong": true');
     await expect(plugin.locator('#output')).toContainText('来自 bundle');
 
     await expect(window.getByTestId('bundle-example-ping')).toBeVisible();
+    await expect(window.getByTestId('bundle-example-shared')).toBeVisible();
     await expect(window.getByTestId('plugin-ping')).toBeVisible();
+    await expect(window.getByTestId('plugin-greeter')).toBeVisible();
 
     await window.getByTestId('plugin-ping').getByRole('checkbox').uncheck();
     await expect(window.getByText('已保存，重启后生效')).toBeVisible();

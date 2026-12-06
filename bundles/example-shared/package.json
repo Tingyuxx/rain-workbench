@@ -1,0 +1,11 @@
+{
+  "name": "@workbench/bundle-example-shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "共享 Ping 功能包（复用 ping 插件）",
+  "workbench": {
+    "bundle": {
+      "patch": "workbench.patch.yml"
+    }
+  }
+}

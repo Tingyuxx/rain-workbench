@@ -1,7 +1,8 @@
 import {
-  resolveComposition,
+  resolveCompositionLayers,
   type PatchDiagnostic,
   type PatchEntry,
+  type PatchLayer,
   type PluginRow,
 } from '@workbench/shared/bundle/patch';
 
@@ -14,13 +15,28 @@ export interface CompositionResult {
   loaded: PluginRow[];
   skipped: PluginRow[];
   diagnostics: PatchDiagnostic[];
+  references: Record<string, string[]>;
 }
 
 export async function loadComposition(
   layers: PatchEntry[][],
   loader: CompositionLoader,
 ): Promise<CompositionResult> {
-  const { rows, diagnostics } = resolveComposition(layers);
+  return loadCompositionLayers(
+    layers.map((entries, index) => ({
+      source: `layer-${index}`,
+      entries,
+    })),
+    loader,
+  );
+}
+
+export async function loadCompositionLayers(
+  layers: PatchLayer[],
+  loader: CompositionLoader,
+): Promise<CompositionResult> {
+  const { rows, diagnostics, references } =
+    resolveCompositionLayers(layers);
   const loaded: PluginRow[] = [];
   const skipped: PluginRow[] = [];
 
@@ -38,9 +54,18 @@ export async function loadComposition(
       continue;
     }
 
-    await loader.load(row);
-    loaded.push(row);
+    try {
+      await loader.load(row);
+      loaded.push(row);
+    } catch (error) {
+      diagnostics.push({
+        level: 'error',
+        message: `plugin ${row.id} failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      });
+    }
   }
 
-  return { loaded, skipped, diagnostics };
+  return { loaded, skipped, diagnostics, references };
 }

@@ -53,6 +53,11 @@ export interface PatchOverride {
 
 export type PatchEntry = PatchInsert | PatchOverride;
 
+export interface PatchLayer {
+  source?: string;
+  entries: PatchEntry[];
+}
+
 export interface PatchDiagnostic {
   level: 'warn' | 'error';
   message: string;
@@ -61,6 +66,7 @@ export interface PatchDiagnostic {
 export interface PatchResolution {
   rows: PluginRow[];
   diagnostics: PatchDiagnostic[];
+  references: Record<string, string[]>;
 }
 
 export function parsePatch(input: string): PatchEntry[] {
@@ -97,26 +103,60 @@ export function serializePatch(entries: PatchEntry[]): string {
   return stringify(entries);
 }
 
-export function resolveComposition(layers: PatchEntry[][]): PatchResolution {
+export function resolveComposition(
+  layers: PatchEntry[][],
+): PatchResolution {
+  return resolveCompositionLayers(
+    layers.map((entries, index) => ({
+      source: `layer-${index}`,
+      entries,
+    })),
+  );
+}
+
+export function resolveCompositionLayers(
+  layers: PatchLayer[],
+): PatchResolution {
   const rows: PluginRow[] = [];
   const byId = new Map<string, PluginRow>();
-  const insertedIds = new Set<string>();
+  const references: Record<string, string[]> = {};
   const diagnostics: PatchDiagnostic[] = [];
 
-  for (const layer of layers) {
-    for (const entry of layer) {
+  for (const [index, layer] of layers.entries()) {
+    const source = layer.source ?? `layer-${index}`;
+    const insertedThisLayer = new Set<string>();
+
+    for (const entry of layer.entries) {
       if ('insert' in entry) {
         for (const item of entry.insert) {
           const id = item.id ?? item.name;
-          if (insertedIds.has(id)) {
+
+          if (insertedThisLayer.has(id)) {
             diagnostics.push({
               level: 'error',
               message: `duplicate plugin id in insert: ${id}`,
             });
             continue;
           }
+          insertedThisLayer.add(id);
 
-          insertedIds.add(id);
+          const existing = byId.get(id);
+          if (existing) {
+            if (existing.name !== item.name) {
+              diagnostics.push({
+                level: 'error',
+                message: `plugin id conflict: ${id} (${existing.name} vs ${item.name})`,
+              });
+              continue;
+            }
+
+            references[id] ??= [];
+            if (!references[id].includes(source)) {
+              references[id].push(source);
+            }
+            continue;
+          }
+
           const row: PluginRow = {
             id,
             name: item.name,
@@ -125,6 +165,7 @@ export function resolveComposition(layers: PatchEntry[][]): PatchResolution {
           };
           rows.push(row);
           byId.set(id, row);
+          references[id] = [source];
         }
         continue;
       }
@@ -144,5 +185,5 @@ export function resolveComposition(layers: PatchEntry[][]): PatchResolution {
     }
   }
 
-  return { rows, diagnostics };
+  return { rows, diagnostics, references };
 }

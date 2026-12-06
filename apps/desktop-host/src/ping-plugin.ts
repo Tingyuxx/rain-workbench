@@ -8,6 +8,8 @@ export function pingPlugin(
   const greeting =
     typeof config.greeting === 'string' ? config.greeting : 'hello';
 
+  config.provideService('demo.greeting', { greeting });
+
   config.register('app.ping', (params) => ({
     pong: true,
     params,

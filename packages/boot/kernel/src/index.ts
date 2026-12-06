@@ -4,6 +4,8 @@ export type KernelHandler = (params?: unknown) => unknown | Promise<unknown>;
 
 export interface KernelPluginConfig {
   register: (method: string, handler: KernelHandler) => () => void;
+  provideService: (name: string, value: unknown) => () => void;
+  getService: (name: string) => unknown;
   [key: string]: unknown;
 }
 
@@ -19,6 +21,7 @@ export interface WorkbenchKernel {
 export async function createKernel(): Promise<WorkbenchKernel> {
   const ctx = new Context();
   const handlers = new Map<string, KernelHandler>();
+  const services = new Map<string, unknown>();
   const disposers = new Set<() => void>();
 
   const register = (
@@ -38,14 +41,39 @@ export async function createKernel(): Promise<WorkbenchKernel> {
     return dispose;
   };
 
+  const provideService = (
+    name: string,
+    value: unknown,
+  ): (() => void) => {
+    if (services.has(name)) {
+      throw new Error(`duplicate service: ${name}`);
+    }
+
+    services.set(name, value);
+    const dispose = () => {
+      services.delete(name);
+      disposers.delete(dispose);
+    };
+    disposers.add(dispose);
+    return dispose;
+  };
+
+  const getService = (name: string): unknown => services.get(name);
+
   const load = async (
     plugin: KernelPlugin,
     config: Record<string, unknown> = {},
   ): Promise<void> => {
     try {
-      await ctx.use(plugin, { ...config, register } as never);
+      await ctx.use(plugin, {
+        ...config,
+        register,
+        provideService,
+        getService,
+      } as never);
     } catch (error) {
       handlers.clear();
+      services.clear();
       disposers.clear();
       throw error;
     }
@@ -68,6 +96,7 @@ export async function createKernel(): Promise<WorkbenchKernel> {
     }
     disposers.clear();
     handlers.clear();
+    services.clear();
     await ctx.fiber.dispose();
   };
 

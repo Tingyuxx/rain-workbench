@@ -3,3 +3,5 @@
       name: "@workbench/plugin-ping"
       config:
         greeting: "来自 bundle"
+    - id: greeter
+      name: "@workbench/plugin-greeter"
