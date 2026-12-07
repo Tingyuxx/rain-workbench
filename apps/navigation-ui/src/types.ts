@@ -2,6 +2,10 @@ export interface NavGroup {
   id: string;
   name: string;
   sort: number;
+  /** 0 = 自适应列数 */
+  columns: number;
+  display: 'card' | 'compact';
+  collapsed: boolean;
 }
 
 export interface NavLink {

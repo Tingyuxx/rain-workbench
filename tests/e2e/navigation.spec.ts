@@ -11,6 +11,7 @@ test('navigation: groups, links, search, edit, drag and delete', async () => {
 
   const app = await launchWorkbench(profileDir, {
     WORKBENCH_DISABLE_ICON_FETCH: '1',
+    WORKBENCH_DISABLE_SITE_CHECK: '1',
   });
 
   try {
@@ -56,6 +57,43 @@ test('navigation: groups, links, search, edit, drag and delete', async () => {
       plugin.locator('.nav-card', { hasText: '示例站' }),
     ).toHaveCount(0);
     await plugin.getByTestId('nav-search').fill('');
+
+    // 分组布局：3 列 + 紧凑模式 + 折叠
+    const commonSection = plugin.locator('.nav-section', { hasText: '常用' });
+    await commonSection.hover();
+    await commonSection.getByRole('button', { name: '分组设置' }).click();
+    await plugin.getByTestId('nav-layout-columns').selectOption('3');
+    await plugin.getByTestId('nav-layout-display').selectOption('compact');
+    await plugin.getByTestId('nav-layout-save').click();
+    await expect(plugin.getByTestId('nav-group-layout-dialog')).toHaveCount(0);
+    await expect(commonSection).toHaveClass(/compact/);
+    await expect(
+      commonSection.locator('.nav-card', { hasText: 'GitHub' }),
+    ).toBeVisible();
+
+    await commonSection.getByRole('button', { name: '折叠分组' }).click();
+    await expect(
+      commonSection.locator('.nav-card', { hasText: 'GitHub' }),
+    ).toHaveCount(0);
+
+    // 折叠状态下搜索应临时展开显示结果
+    await plugin.getByTestId('nav-search').fill('git');
+    await expect(
+      commonSection.locator('.nav-card', { hasText: 'GitHub' }),
+    ).toBeVisible();
+    await plugin.getByTestId('nav-search').fill('');
+    await expect(
+      commonSection.locator('.nav-card', { hasText: 'GitHub' }),
+    ).toHaveCount(0);
+
+    await commonSection.getByRole('button', { name: '展开分组' }).click();
+    await expect(
+      commonSection.locator('.nav-card', { hasText: 'GitHub' }),
+    ).toBeVisible();
+
+    // 状态检查禁用时手动刷新不报错
+    await plugin.getByTestId('nav-check-status').click();
+    await expect(plugin.locator('.nav-error')).toHaveCount(0);
 
     // 跨组拖拽：GitHub 拖到未分组
     const ungroupedGrid = plugin.locator(

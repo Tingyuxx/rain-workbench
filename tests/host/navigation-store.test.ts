@@ -173,6 +173,71 @@ describe('navigation store', () => {
     expect(await fs.readFile(file, 'utf8')).toBe('{broken');
   });
 
+  it('applies default layout fields and updates them', async () => {
+    const group = await store.saveGroup({ name: '布局' });
+    expect(group).toMatchObject({
+      columns: 0,
+      display: 'card',
+      collapsed: false,
+    });
+
+    const updated = await store.setGroupLayout({
+      id: group.id,
+      columns: 4,
+      display: 'compact',
+      collapsed: true,
+    });
+    expect(updated).toMatchObject({
+      columns: 4,
+      display: 'compact',
+      collapsed: true,
+    });
+
+    const reloaded = new NavigationStore(dir);
+    expect((await reloaded.state()).groups[0]).toMatchObject({
+      columns: 4,
+      display: 'compact',
+      collapsed: true,
+    });
+  });
+
+  it('ignores unsupported column values and rejects missing groups', async () => {
+    const group = await store.saveGroup({ name: 'A' });
+
+    const same = await store.setGroupLayout({ id: group.id, columns: 5 });
+    expect(same.columns).toBe(0);
+
+    await expect(
+      store.setGroupLayout({ id: 'missing', columns: 2 }),
+    ).rejects.toThrow('分组不存在');
+  });
+
+  it('fills layout defaults for legacy group records', async () => {
+    await fs.writeFile(
+      path.join(dir, 'data.json'),
+      JSON.stringify({
+        groups: [{ id: 'g1', name: '旧分组', sort: 0 }],
+        links: [
+          {
+            id: 'l1',
+            groupId: 'g1',
+            title: '站',
+            url: 'https://x.example',
+            sort: 0,
+          },
+        ],
+      }),
+      'utf8',
+    );
+
+    const legacy = new NavigationStore(dir);
+    expect((await legacy.state()).groups[0]).toMatchObject({
+      columns: 0,
+      display: 'card',
+      collapsed: false,
+    });
+  });
+
   it('persists data across store instances', async () => {
     await store.saveGroup({ name: '持久化' });
     await store.saveLink({ title: '站', url: 'https://site.example' });

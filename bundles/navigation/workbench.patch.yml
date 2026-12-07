@@ -16,4 +16,7 @@
           - nav.reorderGroups
           - nav.moveLink
           - nav.fetchIcon
+          - nav.fetchIconPack
+          - nav.setGroupLayout
+          - nav.checkLinks
           - nav.open

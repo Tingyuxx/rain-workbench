@@ -105,6 +105,31 @@ async function fetchImage(url: string): Promise<string | null> {
   });
 }
 
+export type IconPackSource = 'dashboard' | 'simple';
+
+/**
+ * 图标库地址：slug 只允许字母数字与 ._-，避免拼出任意 URL。
+ */
+export function iconPackUrl(
+  slug: string,
+  source: IconPackSource,
+): string | null {
+  const clean = slug.trim().toLowerCase();
+  if (!/^[a-z0-9._-]{1,64}$/.test(clean)) return null;
+  return source === 'simple'
+    ? `https://cdn.simpleicons.org/${clean}`
+    : `https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/${clean}.svg`;
+}
+
+export async function fetchIconPack(
+  slug: string,
+  source: IconPackSource,
+): Promise<string | null> {
+  if (process.env.WORKBENCH_DISABLE_ICON_FETCH === '1') return null;
+  const url = iconPackUrl(slug, source);
+  return url ? fetchImage(url) : null;
+}
+
 /**
  * 抓取站点图标并转成 data URL：先试 /favicon.ico，再解析首页的 icon 链接。
  * 失败返回 null，由界面用首字母兜底。

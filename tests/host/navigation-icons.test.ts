@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { parseIconHref } from '../../apps/desktop-host/src/navigation-icons';
+import {
+  iconPackUrl,
+  parseIconHref,
+} from '../../apps/desktop-host/src/navigation-icons';
 
 describe('navigation icon parsing', () => {
   it('prefers apple-touch-icon over plain icon', () => {
@@ -29,7 +32,26 @@ describe('navigation icon parsing', () => {
       'https://cdn.example.com/icon.png',
     );
   });
+});
 
+describe('navigation icon pack urls', () => {
+  it('builds urls for both sources and normalizes case', () => {
+    expect(iconPackUrl('GitHub', 'dashboard')).toBe(
+      'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/github.svg',
+    );
+    expect(iconPackUrl('github', 'simple')).toBe(
+      'https://cdn.simpleicons.org/github',
+    );
+  });
+
+  it('rejects unsafe or empty slugs', () => {
+    expect(iconPackUrl('../etc/passwd', 'dashboard')).toBeNull();
+    expect(iconPackUrl('a b', 'simple')).toBeNull();
+    expect(iconPackUrl('', 'dashboard')).toBeNull();
+  });
+});
+
+describe('navigation icon parsing fallback', () => {
   it('returns null when no icon link exists', () => {
     const html = '<link rel="stylesheet" href="/app.css"><title>x</title>';
 

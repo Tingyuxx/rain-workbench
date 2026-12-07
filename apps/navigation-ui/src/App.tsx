@@ -7,6 +7,7 @@ import {
   type DragEvent,
 } from 'react';
 import { GroupDialog } from './GroupDialog';
+import { GroupLayoutDialog } from './GroupLayoutDialog';
 import { LinkDialog } from './LinkDialog';
 import { invoke } from './rpc';
 import type { NavData, NavGroup, NavLink } from './types';
@@ -33,9 +34,15 @@ export default function App() {
     null,
   );
   const [confirmGroupId, setConfirmGroupId] = useState<string | null>(null);
+  const [layoutDialog, setLayoutDialog] = useState<NavGroup | null>(null);
+  const [statuses, setStatuses] = useState<
+    Record<string, { ok: boolean; latencyMs: number | null }>
+  >({});
+  const [checking, setChecking] = useState(false);
   const [dragging, setDragging] = useState(false);
   const dragLinkRef = useRef<string | null>(null);
   const dragGroupRef = useRef<string | null>(null);
+  const checkedOnceRef = useRef(false);
   const searching = query.trim().length > 0;
 
   const reload = useCallback(async () => {
@@ -56,6 +63,50 @@ export default function App() {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const checkStatuses = useCallback(async (links: NavLink[]) => {
+    if (links.length === 0) {
+      setStatuses({});
+      return;
+    }
+    setChecking(true);
+    try {
+      const result = await invoke<{
+        results: Array<{ id: string; ok: boolean; latencyMs: number | null }>;
+      }>('nav.checkLinks', { ids: links.map((link) => link.id) });
+      const next: Record<
+        string,
+        { ok: boolean; latencyMs: number | null }
+      > = {};
+      for (const item of result?.results ?? []) {
+        next[item.id] = { ok: item.ok, latencyMs: item.latencyMs };
+      }
+      setStatuses(next);
+    } catch {
+      // 状态检查失败不打断导航使用
+    } finally {
+      setChecking(false);
+    }
+  }, []);
+
+  // 进入导航页后自动检查一次；之后由「刷新状态」手动触发
+  useEffect(() => {
+    if (loading || checkedOnceRef.current) return;
+    checkedOnceRef.current = true;
+    void checkStatuses(data.links);
+  }, [loading, data.links, checkStatuses]);
+
+  async function toggleGroupCollapsed(group: NavGroup): Promise<void> {
+    try {
+      await invoke('nav.setGroupLayout', {
+        id: group.id,
+        collapsed: !group.collapsed,
+      });
+      await reload();
+    } catch (layoutError) {
+      setError(errorMessage(layoutError));
+    }
+  }
 
   const sections = useMemo<Section[]>(() => {
     const keyword = query.trim().toLowerCase();
@@ -224,6 +275,14 @@ export default function App() {
         >
           + 分组
         </button>
+        <button
+          data-testid="nav-check-status"
+          onClick={() => void checkStatuses(data.links)}
+          disabled={checking}
+          title="检查站点是否在线"
+        >
+          {checking ? '检查中…' : '刷新状态'}
+        </button>
       </header>
 
       {error && <p className="nav-error">{error}</p>}
@@ -236,10 +295,15 @@ export default function App() {
             const group = section.id
               ? data.groups.find((item) => item.id === section.id) ?? null
               : null;
+            // 搜索时临时展开折叠分组，避免命中结果被藏起来
+            const collapsed = !searching && group?.collapsed === true;
+            const compact = group?.display === 'compact';
             return (
               <section
                 key={section.id ?? 'ungrouped'}
-                className="nav-section"
+                className={`nav-section${compact ? ' compact' : ''}${
+                  collapsed ? ' collapsed' : ''
+                }`}
                 data-testid={`nav-section-${section.id ?? 'ungrouped'}`}
               >
                 <header
@@ -250,12 +314,41 @@ export default function App() {
                   }
                   onDragEnd={clearDrag}
                   onDragOver={allowDrop}
-                  onDrop={(event) => void dropGroup(event, section.id)}
+                  onDrop={(event) => {
+                    const raw = event.dataTransfer.getData('text/plain');
+                    const isLink =
+                      raw.startsWith('link:') || dragLinkRef.current !== null;
+                    if (isLink) {
+                      void dropLink(
+                        event,
+                        section.id,
+                        section.links.length,
+                        section.links,
+                      );
+                    } else {
+                      void dropGroup(event, section.id);
+                    }
+                  }}
                 >
+                  {group && (
+                    <button
+                      className="nav-collapse"
+                      data-testid={`nav-collapse-${group.id}`}
+                      aria-label={collapsed ? '展开分组' : '折叠分组'}
+                      title={collapsed ? '展开分组' : '折叠分组'}
+                      onClick={() => void toggleGroupCollapsed(group)}
+                    >
+                      {collapsed ? '▸' : '▾'}
+                    </button>
+                  )}
                   <h2>{section.name}</h2>
                   <span className="nav-count">{section.links.length}</span>
                   {group && (
-                    <span className="nav-section-actions">
+                    <span
+                      className="nav-section-actions"
+                      draggable={false}
+                      onDragStart={(event) => event.stopPropagation()}
+                    >
                       <button
                         onClick={() =>
                           setLinkDialog({ link: null, groupId: group.id })
@@ -267,6 +360,14 @@ export default function App() {
                         改名
                       </button>
                       <button
+                        data-testid={`nav-group-layout-${group.id}`}
+                        aria-label="分组设置"
+                        title="分组设置"
+                        onClick={() => setLayoutDialog(group)}
+                      >
+                        ⚙
+                      </button>
+                      <button
                         className="nav-danger"
                         onClick={() => void removeGroup(group)}
                       >
@@ -276,8 +377,16 @@ export default function App() {
                   )}
                 </header>
 
+                {!collapsed && (
                 <div
                   className="nav-grid"
+                  style={
+                    group && group.columns > 0
+                      ? {
+                          gridTemplateColumns: `repeat(${group.columns}, minmax(0, 1fr))`,
+                        }
+                      : undefined
+                  }
                   onDragOver={allowDrop}
                   onDrop={(event) =>
                     void dropLink(
@@ -303,16 +412,42 @@ export default function App() {
                       onClick={() => void openLink(link)}
                       title={link.description || link.url}
                     >
-                      {link.icon ? (
-                        <img className="nav-card-icon" src={link.icon} alt="" />
-                      ) : (
-                        <span className="nav-card-icon nav-icon-fallback">
-                          {(link.title.trim()[0] ?? '?').toUpperCase()}
-                        </span>
-                      )}
+                      <span className="nav-card-icon-wrap">
+                        {link.icon ? (
+                          <img
+                            className="nav-card-icon"
+                            src={link.icon}
+                            alt=""
+                          />
+                        ) : (
+                          <span className="nav-card-icon nav-icon-fallback">
+                            {(link.title.trim()[0] ?? '?').toUpperCase()}
+                          </span>
+                        )}
+                        {(statuses[link.id] || checking) && (
+                          <span
+                            className={`nav-status ${
+                              statuses[link.id]
+                                ? statuses[link.id]?.ok
+                                  ? 'online'
+                                  : 'offline'
+                                : 'unknown'
+                            }`}
+                            title={
+                              statuses[link.id]
+                                ? statuses[link.id]?.ok
+                                  ? `在线 · ${statuses[link.id]?.latencyMs}ms`
+                                  : '离线或不可达'
+                                : '检查中…'
+                            }
+                          />
+                        )}
+                      </span>
                       <span className="nav-card-body">
                         <strong>{link.title}</strong>
-                        <small>{displayHost(link.url)}</small>
+                        <small>
+                          {link.description || displayHost(link.url)}
+                        </small>
                       </span>
                       <span className="nav-card-actions">
                         <button
@@ -345,6 +480,7 @@ export default function App() {
                     </p>
                   )}
                 </div>
+                )}
               </section>
             );
           })}
@@ -365,6 +501,14 @@ export default function App() {
         <GroupDialog
           group={groupDialog.group}
           onClose={() => setGroupDialog(null)}
+          onSaved={() => void reload()}
+        />
+      )}
+
+      {layoutDialog && (
+        <GroupLayoutDialog
+          group={layoutDialog}
+          onClose={() => setLayoutDialog(null)}
           onSaved={() => void reload()}
         />
       )}

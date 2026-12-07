@@ -6,6 +6,10 @@ export interface NavGroup {
   id: string;
   name: string;
   sort: number;
+  /** 0 = 自适应列数 */
+  columns: number;
+  display: 'card' | 'compact';
+  collapsed: boolean;
 }
 
 export interface NavLink {
@@ -42,10 +46,14 @@ function parseGroup(value: unknown): NavGroup | null {
   if (typeof value.id !== 'string' || typeof value.name !== 'string') {
     return null;
   }
+  const columns = typeof value.columns === 'number' ? value.columns : 0;
   return {
     id: value.id,
     name: value.name.slice(0, 40),
     sort: typeof value.sort === 'number' ? value.sort : 0,
+    columns: [0, 2, 3, 4, 6].includes(columns) ? columns : 0,
+    display: value.display === 'compact' ? 'compact' : 'card',
+    collapsed: value.collapsed === true,
   };
 }
 
@@ -146,8 +154,33 @@ export class NavigationStore {
       id: randomUUID(),
       name: name.slice(0, 40),
       sort: nextSort(data.groups),
+      columns: 0,
+      display: 'card',
+      collapsed: false,
     };
     data.groups.push(group);
+    await this.persist();
+    return { ...group };
+  }
+
+  async setGroupLayout(input: {
+    id: string;
+    columns?: number;
+    display?: 'card' | 'compact';
+    collapsed?: boolean;
+  }): Promise<NavGroup> {
+    const data = this.load();
+    const group = data.groups.find((item) => item.id === input.id);
+    if (!group) throw new Error('分组不存在');
+
+    if (input.columns !== undefined) {
+      group.columns = [0, 2, 3, 4, 6].includes(input.columns)
+        ? input.columns
+        : group.columns;
+    }
+    if (input.display !== undefined) group.display = input.display;
+    if (input.collapsed !== undefined) group.collapsed = input.collapsed;
+
     await this.persist();
     return { ...group };
   }

@@ -34,3 +34,21 @@
 - Sun-Panel README 的详细功能未能完整读取（raw 404），仅采用仓库页可确认的信息。
 - linkding 星数与具体 favicon 缓存实现未逐一核对源码；图标方案以 Dashy 文档与 linkding README 的「自动抓取」描述为依据，具体抓取顺序属于工程实现取舍。
 - favicon 抓取需要外网；E2E 中通过环境变量禁用，避免测试依赖网络。
+
+## 五、补充：gethomepage/homepage（2026-12-07）
+
+- 仓库：<https://github.com/gethomepage/homepage>，33,975 星，GPL-3.0，Vue/Next.js 自托管起始页。
+- 定位：服务仪表盘 + 书签 + widgets + Docker/API 集成，YAML 配置。
+
+一手文档中与本项目导航功能相关的能力：
+
+| 能力 | Homepage 做法 | 本项目可借鉴点 |
+|---|---|---|
+| 服务卡片 | `title`/`description`/`icon`/`href`，图标支持 Dashboard Icons、MDI、Simple Icons、selfh.st、远程/本地 | 卡片显示 description（没有才显示域名）；增加图标库选择 |
+| 站点状态 | `ping`（ICMP）、`siteMonitor`（HEAD→GET 响应时间）、`statusStyle` | 宿主按需 HEAD 检查，卡片显示状态点/延迟 |
+| 书签 | `abbr` 缩写、`icon` 优先、description 默认域名、`iconsOnly` | 轻量书签模式（仅图标/缩写） |
+| 分组布局 | 每分组 `columns`/`style: row`、`header: false`、`initiallyCollapsed`、`useEqualHeights`、标签页 | 分组折叠、列数、等高卡片 |
+| Quick Launch | 直接键入即搜索、可选搜索引擎、结果键盘选择、可隐藏外网搜索 | 搜索框加全局快捷键与键盘上下选择 |
+| 主题 | dark/light、20+ 配色、背景模糊、`cardStyle: hairline`、`headerStyle` | 可选；当前浅色简洁风格已够用 |
+
+不适合直接照搬：widgets（天气/Docker/API）、Docker 标签自动发现、YAML 配置、多用户/多语言——超出个人本地导航范围。GPL-3.0 代码不复制，只借鉴交互与字段设计。

@@ -193,6 +193,11 @@ async function main(): Promise<void> {
     'nav.reorderGroups': (params) => kernel.invoke('nav.reorderGroups', params),
     'nav.moveLink': (params) => kernel.invoke('nav.moveLink', params),
     'nav.fetchIcon': (params) => kernel.invoke('nav.fetchIcon', params),
+    'nav.setGroupLayout': (params) =>
+      kernel.invoke('nav.setGroupLayout', params),
+    'nav.checkLinks': (params) => kernel.invoke('nav.checkLinks', params),
+    'nav.fetchIconPack': (params) =>
+      kernel.invoke('nav.fetchIconPack', params),
 
     'bundle.list': () => {
       const profile = readProfile(profileDir, bundleIds);

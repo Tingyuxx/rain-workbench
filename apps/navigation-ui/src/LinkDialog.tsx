@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useModalProps } from '../../shared-ui/src/use-modal';
 import { invoke } from './rpc';
 import type { NavGroup, NavLink } from './types';
@@ -11,6 +11,32 @@ interface LinkDialogProps {
   onClose: () => void;
   onSaved: () => void;
 }
+
+const QUICK_ICONS = [
+  'github',
+  'gitlab',
+  'gitee',
+  'bilibili',
+  'youtube',
+  'netflix',
+  'spotify',
+  'steam',
+  'discord',
+  'telegram',
+  'wechat',
+  'qq',
+  'zhihu',
+  'juejin',
+  'npm',
+  'docker',
+  'linux',
+  'windows',
+  'apple',
+  'google',
+  'cloudflare',
+  'plex',
+  'jellyfin',
+];
 
 export function LinkDialog({
   link,
@@ -30,6 +56,38 @@ export function LinkDialog({
   const [fetching, setFetching] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [packSource, setPackSource] = useState<'dashboard' | 'simple'>(
+    'dashboard',
+  );
+  const [packSlug, setPackSlug] = useState('');
+  const [packBusy, setPackBusy] = useState(false);
+  const packSeqRef = useRef(0);
+
+  async function usePackIcon(name: string): Promise<void> {
+    const slug = name.trim();
+    if (!slug) return;
+    const seq = ++packSeqRef.current;
+    setPackBusy(true);
+    setError('');
+    try {
+      const result = await invoke<{ icon: string | null }>(
+        'nav.fetchIconPack',
+        { slug, source: packSource },
+      );
+      // 连续点击时只采纳最后一次结果
+      if (seq !== packSeqRef.current) return;
+      if (result?.icon) {
+        setIcon(result.icon);
+        setPackSlug(slug);
+      } else {
+        setError('图标库中没有找到这个图标，换个名字试试');
+      }
+    } catch (packError) {
+      if (seq === packSeqRef.current) setError(errorMessage(packError));
+    } finally {
+      if (seq === packSeqRef.current) setPackBusy(false);
+    }
+  }
 
   async function fetchIcon(): Promise<void> {
     if (!url.trim()) {
@@ -152,6 +210,60 @@ export function LinkDialog({
           >
             {fetching ? '抓取中…' : '重新抓取图标'}
           </button>
+        </div>
+
+        <div className="nav-icon-pack">
+          <div className="nav-icon-pack-head">
+            <span>从图标库选择</span>
+            <select
+              data-testid="nav-icon-pack-source"
+              value={packSource}
+              onChange={(event) =>
+                setPackSource(
+                  event.target.value === 'simple' ? 'simple' : 'dashboard',
+                )
+              }
+            >
+              <option value="dashboard">Dashboard Icons</option>
+              <option value="simple">Simple Icons</option>
+            </select>
+          </div>
+          <div className="nav-icon-pack-search">
+            <input
+              data-testid="nav-icon-pack-slug"
+              value={packSlug}
+              placeholder="图标名，如 github"
+              maxLength={64}
+              onChange={(event) => setPackSlug(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  if (!packBusy) void usePackIcon(packSlug);
+                }
+              }}
+            />
+            <button
+              type="button"
+              data-testid="nav-icon-pack-fetch"
+              onClick={() => void usePackIcon(packSlug)}
+              disabled={packBusy || !packSlug.trim()}
+            >
+              获取
+            </button>
+          </div>
+          <div className="nav-icon-pack-grid">
+            {QUICK_ICONS.map((name) => (
+              <button
+                type="button"
+                key={name}
+                title={name}
+                onClick={() => void usePackIcon(name)}
+                disabled={packBusy}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
         </div>
 
         <footer className="nav-dialog-actions">
