@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { _electron as electron, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { launchWorkbench } from './launch';
 
 test.setTimeout(60_000);
 
@@ -8,13 +9,7 @@ test('notes: wiki link navigates and backlinks appear', async () => {
   const profileDir = path.resolve('test-results/e2e-notes-links-profile');
   fs.rmSync(profileDir, { recursive: true, force: true });
 
-  const app = await electron.launch({
-    args: ['.'],
-    env: {
-      ...process.env,
-      WORKBENCH_PROFILE_DIR: profileDir,
-    } as Record<string, string>,
-  });
+  const app = await launchWorkbench(profileDir);
 
   const notesDir = path.join(profileDir, 'data', 'notes-store', 'notes');
 

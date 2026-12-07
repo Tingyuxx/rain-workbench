@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { _electron as electron, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { launchWorkbench } from './launch';
 
 const pngBase64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
@@ -11,13 +12,7 @@ test('media library: import, edit, filter and delete', async () => {
   const profileDir = path.resolve('test-results/e2e-media-library-profile');
   fs.rmSync(profileDir, { recursive: true, force: true });
 
-  const app = await electron.launch({
-    args: ['.'],
-    env: {
-      ...process.env,
-      WORKBENCH_PROFILE_DIR: profileDir,
-    } as Record<string, string>,
-  });
+  const app = await launchWorkbench(profileDir);
 
   try {
     const window = await app.firstWindow();

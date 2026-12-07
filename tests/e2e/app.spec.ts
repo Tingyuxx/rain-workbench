@@ -1,21 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { _electron as electron, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { launchWorkbench } from './launch';
 
 test('Fluent UI: sidebar, plugin workspace, settings and update panel', async () => {
   const profileDir = path.resolve('test-results/e2e-profile');
   fs.rmSync(profileDir, { recursive: true, force: true });
 
-  const app = await electron.launch({
-    args: ['.'],
-    env: {
-      ...process.env,
-      WORKBENCH_PROFILE_DIR: profileDir,
-    } as Record<string, string>,
-  });
+  const app = await launchWorkbench(profileDir);
 
   try {
     const window = await app.firstWindow();
+
+    // E2E 模式窗口应位于屏幕外，避免运行时弹窗打扰用户
+    const bounds = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.getBounds(),
+    );
+    expect(bounds?.x).toBeLessThan(-1000);
 
     await expect(window).toHaveTitle('听雨工作台');
     await expect(window.getByTestId('window-controls')).toBeVisible();

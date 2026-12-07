@@ -185,11 +185,14 @@ async function callHost(
 }
 
 function createWindow(): BrowserWindow {
+  // E2E 模式：窗口移到屏幕外、不激活、不进任务栏，避免打扰用户
+  const hidden = process.env.WORKBENCH_E2E === '1';
   const window = new BrowserWindow({
     width: 1200,
     height: 800,
     minWidth: 960,
     minHeight: 640,
+    ...(hidden ? { x: -32000, y: -32000 } : {}),
     show: false,
     title: '听雨工作台',
     backgroundColor: '#f3f3f3',
@@ -230,7 +233,14 @@ function createWindow(): BrowserWindow {
       event.preventDefault();
     }
   });
-  window.once('ready-to-show', () => window.show());
+  window.once('ready-to-show', () => {
+    if (hidden) {
+      window.setSkipTaskbar(true);
+      window.showInactive();
+      return;
+    }
+    window.show();
+  });
 
   if (isDev && process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(process.env.ELECTRON_RENDERER_URL);

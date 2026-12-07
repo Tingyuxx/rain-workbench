@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { _electron as electron, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { launchWorkbench } from './launch';
 
 const pngBase64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
@@ -12,13 +13,7 @@ test('notes: insert image and video from media library', async () => {
   fs.rmSync(profileDir, { recursive: true, force: true });
 
   const launch = () =>
-    electron.launch({
-      args: ['.'],
-      env: {
-        ...process.env,
-        WORKBENCH_PROFILE_DIR: profileDir,
-      } as Record<string, string>,
-    });
+    launchWorkbench(profileDir);
 
   let app = await launch();
 
@@ -158,13 +153,7 @@ test('notes: dropping an image imports it into the image library', async () => {
   const profileDir = path.resolve('test-results/e2e-notes-drop-profile');
   fs.rmSync(profileDir, { recursive: true, force: true });
 
-  const app = await electron.launch({
-    args: ['.'],
-    env: {
-      ...process.env,
-      WORKBENCH_PROFILE_DIR: profileDir,
-    } as Record<string, string>,
-  });
+  const app = await launchWorkbench(profileDir);
 
   try {
     const window = await app.firstWindow();

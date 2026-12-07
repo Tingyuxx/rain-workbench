@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { _electron as electron, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { launchWorkbench } from './launch';
 
 test.setTimeout(120_000);
 
@@ -8,13 +9,8 @@ test('notes: search syntax, unlinked mentions and history restore', async () => 
   const profileDir = path.resolve('test-results/e2e-notes-search-history');
   fs.rmSync(profileDir, { recursive: true, force: true });
 
-  const app = await electron.launch({
-    args: ['.'],
-    env: {
-      ...process.env,
-      WORKBENCH_PROFILE_DIR: profileDir,
-      WORKBENCH_HISTORY_INTERVAL_MS: '0',
-    } as Record<string, string>,
+  const app = await launchWorkbench(profileDir, {
+    WORKBENCH_HISTORY_INTERVAL_MS: '0',
   });
 
   try {
