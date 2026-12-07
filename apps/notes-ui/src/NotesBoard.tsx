@@ -18,6 +18,7 @@ interface NotesBoardProps {
 
 interface EditingValue {
   noteId: string;
+  groupKey: string;
   draft: string;
   original: string;
 }
@@ -48,7 +49,7 @@ export function NotesBoard({
   function beginEdit(note: NoteSummary): void {
     if (busyNoteId) return;
     const original = note.properties?.[groupKey] ?? '';
-    const cell = { noteId: note.id, draft: original, original };
+    const cell = { noteId: note.id, groupKey, draft: original, original };
     editingRef.current = cell;
     setEditing(cell);
     setError('');
@@ -71,11 +72,18 @@ export function NotesBoard({
       setEditing(null);
       return;
     }
-    const message = await onEditProperty(current.noteId, groupKey, value);
+    const message = await onEditProperty(
+      current.noteId,
+      current.groupKey,
+      value,
+    );
     if (message) {
-      editingRef.current = current;
-      setEditing(current);
-      setError(message);
+      // 期间已切换分组或开始新的编辑时，不要把旧草稿写回界面
+      if (current.groupKey === groupKey && !editingRef.current) {
+        editingRef.current = current;
+        setEditing(current);
+        setError(message);
+      }
       return;
     }
     setError('');
@@ -168,13 +176,8 @@ export function NotesBoard({
                         draggingId === note.id ? ' dragging' : ''
                       }`}
                       data-testid={`notes-board-card-${note.id}`}
-                      role="button"
-                      tabIndex={0}
                       draggable={!busyNoteId && !isEditing}
                       onClick={() => onOpenNote(note.id)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') onOpenNote(note.id);
-                      }}
                       onDragStart={(event) => {
                         if (busyNoteId) {
                           event.preventDefault();
@@ -189,7 +192,16 @@ export function NotesBoard({
                         setDropTarget(null);
                       }}
                     >
-                      <strong>{note.title}</strong>
+                      <button
+                        className="notes-board-title"
+                        data-testid={`notes-board-open-${note.id}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onOpenNote(note.id);
+                        }}
+                      >
+                        {note.title}
+                      </button>
 
                       {isEditing ? (
                         <input
