@@ -24,8 +24,6 @@ if (existingTag) {
   fail(`tag ${result.tag} 已存在，请重新计算版本。`);
 }
 
-writePackageVersion(result.semver);
-
 const changelogPath = 'CHANGELOG.md';
 if (!fs.existsSync(changelogPath)) {
   fail('找不到 CHANGELOG.md。');
@@ -49,6 +47,8 @@ changelog =
   `## [Unreleased]\n\n## [${result.tag}] - ${result.date}\n\n${body}\n` +
   tail;
 
+// 校验全部通过后再落盘，避免中途失败留下被改写的版本号
+writePackageVersion(result.semver);
 fs.writeFileSync(changelogPath, changelog);
 
 git(['add', 'package.json', changelogPath], { stdio: 'inherit' });

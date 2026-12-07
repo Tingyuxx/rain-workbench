@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { formatSize } from './media-utils';
 import { VideoPreview } from './VideoPreview';
 import type { MediaAsset } from './types';
@@ -10,7 +11,7 @@ interface MediaGridProps {
   onSelect: (asset: MediaAsset) => void;
 }
 
-export function MediaGrid({
+export const MediaGrid = memo(function MediaGrid({
   assets,
   selectionMode,
   selectedId,
@@ -56,4 +57,4 @@ export function MediaGrid({
       })}
     </div>
   );
-}
+});

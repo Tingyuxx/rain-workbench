@@ -40,12 +40,15 @@ export interface AssetRow {
   duration: number | null;
 }
 
+// 单文件 base64 上限，对应 200MB 二进制（含 padding 的 4*ceil(n/3)）
+const MAX_IMPORT_BASE64 = 4 * Math.ceil((200 * 1024 * 1024) / 3);
+
 export const importSchema = z.object({
   kind: z.enum(['image', 'video']),
   name: z.string().min(1).max(200),
   mime: z.string().min(1).max(100),
   title: z.string().max(200).optional(),
-  data: z.string().min(1),
+  data: z.string().min(1).max(MAX_IMPORT_BASE64),
   thumb: z.string().max(8 * 1024 * 1024).optional(),
   duration: z.number().finite().nonnegative().optional(),
 });

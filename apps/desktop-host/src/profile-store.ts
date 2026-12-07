@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { atomicWriteFile } from '@workbench/storage';
 import {
   createDefaultProfile,
   parseProfileJson,
@@ -89,15 +90,13 @@ export function readProfile(
   }
 }
 
-export function writeProfile(
+export async function writeProfile(
   profileDir: string,
   profile: Profile,
-): void {
-  fs.mkdirSync(profileDir, { recursive: true });
-  fs.writeFileSync(
+): Promise<void> {
+  await atomicWriteFile(
     profilePaths(profileDir).profile,
     serializeProfile(profile),
-    'utf8',
   );
 }
 
@@ -112,40 +111,38 @@ export function readUserPatch(profileDir: string): PatchEntry[] {
   }
 }
 
-export function writeUserPatch(
+export async function writeUserPatch(
   profileDir: string,
   entries: PatchEntry[],
-): void {
-  fs.mkdirSync(profileDir, { recursive: true });
-  fs.writeFileSync(
+): Promise<void> {
+  await atomicWriteFile(
     profilePaths(profileDir).userPatch,
     serializePatch(entries),
-    'utf8',
   );
 }
 
-export function toggleBundle(
+export async function toggleBundle(
   profileDir: string,
   bundles: BundleDescriptor[],
   bundleId: string,
   enabled: boolean,
-): Profile {
+): Promise<Profile> {
   const profile = readProfile(
     profileDir,
     bundles.map((bundle) => bundle.id),
   );
   const next = setBundleEnabled(profile, bundleId, enabled);
-  writeProfile(profileDir, next);
+  await writeProfile(profileDir, next);
   return next;
 }
 
-export function togglePlugin(
+export async function togglePlugin(
   profileDir: string,
   pluginId: string,
   enabled: boolean,
-): void {
+): Promise<void> {
   const entries = readUserPatch(profileDir);
-  writeUserPatch(
+  await writeUserPatch(
     profileDir,
     upsertOverride(entries, pluginId, { disabled: !enabled }),
   );

@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readProfile } from '../../apps/desktop-host/src/profile-store';
+import {
+  readProfile,
+  writeProfile,
+} from '../../apps/desktop-host/src/profile-store';
 
 const tempDirs: string[] = [];
 
@@ -38,6 +41,15 @@ describe('readProfile legacy bundle ids', () => {
     const dir = makeProfileDir({
       workbench: { profile: { bundles: ['notes'] } },
     });
+
+    expect(readProfile(dir, ['notes', 'media'])).toEqual({ bundles: ['notes'] });
+  });
+
+  it('writes a profile that reads back with the same selection', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-profile-'));
+    tempDirs.push(dir);
+
+    await writeProfile(dir, { bundles: ['notes'] });
 
     expect(readProfile(dir, ['notes', 'media'])).toEqual({ bundles: ['notes'] });
   });

@@ -154,6 +154,41 @@ describe('media store', () => {
     expect(await store.list()).toEqual([]);
   });
 
+  it('collects usage for many assets in one pass', async () => {
+    const first = await store.import({
+      kind: 'image',
+      name: 'a.png',
+      mime: 'image/png',
+      data: pngBase64,
+    });
+    const second = await store.import({
+      kind: 'image',
+      name: 'b.png',
+      mime: 'image/png',
+      // 内容不同，避免被 sha256 去重成同一资产
+      data: Buffer.from('another-image').toString('base64'),
+    });
+    await fs.writeFile(
+      path.join(tempDir, 'notes', 'note-a.md'),
+      `---\ntitle: 甲\n---\n\n![](${first.url})`,
+      'utf8',
+    );
+    await fs.writeFile(
+      path.join(tempDir, 'notes', 'note-b.md'),
+      `---\ntitle: 乙\n---\n\n![](${second.url})`,
+      'utf8',
+    );
+
+    const usage = await store.usageMany([first.id, second.id, 'missing-id']);
+    expect(usage.get(first.id)).toEqual([{ id: 'note-a', title: '甲' }]);
+    expect(usage.get(second.id)).toEqual([{ id: 'note-b', title: '乙' }]);
+    expect(usage.has('missing-id')).toBe(false);
+
+    // 批量删除预先检查过后可跳过内部重复扫描
+    await store.delete(first.id, false, true);
+    expect((await store.list()).map((item) => item.id)).toEqual([second.id]);
+  });
+
   it('deletes the row and file', async () => {
     const asset = await store.import({
       kind: 'image',

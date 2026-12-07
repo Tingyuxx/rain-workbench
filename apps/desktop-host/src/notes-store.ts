@@ -109,39 +109,48 @@ export class NotesStore {
   private async readAll(): Promise<Note[]> {
     const entries = await fs.readdir(this.dir, { withFileTypes: true });
     const present = new Set<string>();
+    const ids: string[] = [];
 
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
       const id = entry.name.slice(0, -3);
-      if (!isNoteId(id)) continue;
+      if (isNoteId(id)) ids.push(id);
+    }
 
-      let mtimeMs: number;
-      let size: number;
-      try {
-        const stat = await fs.stat(this.filePath(id));
-        mtimeMs = stat.mtimeMs;
-        size = stat.size;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-          console.warn(`[notes-store] 无法读取笔记元数据 ${id}:`, error);
-        }
-        continue;
-      }
-      // stat 成功后才算存在，避免 readdir 与 stat 之间被删除的文件残留在缓存
-      present.add(id);
+    // 分块并发 stat/读取，降低大库列表延迟，同时限制同时打开的文件数
+    const CHUNK_SIZE = 32;
+    for (let start = 0; start < ids.length; start += CHUNK_SIZE) {
+      await Promise.all(
+        ids.slice(start, start + CHUNK_SIZE).map(async (id) => {
+          let mtimeMs: number;
+          let size: number;
+          try {
+            const stat = await fs.stat(this.filePath(id));
+            mtimeMs = stat.mtimeMs;
+            size = stat.size;
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+              console.warn(`[notes-store] 无法读取笔记元数据 ${id}:`, error);
+            }
+            return;
+          }
+          // stat 成功后才算存在，避免 readdir 与 stat 之间被删除的文件残留在缓存
+          present.add(id);
 
-      if (this.cache.isFresh(id, mtimeMs, size)) continue;
+          if (this.cache.isFresh(id, mtimeMs, size)) return;
 
-      try {
-        const note = await this.readNote(id);
-        this.cache.set(id, mtimeMs, size, note);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-          this.cache.delete(id);
-        } else {
-          console.warn(`[notes-store] 跳过无法读取的笔记 ${id}:`, error);
-        }
-      }
+          try {
+            const note = await this.readNote(id);
+            this.cache.set(id, mtimeMs, size, note);
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+              this.cache.delete(id);
+            } else {
+              console.warn(`[notes-store] 跳过无法读取的笔记 ${id}:`, error);
+            }
+          }
+        }),
+      );
     }
 
     this.cache.retainOnly(present);

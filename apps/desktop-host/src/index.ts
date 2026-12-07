@@ -102,6 +102,8 @@ async function main(): Promise<void> {
     },
     load: async (row) => {
       const kind = row.kind ?? (row.ui ? 'ui' : 'host');
+      // UI 插件由渲染层按 ui.entry 注册，不需要宿主模块
+      if (kind === 'ui') return;
       const logger = createLogger(row.id);
       const configService = configStore.service(row.id);
 
@@ -210,23 +212,23 @@ async function main(): Promise<void> {
       };
     },
 
-    'bundle.toggle': (params) => {
+    'bundle.toggle': async (params) => {
       const { id, enabled } = toggleSchema.parse(params);
       if (!bundleIds.includes(id)) {
         throw new Error(`unknown bundle: ${id}`);
       }
-      toggleBundle(profileDir, bundles, id, enabled);
+      await toggleBundle(profileDir, bundles, id, enabled);
       return { ok: true, restartRequired: true };
     },
 
-    'plugin.toggle': (params) => {
+    'plugin.toggle': async (params) => {
       const { id, enabled } = toggleSchema.parse(params);
       const { layers } = currentLayers();
       const rows = resolveCompositionLayers(layers).rows;
       if (!rows.some((row) => row.id === id)) {
         throw new Error(`unknown plugin: ${id}`);
       }
-      togglePlugin(profileDir, id, enabled);
+      await togglePlugin(profileDir, id, enabled);
       return { ok: true, restartRequired: true };
     },
   });

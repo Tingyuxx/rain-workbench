@@ -50,6 +50,7 @@ export default function App() {
   const [lightboxId, setLightboxId] = useState<string | null>(null);
   const [tagManagerOpen, setTagManagerOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const loadSeqRef = useRef(0);
 
   const sortedAssets = useMemo(() => sortAssets(assets, sort), [assets, sort]);
 
@@ -65,20 +66,21 @@ export default function App() {
 
   const loadTags = useCallback(async () => {
     try {
-      const result = await invoke<{ assets: MediaAsset[] }>('media.list', {
-        kind,
-      });
-      const tags = new Set<string>();
-      for (const asset of result?.assets ?? []) {
-        for (const tag of asset.tags) tags.add(tag);
-      }
-      setTagOptions([...tags].sort((a, b) => a.localeCompare(b)));
+      const result = await invoke<{
+        tags: Array<{ tag: string; count: number }>;
+      }>('media.tags', { action: 'summary', kind });
+      setTagOptions(
+        (result?.tags ?? [])
+          .map((item) => item.tag)
+          .sort((a, b) => a.localeCompare(b)),
+      );
     } catch {
       // 标签加载失败不影响主列表
     }
   }, []);
 
   const loadAssets = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     try {
       const result = await invoke<{ assets: MediaAsset[] }>('media.search', {
         kind,
@@ -86,11 +88,14 @@ export default function App() {
         tag: tagFilter || undefined,
         favorite: favoriteOnly || undefined,
       });
+      // 快速切换筛选时只采纳最后一次请求的结果
+      if (seq !== loadSeqRef.current) return;
       const list = result?.assets ?? [];
       setAssets(list);
       setStatus(`共 ${list.length} ${isVideo ? '段视频' : '张图片'}`);
       setError('');
     } catch (loadError) {
+      if (seq !== loadSeqRef.current) return;
       setError(errorMessage(loadError));
     }
   }, [query, tagFilter, favoriteOnly]);
@@ -158,14 +163,23 @@ export default function App() {
     });
   }
 
-  function toggleSelected(id: string): void {
+  const toggleSelected = useCallback((id: string) => {
     setSelectedIds((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  }
+  }, []);
+
+  // 保持回调引用稳定，让 MediaGrid 的 memo 能生效
+  const onSelectAsset = useCallback(
+    (asset: MediaAsset) => {
+      if (selectionMode) toggleSelected(asset.id);
+      else setSelected(asset);
+    },
+    [selectionMode, toggleSelected],
+  );
 
   function selectAll(): void {
     setSelectedIds(new Set(sortedAssets.map((asset) => asset.id)));
@@ -351,10 +365,7 @@ export default function App() {
           selectionMode={selectionMode}
           selectedId={selected?.id ?? null}
           selectedIds={selectedIds}
-          onSelect={(asset) => {
-            if (selectionMode) toggleSelected(asset.id);
-            else setSelected(asset);
-          }}
+          onSelect={onSelectAsset}
         />
       )}
 

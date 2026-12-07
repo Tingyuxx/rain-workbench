@@ -31,6 +31,11 @@ export async function batchMedia(
 
   const assets = await store.list();
   const byId = new Map(assets.map((asset) => [asset.id, asset]));
+  // 批量删除时一次性扫描笔记，避免每项重复读全部正文；强删不需要检查引用
+  const usage =
+    input.action === 'delete' && !input.force
+      ? await store.usageMany(ids)
+      : null;
   const blocked: BatchResult['blocked'] = [];
   let updated = 0;
 
@@ -39,12 +44,12 @@ export async function batchMedia(
     if (!asset) continue;
 
     if (input.action === 'delete') {
-      const used = await store.usage(id);
+      const used = usage?.get(id) ?? [];
       if (used.length > 0 && !input.force) {
         blocked.push({ id, notes: used.length });
         continue;
       }
-      await store.delete(id, input.force ?? false);
+      await store.delete(id, input.force ?? false, true);
       updated += 1;
       continue;
     }

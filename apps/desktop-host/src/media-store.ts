@@ -10,7 +10,6 @@ import {
   type SqliteDatabase,
 } from '@workbench/storage';
 import {
-  assetUrl,
   deleteSchema,
   importSchema,
   listSchema,
@@ -29,6 +28,7 @@ import {
 import { mediaMigrations } from './media-schema';
 import { batchMedia, batchSchema } from './media-batch';
 import { manageTags, tagsSchema } from './media-tags';
+import { collectUsage, collectUsageForAsset } from './media-usage';
 
 const MAX_BYTES = 200 * 1024 * 1024;
 const MAX_THUMB_BYTES = 5 * 1024 * 1024;
@@ -270,45 +270,21 @@ export class MediaStore {
     });
   }
 
-  async usage(id: string): Promise<MediaUsageNote[]> {
+  async usageMany(ids: string[]): Promise<Map<string, MediaUsageNote[]>> {
     await this.init();
-    const db = this.database();
-    const row = db
-      .prepare('SELECT * FROM assets WHERE id = ? LIMIT 1')
-      .get(id) as AssetRow | undefined;
-    if (!row) return [];
-
-    const url = assetUrl(row.relative_path);
-    const urls = [url];
-    try {
-      urls.push(decodeURIComponent(url));
-    } catch {
-      // 非法编码时忽略解码变体
-    }
-
-    const entries = await fs
-      .readdir(this.notesDir, { withFileTypes: true })
-      .catch(() => []);
-    const notes: MediaUsageNote[] = [];
-    for (const entry of entries) {
-      if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
-      let content: string;
-      try {
-        content = await fs.readFile(path.join(this.notesDir, entry.name), 'utf8');
-      } catch {
-        continue;
-      }
-      if (!urls.some((candidate) => content.includes(candidate))) continue;
-      const titleMatch = content.match(/^title:\s*(.+?)\s*$/m);
-      const title = titleMatch
-        ? titleMatch[1].replace(/^['"]|['"]$/g, '').trim()
-        : '未命名笔记';
-      notes.push({ id: entry.name.slice(0, -3), title });
-    }
-    return notes;
+    return collectUsage(this.database(), this.notesDir, ids);
   }
 
-  async delete(id: string, force = false): Promise<void> {
+  async usage(id: string): Promise<MediaUsageNote[]> {
+    await this.init();
+    return collectUsageForAsset(this.database(), this.notesDir, id);
+  }
+
+  async delete(
+    id: string,
+    force = false,
+    skipUsageCheck = false,
+  ): Promise<void> {
     await this.init();
     const db = this.database();
     const row = db
@@ -316,9 +292,11 @@ export class MediaStore {
       .get(id) as AssetRow | undefined;
     if (!row) return;
 
-    const used = await this.usage(id);
-    if (used.length > 0 && !force) {
-      throw new Error(`媒体正被 ${used.length} 篇笔记引用，不能直接删除`);
+    if (!skipUsageCheck) {
+      const used = await this.usage(id);
+      if (used.length > 0 && !force) {
+        throw new Error(`媒体正被 ${used.length} 篇笔记引用，不能直接删除`);
+      }
     }
 
     db.prepare('DELETE FROM assets WHERE id = ?').run(id);
