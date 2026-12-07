@@ -63,6 +63,10 @@ describe('pluginDataDir', () => {
     expect(() => pluginDataDir(root, '../evil')).toThrow('非法插件 id');
     expect(() => pluginDataDir(root, 'a/b')).toThrow('非法插件 id');
     expect(() => pluginDataDir(root, '.')).toThrow('非法插件 id');
+    expect(() => pluginDataDir(root, '_shared')).toThrow('非法插件 id');
+    expect(() => pluginDataDir(root, '_SHARED')).toThrow('非法插件 id');
+    expect(() => pluginDataDir(root, 'demo.')).toThrow('非法插件 id');
+    expect(() => pluginDataDir(root, 'demo ')).toThrow('非法插件 id');
   });
 });
 

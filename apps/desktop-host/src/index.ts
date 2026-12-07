@@ -7,7 +7,11 @@ import {
   type KernelPlugin,
   type KernelPluginConfig,
 } from '@workbench/kernel';
-import { pluginDataDir } from '@workbench/storage';
+import {
+  pluginDataDir,
+  SHARED_STORAGE_SERVICE,
+  SharedStore,
+} from '@workbench/storage';
 import { createRouter, handleRequest } from '@workbench/ipc';
 import {
   resolveCompositionLayers,
@@ -83,6 +87,17 @@ function currentLayers(): {
 async function main(): Promise<void> {
   const kernel = await createKernel();
   const configStore = new PluginConfigStore(path.join(profileDir, 'data'));
+
+  // 共享 KV 服务，供各插件通过 getService 使用（worker 插件暂不可用）
+  const sharedStore = new SharedStore(
+    path.join(profileDir, 'data', '_shared', 'storage.db'),
+  );
+  await kernel.load({
+    name: 'workbench-shared-storage',
+    apply(_ctx: Context, config: KernelPluginConfig) {
+      config.provideService(SHARED_STORAGE_SERVICE, sharedStore);
+    },
+  });
   const initial = currentLayers();
 
   const composition = await loadCompositionLayers(initial.layers, {
@@ -232,8 +247,12 @@ async function main(): Promise<void> {
     try {
       await kernel.dispose();
     } finally {
-      // dispose 钩子里可能还会写配置，落盘放在最后
-      await configStore.flush();
+      try {
+        // dispose 钩子里可能还会写配置，落盘放在最后
+        await configStore.flush();
+      } finally {
+        sharedStore.close();
+      }
     }
   }
 

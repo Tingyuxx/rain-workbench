@@ -12,6 +12,7 @@
 - 媒体库：导入时生成图片/视频缩略图，网格与笔记选择器改用缩略图；视频卡显示封面与时长
 - 插件配置持久化：`configService` 写入 `data/<插件id>/config.json`，防抖原子写、重启可恢复
 - 内部重构：新增 `@workbench/storage` 工具包（插件数据目录、原子写、SQLite 迁移、JSON 存储、路径校验），笔记/媒体/插件配置已迁移，磁盘格式不变
+- 新增 `workbench.storage` 跨插件 KV 服务：按命名空间隔离、JSON 值上限 1MB；暂无插件使用
 - 内部重构：拆分笔记存储为 `notes-format` / `notes-cache` / `notes-store` 三个模块，主文件回到 400 行内（无行为变化）
 
 ### 修复

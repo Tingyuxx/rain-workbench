@@ -10,9 +10,18 @@ const sqlite = process.getBuiltinModule(
 export type SqliteDatabase = InstanceType<typeof sqlite.DatabaseSync>;
 
 const pluginIdPattern = /^[A-Za-z0-9._-]+$/;
+// 与共享数据目录保留名冲突，禁止作为插件 id
+const RESERVED_PLUGIN_IDS = new Set(['_shared']);
 
 export function assertPluginId(pluginId: string): void {
-  if (!pluginIdPattern.test(pluginId) || pluginId === '.' || pluginId === '..') {
+  // Windows 文件系统不区分大小写、忽略结尾的点与空格，按归一化后的名字校验
+  const normalized = pluginId.replace(/[. ]+$/g, '').toLowerCase();
+  if (
+    !pluginIdPattern.test(pluginId) ||
+    !normalized ||
+    normalized !== pluginId.toLowerCase() ||
+    RESERVED_PLUGIN_IDS.has(normalized)
+  ) {
     throw new Error(`非法插件 id：${pluginId}`);
   }
 }
@@ -155,5 +164,176 @@ export class JsonStore<T> {
 
   async write(value: T): Promise<void> {
     await atomicWriteFile(this.file, `${JSON.stringify(value, null, 2)}\n`);
+  }
+}
+
+export type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
+export interface SharedEntry {
+  key: string;
+  value: JsonValue;
+  updated: string;
+}
+
+/** host 暴露给插件的内核服务名 */
+export const SHARED_STORAGE_SERVICE = 'workbench.storage';
+
+const SHARED_MAX_BYTES = 1024 * 1024;
+const namespacePattern = /^[A-Za-z0-9._-]{1,64}$/;
+
+interface SharedRow {
+  key: string;
+  value: string;
+  updated: string;
+}
+
+function assertJsonValue(value: unknown, depth = 0): void {
+  if (depth > 64) throw new Error('值嵌套过深或包含循环引用');
+  if (value === null) return;
+
+  const type = typeof value;
+  if (type === 'string' || type === 'boolean') return;
+  if (type === 'number') {
+    if (!Number.isFinite(value as number)) {
+      throw new Error('值包含非有限数字');
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) assertJsonValue(item, depth + 1);
+    return;
+  }
+  if (type === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      throw new Error('值不是合法 JSON');
+    }
+    for (const item of Object.values(value as Record<string, unknown>)) {
+      assertJsonValue(item, depth + 1);
+    }
+    return;
+  }
+  throw new Error('值不是合法 JSON');
+}
+
+/**
+ * 跨插件共享的小型键值存储（SQLite），按 namespace 隔离。
+ * 大文件与文档仍放在各插件 dataDir，不要塞进这里。
+ */
+export class SharedStore {
+  private readonly db: SqliteDatabase;
+  private closed = false;
+
+  constructor(dbPath: string) {
+    this.db = openDatabase(dbPath, [
+      (db) => {
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS shared_kv (
+            namespace TEXT NOT NULL,
+            key TEXT NOT NULL,
+            value TEXT NOT NULL,
+            updated TEXT NOT NULL,
+            PRIMARY KEY (namespace, key)
+          );
+        `);
+      },
+    ]);
+  }
+
+  private validateNamespace(namespace: string): void {
+    if (!namespacePattern.test(namespace)) {
+      throw new Error(`非法命名空间：${namespace}`);
+    }
+  }
+
+  private validateKey(key: string): void {
+    if (!key || key.length > 256) {
+      throw new Error('非法键名');
+    }
+  }
+
+  get(namespace: string, key: string): JsonValue | undefined {
+    this.validateNamespace(namespace);
+    this.validateKey(key);
+    const row = this.db
+      .prepare('SELECT value FROM shared_kv WHERE namespace = ? AND key = ?')
+      .get(namespace, key) as { value?: string } | undefined;
+    if (!row || typeof row.value !== 'string') return undefined;
+    try {
+      return JSON.parse(row.value) as JsonValue;
+    } catch {
+      console.warn(`[storage] 忽略损坏的键值 ${namespace}/${key}`);
+      return undefined;
+    }
+  }
+
+  set(namespace: string, key: string, value: JsonValue): void {
+    this.validateNamespace(namespace);
+    this.validateKey(key);
+
+    assertJsonValue(value);
+    let serialized: string;
+    try {
+      serialized = JSON.stringify(value);
+    } catch {
+      throw new Error('值无法序列化为 JSON');
+    }
+    if (Buffer.byteLength(serialized, 'utf8') > SHARED_MAX_BYTES) {
+      throw new Error('值过大（上限 1MB）');
+    }
+
+    this.db
+      .prepare(
+        `INSERT INTO shared_kv (namespace, key, value, updated)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(namespace, key)
+         DO UPDATE SET value = excluded.value, updated = excluded.updated`,
+      )
+      .run(namespace, key, serialized, new Date().toISOString());
+  }
+
+  delete(namespace: string, key: string): boolean {
+    this.validateNamespace(namespace);
+    this.validateKey(key);
+    const result = this.db
+      .prepare('DELETE FROM shared_kv WHERE namespace = ? AND key = ?')
+      .run(namespace, key) as { changes?: number | bigint };
+    return Number(result.changes ?? 0) > 0;
+  }
+
+  list(namespace: string, prefix = ''): SharedEntry[] {
+    this.validateNamespace(namespace);
+    const rows = this.db
+      .prepare(
+        'SELECT key, value, updated FROM shared_kv WHERE namespace = ? ORDER BY key',
+      )
+      .all(namespace) as unknown as SharedRow[];
+
+    const entries: SharedEntry[] = [];
+    for (const row of rows) {
+      if (prefix && !row.key.startsWith(prefix)) continue;
+      try {
+        entries.push({
+          key: row.key,
+          value: JSON.parse(row.value) as JsonValue,
+          updated: row.updated,
+        });
+      } catch {
+        console.warn(`[storage] 忽略损坏的键值 ${namespace}/${row.key}`);
+      }
+    }
+    return entries;
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.db.close();
   }
 }

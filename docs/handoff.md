@@ -47,6 +47,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 %APPDATA%/tingyu-workbench/profile/
   data/notes-store/notes/<uuid>.md          # 笔记，frontmatter + Markdown
   data/<插件id>/config.json                 # 插件配置（使用 configService 的插件）
+  data/_shared/storage.db                   # 跨插件 KV（workbench.storage 服务）
   data/media-store/media/
     images/YYYY/MM/<uuid>-<原名>.<ext>
     videos/YYYY/MM/<uuid>-<原名>.<ext>
@@ -144,7 +145,7 @@ c7e0427 docs: 调研开源媒体库并给出图片/视频方案
 10. **发布耗时**：云端约 2 分钟，其中打包约 1 分钟；安装包约 115MB，压缩 Electron 本体是主要成本。
 11. **Playwright 与 pnpm shim**：含中文的路径下，`pnpm` 生成的 `.bin/playwright` shim 会让 Playwright 出现双模块实例，测试加载即报 `No tests found`。`test:e2e` 已改为 `node node_modules/@playwright/test/cli.js test` 绕过，不要改回 `playwright test`。
 12. **视频缩略图依赖 blob**：导入时用 `<video>` 抓帧需要 blob URL，插件页 CSP 的 `media-src` 必须保留 `blob:`，否则视频导入没有封面（图片走 data URL，不需要 `img-src blob:`）。
-13. **宿主持久化统一入口**：新插件写数据请用 `@workbench/storage` 的 `pluginDataDir` / `atomicWriteFile` / `openDatabase` / `JsonStore`；SQLite 迁移用 `PRAGMA user_version` 顺序迁移，不要再手写临时文件或直接 `new DatabaseSync`。
+13. **宿主持久化统一入口**：新插件写数据请用 `@workbench/storage` 的 `pluginDataDir` / `atomicWriteFile` / `openDatabase` / `JsonStore`；SQLite 迁移用 `PRAGMA user_version` 顺序迁移，不要再手写临时文件或直接 `new DatabaseSync`。跨插件小数据走 `workbench.storage` 服务（`config.getService(SHARED_STORAGE_SERVICE)`）；worker 插件暂不可用；`_shared` 为保留插件 id。
 
 ## 九、接手检查清单
 
