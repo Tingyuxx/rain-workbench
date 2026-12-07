@@ -21,6 +21,7 @@ interface NotesSidebarProps {
   onNew: () => void;
   onNewFromTemplate: () => void;
   onManageTemplates: () => void;
+  onOpenDatabase: () => void;
   onToday: () => void;
   tasks: NoteTask[];
   onToggleTask: (task: NoteTask) => void;
@@ -46,6 +47,7 @@ export function NotesSidebar({
   onNew,
   onNewFromTemplate,
   onManageTemplates,
+  onOpenDatabase,
   onToday,
   tasks,
   onToggleTask,
@@ -73,6 +75,14 @@ export function NotesSidebar({
             onClick={onManageTemplates}
           >
             模板
+          </button>
+          <button
+            className="notes-tool-button"
+            data-testid="notes-database-open"
+            title="表格 / 看板视图"
+            onClick={onOpenDatabase}
+          >
+            视图
           </button>
           <button
             className="notes-tool-button"

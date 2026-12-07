@@ -6,6 +6,7 @@ import './styles-pickers.css';
 import './styles-links.css';
 import './styles-features.css';
 import './styles-history.css';
+import './styles-views.css';
 
 const root = document.getElementById('root');
 

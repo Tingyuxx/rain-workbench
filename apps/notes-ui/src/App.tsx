@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MediaPicker } from './MediaPicker';
+import { DatabaseView } from './DatabaseView';
 import { HistoryModal } from './HistoryModal';
 import { NoteEditor } from './NoteEditor';
 import { NoteLinks } from './NoteLinks';
@@ -13,7 +14,7 @@ import { applyTemplate, errorMessage, todayTitle } from './notes-utils';
 import { useNotesList } from './useNotesList';
 import { useNotesSession } from './useNotesSession';
 import { useTemplates } from './useTemplates';
-import type { NoteTask, NoteTemplate } from './types';
+import type { Note, NoteTask, NoteTemplate } from './types';
 
 export default function App() {
   const list = useNotesList();
@@ -23,6 +24,8 @@ export default function App() {
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [templateManagerOpen, setTemplateManagerOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [databaseOpen, setDatabaseOpen] = useState(false);
+  const [viewBusyId, setViewBusyId] = useState<string | null>(null);
   const initializedRef = useRef(false);
 
   useEffect(() => {
@@ -133,6 +136,39 @@ export default function App() {
     await Promise.all([list.refreshList(), refreshTasks()]);
   }
 
+  async function updateNoteProperty(
+    noteId: string,
+    key: string,
+    value: string,
+  ): Promise<string | null> {
+    if (viewBusyId) return '正在保存上一个修改，请稍候';
+    setViewBusyId(noteId);
+    try {
+      if (noteId === session.activeId && !(await session.flushSave())) {
+        return '当前笔记保存失败，属性未写入';
+      }
+      const note = await invoke<Note>('notes.read', { id: noteId });
+      const properties = { ...note.properties };
+      const trimmed = value.trim();
+      if (trimmed) properties[key] = trimmed;
+      else delete properties[key];
+      await invoke('notes.save', {
+        id: noteId,
+        title: note.title,
+        tags: note.tags,
+        body: note.body,
+        properties,
+      });
+      await list.refreshList();
+      if (noteId === session.activeId) await session.reloadActive();
+      return null;
+    } catch (updateError) {
+      return errorMessage(updateError);
+    } finally {
+      setViewBusyId(null);
+    }
+  }
+
   const error = session.error || list.error;
 
   return (
@@ -159,6 +195,7 @@ export default function App() {
         onNew={() => void newBlankNote()}
         onNewFromTemplate={() => setTemplatePickerOpen(true)}
         onManageTemplates={() => setTemplateManagerOpen(true)}
+        onOpenDatabase={() => setDatabaseOpen(true)}
         onToday={() => void openToday()}
         tasks={tasks}
         onToggleTask={(task) => void toggleTask(task)}
@@ -284,6 +321,22 @@ export default function App() {
           onSave={templates.save}
           onDelete={templates.remove}
           onClose={() => setTemplateManagerOpen(false)}
+        />
+      )}
+
+      {databaseOpen && (
+        <DatabaseView
+          notes={list.allNotes}
+          busyNoteId={viewBusyId}
+          onOpenNote={(id) => {
+            setDatabaseOpen(false);
+            void session.selectNote(id);
+          }}
+          onEditProperty={(noteId, key, value) =>
+            updateNoteProperty(noteId, key, value)
+          }
+          onRefresh={() => void list.refreshList()}
+          onClose={() => setDatabaseOpen(false)}
         />
       )}
 
