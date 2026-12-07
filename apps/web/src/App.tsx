@@ -7,25 +7,16 @@ import { SettingsPage } from './pages/SettingsPage';
 import { WorkbenchPage } from './pages/WorkbenchPage';
 import type {
   BundleInfo,
-  DebugAction,
   PluginInfo,
   RpcResult,
   Tab,
 } from './types';
-
-const DEBUG_METHODS: Record<DebugAction, string> = {
-  ping: 'app.ping',
-  greet: 'app.greet',
-  echo: 'worker.echo',
-  crash: 'worker.crash',
-};
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('workbench');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => localStorage.getItem('workbench.sidebar.collapsed') === '1',
   );
-  const [result, setResult] = useState('尚未调用');
   const [hostStatus, setHostStatus] = useState('连接检查中');
   const [bundles, setBundles] = useState<BundleInfo[]>([]);
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
@@ -113,18 +104,6 @@ export default function App() {
     } catch (error) {
       setUpdateError(error instanceof Error ? error.message : String(error));
     }
-  }
-
-  async function runDebug(action: DebugAction): Promise<void> {
-    if (!window.workbench) {
-      setResult('preload 未加载');
-      return;
-    }
-
-    const response = await window.workbench.invoke(DEBUG_METHODS[action], {
-      from: 'host-ui',
-    });
-    setResult(JSON.stringify(response, null, 2));
   }
 
   useEffect(() => {
@@ -252,12 +231,10 @@ export default function App() {
               updateError={updateError}
               settingsNotice={settingsNotice}
               hostStatus={hostStatus}
-              result={result}
               onToggleBundle={(id, enabled) => void toggleBundle(id, enabled)}
               onTogglePlugin={(id, enabled) => void togglePlugin(id, enabled)}
               onUpdateAction={(action) => void runUpdate(action)}
               onRefresh={() => void refreshSettings()}
-              onDebug={(action) => void runDebug(action)}
             />
           )}
         </main>

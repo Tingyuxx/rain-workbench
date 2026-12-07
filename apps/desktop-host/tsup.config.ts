@@ -4,7 +4,6 @@ import { defineConfig } from 'tsup';
 export default defineConfig({
   entry: {
     index: 'apps/desktop-host/src/index.ts',
-    'echo-worker': 'apps/desktop-host/src/echo-worker.ts',
   },
   outDir: 'apps/desktop-host/dist',
   format: ['cjs'],

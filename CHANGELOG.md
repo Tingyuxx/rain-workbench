@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### 移除
+
+- 删除示例功能包 `example-ping` / `example-shared`，以及 ping、greeter、示例 UI、echo worker 四个演示插件
+- 移除设置页「开发调试」面板与对应调试方法（`app.ping` / `app.greet` / `worker.echo` / `worker.crash`）
+
 ## [v2026.12.07.1] - 2026-12-07
 
 ### 新增

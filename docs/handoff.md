@@ -32,7 +32,6 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `packages/` | kernel、app-boot、ipc、storage、shared 等基础设施 |
 | `bundles/notes/` | 笔记功能包：`notes-store` + `notes-ui` |
 | `bundles/media-poc/` | 媒体功能包：`media-store` + 图片/视频 UI（目录名是历史遗留，见「已知问题」） |
-| `bundles/example-*` | 示例功能包 |
 | `tests/host/` | 宿主/纯逻辑单测（Vitest） |
 | `tests/e2e/` | Playwright Electron 端到端 |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |

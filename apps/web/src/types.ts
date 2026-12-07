@@ -25,5 +25,3 @@ export interface RpcResult<T> {
 }
 
 export type Tab = 'workbench' | 'plugins' | 'settings';
-
-export type DebugAction = 'ping' | 'greet' | 'echo' | 'crash';

@@ -241,7 +241,7 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
   - 原因：desktop-host 已是纯 Node 子进程，直接 fork 可避免 main↔host 二次桥接；隔离与崩溃重启语义等同。
 - Host 侧为 worker 声明的方法注册 Promise 代理 handler。
 - 崩溃时 pending 请求立即 reject；默认最多重启 3 次，间隔 `500ms * 次数`。
-- worker 入口随 `resources/host` 一起打包（如 `echo-worker.js`）。
+- worker 入口随 `resources/host` 一起打包（如 `<插件id>.js`）。
 
 ## 9. 目录结构
 

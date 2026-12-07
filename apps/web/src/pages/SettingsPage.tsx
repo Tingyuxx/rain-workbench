@@ -1,5 +1,4 @@
 import {
-  Bug,
   Package,
   Plug,
   RefreshCw,
@@ -8,11 +7,7 @@ import {
 import type { UpdateState } from '@workbench/shared/update/update';
 import { pluginColor } from '../lib/plugin-color';
 import { updateStatusText, updateTone } from '../lib/update';
-import type {
-  BundleInfo,
-  DebugAction,
-  PluginInfo,
-} from '../types';
+import type { BundleInfo, PluginInfo } from '../types';
 import {
   Card,
   EmptyState,
@@ -28,12 +23,10 @@ interface SettingsPageProps {
   updateError: string;
   settingsNotice: string;
   hostStatus: string;
-  result: string;
   onToggleBundle: (id: string, enabled: boolean) => void;
   onTogglePlugin: (id: string, enabled: boolean) => void;
   onUpdateAction: (action: 'check' | 'download' | 'install') => void;
   onRefresh: () => void;
-  onDebug: (action: DebugAction) => void;
 }
 
 export function SettingsPage({
@@ -43,12 +36,10 @@ export function SettingsPage({
   updateError,
   settingsNotice,
   hostStatus,
-  result,
   onToggleBundle,
   onTogglePlugin,
   onUpdateAction,
   onRefresh,
-  onDebug,
 }: SettingsPageProps) {
   const hostOnline = hostStatus.includes('已连接');
 
@@ -241,32 +232,6 @@ export function SettingsPage({
         </div>
       </Card>
 
-      <Card className="dev-tools-card">
-        <details data-testid="dev-tools">
-          <summary>
-            <Bug size={15} />
-            开发调试
-          </summary>
-          <p className="muted">
-            用于验证「界面 → 主进程 → 宿主 → 插件」链路，普通使用不需要打开。
-          </p>
-          <div className="button-row">
-            <button className="btn secondary" onClick={() => onDebug('ping')}>
-              调用 app.ping
-            </button>
-            <button className="btn secondary" onClick={() => onDebug('greet')}>
-              调用 app.greet
-            </button>
-            <button className="btn secondary" onClick={() => onDebug('echo')}>
-              调用 worker.echo
-            </button>
-            <button className="btn secondary" onClick={() => onDebug('crash')}>
-              让 worker 崩溃
-            </button>
-          </div>
-          <pre className="dev-result">{result}</pre>
-        </details>
-      </Card>
     </div>
   );
 }

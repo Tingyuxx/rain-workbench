@@ -14,7 +14,6 @@
 以下为可选的本地打包检查：
 
 - [ ] `pnpm package:win` 成功，`release/` 下有安装包、blockmap 与 `latest.yml`
-- [ ] `release/win-unpacked/resources/host/echo-worker.js` 存在
 - [ ] `release/win-unpacked/resources/bundles/` 存在
 - [ ] `release/win-unpacked/resources/THIRD_PARTY_NOTICES.md` 与 `LICENSE` 存在
 - [ ] `app.asar` 内包含 `node_modules`（至少 `zod`、`electron-updater`）
@@ -27,9 +26,10 @@
 - [ ] 运行 `TingyuWorkbench-Setup-<version>.exe` 完成安装
 - [ ] 开始菜单/桌面快捷方式存在，名称为「听雨工作台」
 - [ ] 启动后窗口标题为「听雨工作台」，无白屏或崩溃
-- [ ] 「工作台」页：`app.ping`、`app.greet` 返回正常
-- [ ] 「工作台」页：`worker.echo` 返回 pid；`worker.crash` 后再次 echo 得到新 pid
-- [ ] 「插件」页：iframe 正常加载，按钮可经宿主调用 `app.ping`
+- [ ] 「工作台」页：运行状态正常，功能包与插件数量正确
+- [ ] 「笔记」页：可新建、编辑并保存一条笔记
+- [ ] 「图片」页：可导入一张图片并在网格与详情中查看
+- [ ] 「插件」页：笔记/图片 iframe 正常加载
 - [ ] 「设置」页：功能包与插件列表可见
 - [ ] 关闭一个插件 → 提示已保存 → 重启后该插件消失/禁用
 - [ ] 关闭应用后，`听雨工作台.exe`、desktop-host、worker 进程退出

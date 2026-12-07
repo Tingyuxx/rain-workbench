@@ -26,10 +26,7 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
     await window.getByTestId('nav-plugins').click();
 
     await expect(window.getByTestId('plugin-workspace')).toBeVisible();
-    const plugin = window.frameLocator('iframe.plugin-frame');
-    await plugin.getByRole('button', { name: '经宿主调用 app.ping' }).click();
-    await expect(plugin.locator('#output')).toContainText('"pong": true');
-    await expect(plugin.locator('#output')).toContainText('来自 bundle');
+    await expect(window.locator('iframe.plugin-frame')).toBeVisible();
 
     await window.getByTestId('nav-settings').click();
     await expect(window.getByTestId('update-version')).toHaveText(
@@ -43,14 +40,16 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
       '开发环境不检查更新',
     );
 
-    await expect(window.getByTestId('bundle-example-ping')).toBeVisible();
-    await expect(window.getByTestId('bundle-example-shared')).toBeVisible();
-    await expect(window.getByTestId('plugin-ping')).toBeVisible();
-    await expect(window.getByTestId('plugin-greeter')).toBeVisible();
-    await expect(window.getByTestId('plugin-demo')).toBeVisible();
-    await expect(window.getByTestId('plugin-echo-worker')).toBeVisible();
+    await expect(window.getByTestId('bundle-notes')).toBeVisible();
+    await expect(window.getByTestId('bundle-media-poc')).toBeVisible();
+    await expect(window.getByTestId('plugin-notes-store')).toBeVisible();
+    await expect(window.getByTestId('plugin-notes-ui')).toBeVisible();
+    await expect(window.getByTestId('plugin-media-store')).toBeVisible();
 
-    await window.getByTestId('plugin-ping').getByRole('checkbox').uncheck();
+    await window
+      .getByTestId('plugin-media-store')
+      .getByRole('checkbox')
+      .uncheck();
     await expect(window.getByText('已保存，重启后生效')).toBeVisible();
 
     const patch = fs.readFileSync(
@@ -58,35 +57,6 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
       'utf8',
     );
     expect(patch).toContain('disabled: true');
-
-    await window.getByTestId('dev-tools').locator('summary').click();
-
-    await window.getByRole('button', { name: '调用 app.ping' }).click();
-    await expect(window.locator('.dev-result')).toContainText('"pong": true');
-    await expect(window.locator('.dev-result')).toContainText('来自 bundle');
-
-    await window.getByRole('button', { name: '调用 app.greet' }).click();
-    await expect(window.locator('.dev-result')).toContainText('"from": "greeter"');
-
-    await window.getByRole('button', { name: '调用 worker.echo' }).click();
-    await expect(window.locator('.dev-result')).toContainText('"pid"');
-    const firstPid = (
-      JSON.parse(await window.locator('.dev-result').innerText()) as {
-        result?: { pid?: number };
-      }
-    ).result?.pid;
-
-    await window.getByRole('button', { name: '让 worker 崩溃' }).click();
-    await window.waitForTimeout(2000);
-    await window.getByRole('button', { name: '调用 worker.echo' }).click();
-    await expect(window.locator('.dev-result')).toContainText('"pid"');
-    const secondPid = (
-      JSON.parse(await window.locator('.dev-result').innerText()) as {
-        result?: { pid?: number };
-      }
-    ).result?.pid;
-
-    expect(secondPid).not.toBe(firstPid);
   } finally {
     await app.close();
   }
