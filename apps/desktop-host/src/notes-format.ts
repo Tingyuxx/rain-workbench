@@ -23,6 +23,7 @@ export interface NoteLink {
 export interface NoteLinks {
   outgoing: NoteLink[];
   backlinks: NoteSummary[];
+  mentions: NoteSummary[];
 }
 
 export interface Frontmatter {
@@ -51,9 +52,12 @@ export function isScalarMetaValue(
 
 const propertyKeyPattern = /^[\p{L}\p{N}_-]{1,40}$/u;
 
+const dangerousPropertyKeys = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function isManagedPropertyKey(key: string): boolean {
   return (
     propertyKeyPattern.test(key) &&
+    !dangerousPropertyKeys.has(key) &&
     !(reservedMetaKeys as readonly string[]).includes(key)
   );
 }
@@ -136,7 +140,7 @@ export function titleFromBody(body: string, fallback: string): string {
 
 const wikiLinkPattern = /\[\[([^[\]\n]{1,200})\]\]/g;
 
-function stripCodeFromBody(body: string): string {
+export function stripCodeFromBody(body: string): string {
   // 代码块与行内代码里的 [[...]] 只是示例，不算真实双链
   return body
     .replace(/```[\s\S]*?```/g, ' ')

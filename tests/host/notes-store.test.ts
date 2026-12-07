@@ -356,6 +356,7 @@ describe('notes store', () => {
       'notes.resolve',
       'notes.templates',
       'notes.tasks',
+      'notes.history',
     ]);
 
     const created = (await handlers.get('notes.create')!({

@@ -21,6 +21,13 @@ export interface NoteLink {
 export interface NoteLinks {
   outgoing: NoteLink[];
   backlinks: NoteSummary[];
+  mentions: NoteSummary[];
+}
+
+export interface HistorySnapshot {
+  id: string;
+  savedAt: string;
+  size: number;
 }
 
 export interface NoteTemplate {

@@ -5,6 +5,7 @@ import './styles-editor.css';
 import './styles-pickers.css';
 import './styles-links.css';
 import './styles-features.css';
+import './styles-history.css';
 
 const root = document.getElementById('root');
 

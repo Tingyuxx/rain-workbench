@@ -215,6 +215,7 @@ export function useNotesSession({
       setProperties(note.properties ?? {});
       setOutline(parseOutline(note.body));
       setEditorEpoch((current) => current + 1);
+      void refreshLinks(id);
     } catch (readError) {
       setError(errorMessage(readError));
     }

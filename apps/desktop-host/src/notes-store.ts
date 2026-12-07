@@ -6,7 +6,6 @@ import { NoteCache } from './notes-cache';
 import {
   excerptFromBody,
   extractProperties,
-  extractWikiTitles,
   isNoteId,
   normalizeDate,
   normalizeTags,
@@ -19,16 +18,21 @@ import {
   type NoteLinks,
   type NoteSummary,
 } from './notes-format';
+import { matchesQuery, parseQuery } from './notes-search';
 import { mergeMeta, normalizeProperties } from './notes-properties';
+import { NoteHistory, type HistorySnapshot } from './notes-history';
+import { buildLinks } from './notes-links';
 
 export class NotesStore {
   private readonly dir: string;
+  private readonly history: NoteHistory;
   private initialized = false;
   private readonly saveChains = new Map<string, Promise<unknown>>();
   private readonly cache = new NoteCache();
 
   constructor(dataDir: string) {
     this.dir = path.join(dataDir, 'notes');
+    this.history = new NoteHistory(path.join(dataDir, 'history'));
   }
 
   get dataDir(): string {
@@ -221,7 +225,12 @@ export class NotesStore {
       body: input.body,
       properties: extractProperties(meta),
     };
-    await this.writeNote(note, meta);
+    const content = await this.writeNote(note, meta);
+    await this.history
+      .maybeSnapshot(note.id, content)
+      .catch((error) =>
+        console.warn('[notes-store] 写入历史快照失败:', error),
+      );
     return note;
   }
 
@@ -240,7 +249,7 @@ export class NotesStore {
     propertyValue = '',
   ): Promise<NoteSummary[]> {
     await this.init();
-    const needle = query.trim().toLocaleLowerCase();
+    const terms = parseQuery(query);
     const selectedTag = tag.trim();
     const key = propertyKey.trim();
     const value = propertyValue.trim().toLocaleLowerCase();
@@ -259,12 +268,7 @@ export class NotesStore {
               return false;
             }
           }
-          if (!needle) return true;
-          return (
-            note.title.toLocaleLowerCase().includes(needle) ||
-            note.body.toLocaleLowerCase().includes(needle) ||
-            note.tags.some((item) => item.toLocaleLowerCase().includes(needle))
-          );
+          return matchesQuery(note, terms);
         })
         .map(({ body: _body, ...summary }) => summary),
     );
@@ -277,43 +281,7 @@ export class NotesStore {
 
   async links(id: string): Promise<NoteLinks> {
     await this.init();
-    const all = await this.readAll();
-    const target = all.find((note) => note.id === id);
-    if (!target) {
-      throw new Error('无效的笔记 id');
-    }
-
-    const byTitle = new Map<string, string>();
-    const ambiguous = new Set<string>();
-    for (const note of all) {
-      const key = normalizeTitle(note.title);
-      if (!key) continue;
-      if (byTitle.has(key)) ambiguous.add(key);
-      else byTitle.set(key, note.id);
-    }
-
-    const outgoing = extractWikiTitles(target.body).map((title) => {
-      const key = normalizeTitle(title);
-      return {
-        title,
-        id: ambiguous.has(key) ? null : byTitle.get(key) ?? null,
-        ambiguous: ambiguous.has(key),
-      };
-    });
-
-    const targetKey = normalizeTitle(target.title);
-    const backlinks = all
-      .filter(
-        (note) =>
-          note.id !== id &&
-          Boolean(targetKey) &&
-          extractWikiTitles(note.body).some(
-            (title) => normalizeTitle(title) === targetKey,
-          ),
-      )
-      .map(({ body: _body, ...summary }) => summary);
-
-    return { outgoing, backlinks: sortByUpdatedDesc(backlinks) };
+    return buildLinks(await this.readAll(), id);
   }
 
   async resolveTitle(
@@ -328,13 +296,55 @@ export class NotesStore {
     return { id: null, ambiguous: matches.length > 1 };
   }
 
+  async historyList(id: string): Promise<HistorySnapshot[]> {
+    await this.init();
+    if (!isNoteId(id)) throw new Error('无效的笔记 id');
+    return this.history.list(id);
+  }
+
+  async readHistory(id: string, snapshot: string): Promise<string> {
+    await this.init();
+    return this.history.read(id, snapshot);
+  }
+
+  async restoreHistory(id: string, snapshot: string): Promise<Note> {
+    await this.init();
+    // 与普通保存串行，避免在途保存把恢复结果覆盖
+    return this.enqueueSave(id, async () => {
+      const raw = await this.history.read(id, snapshot);
+      // 恢复前先为当前内容补一份快照，避免恢复动作本身丢数据
+      const current = await fs.readFile(this.filePath(id), 'utf8');
+      await this.history.forceSnapshot(id, current);
+
+      const { meta, body } = splitFrontmatter(raw);
+      const title =
+        typeof meta.title === 'string' && meta.title.trim()
+          ? meta.title.trim()
+          : titleFromBody(body, '未命名笔记');
+      const note: Note = {
+        id,
+        title,
+        tags: normalizeTags(meta.tags),
+        created: normalizeDate(meta.created, new Date().toISOString()),
+        updated: normalizeDate(meta.updated, new Date().toISOString()),
+        excerpt: excerptFromBody(body),
+        body,
+        properties: extractProperties(meta as Record<string, unknown>),
+      };
+      await this.writeNote(note, meta as Record<string, unknown>);
+      return note;
+    });
+  }
+
   private async writeNote(
     note: Note,
     extraMeta: Record<string, unknown> = {},
-  ): Promise<void> {
+  ): Promise<string> {
     const file = this.filePath(note.id);
-    await atomicWriteFile(file, serializeNote(note, extraMeta));
+    const content = serializeNote(note, extraMeta);
+    await atomicWriteFile(file, content);
     // 写入成功后让缓存失效，保证下一次列读取到最新内容
     this.cache.delete(note.id);
+    return content;
   }
 }

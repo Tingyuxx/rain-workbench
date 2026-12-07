@@ -87,7 +87,7 @@ export function NotesSidebar({
         <input
           className="notes-search"
           data-testid="notes-search"
-          placeholder="搜索笔记…"
+          placeholder="搜索：词 tag:标签 title:词 -排除 /正则/"
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
         />

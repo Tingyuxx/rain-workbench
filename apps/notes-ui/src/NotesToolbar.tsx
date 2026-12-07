@@ -1,4 +1,4 @@
-import { ImagePlus, ListTree } from 'lucide-react';
+import { History, ImagePlus, ListTree } from 'lucide-react';
 
 interface NotesToolbarProps {
   title: string;
@@ -9,6 +9,7 @@ interface NotesToolbarProps {
   onTagInput: (value: string) => void;
   onAddTag: () => void;
   onInsertMedia: () => void;
+  onOpenHistory: () => void;
   showOutline: boolean;
   onToggleOutline: () => void;
   status: 'idle' | 'saving' | 'saved' | 'error';
@@ -28,6 +29,7 @@ export function NotesToolbar({
   onTagInput,
   onAddTag,
   onInsertMedia,
+  onOpenHistory,
   showOutline,
   onToggleOutline,
   status,
@@ -92,6 +94,16 @@ export function NotesToolbar({
       >
         <ImagePlus size={14} />
         插入媒体
+      </button>
+
+      <button
+        className="notes-outline-toggle"
+        data-testid="notes-history-open"
+        title="查看历史快照"
+        onClick={onOpenHistory}
+      >
+        <History size={14} />
+        历史
       </button>
 
       <button

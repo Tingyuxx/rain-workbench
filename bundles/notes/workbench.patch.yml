@@ -19,6 +19,7 @@
           - notes.resolve
           - notes.templates
           - notes.tasks
+          - notes.history
           - media.list
           - media.search
           - media.import

@@ -170,6 +170,7 @@ async function main(): Promise<void> {
     'notes.resolve': (params) => kernel.invoke('notes.resolve', params),
     'notes.templates': (params) => kernel.invoke('notes.templates', params),
     'notes.tasks': (params) => kernel.invoke('notes.tasks', params),
+    'notes.history': (params) => kernel.invoke('notes.history', params),
     'media.import': (params) => kernel.invoke('media.import', params),
     'media.list': (params) => kernel.invoke('media.list', params),
     'media.search': (params) => kernel.invoke('media.search', params),

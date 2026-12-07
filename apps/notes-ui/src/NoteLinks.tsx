@@ -9,7 +9,10 @@ interface NoteLinksProps {
 export function NoteLinks({ links, onOpen, onCreate }: NoteLinksProps) {
   if (!links) return null;
 
-  const hasLinks = links.backlinks.length > 0 || links.outgoing.length > 0;
+  const hasLinks =
+    links.backlinks.length > 0 ||
+    links.outgoing.length > 0 ||
+    links.mentions.length > 0;
   if (!hasLinks) {
     return (
       <p className="notes-links-empty">
@@ -32,6 +35,28 @@ export function NoteLinks({ links, onOpen, onCreate }: NoteLinksProps) {
                 key={note.id}
                 className="notes-link-item"
                 data-testid={`notes-backlink-${note.id}`}
+                onClick={() => onOpen(note.id)}
+              >
+                <strong>{note.title}</strong>
+                {note.excerpt && <small>{note.excerpt}</small>}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {links.mentions.length > 0 && (
+        <section data-testid="notes-mentions">
+          <h3>
+            未链接提及
+            <span className="notes-links-count">{links.mentions.length}</span>
+          </h3>
+          <div className="notes-links-list">
+            {links.mentions.map((note) => (
+              <button
+                key={note.id}
+                className="notes-link-item"
+                data-testid={`notes-mention-${note.id}`}
                 onClick={() => onOpen(note.id)}
               >
                 <strong>{note.title}</strong>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MediaPicker } from './MediaPicker';
+import { HistoryModal } from './HistoryModal';
 import { NoteEditor } from './NoteEditor';
 import { NoteLinks } from './NoteLinks';
 import { NotesSidebar } from './NotesSidebar';
@@ -21,6 +22,7 @@ export default function App() {
   const [dataDir, setDataDir] = useState('');
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [templateManagerOpen, setTemplateManagerOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const initializedRef = useRef(false);
 
   useEffect(() => {
@@ -115,6 +117,22 @@ export default function App() {
     }
   }
 
+  async function restoreHistory(snapshotId: string): Promise<void> {
+    const id = session.activeNote?.id;
+    if (!id) return;
+    // 先落盘当前编辑并清掉防抖计时器，恢复后才不会被旧稿覆盖
+    if (!(await session.flushSave())) {
+      throw new Error('当前笔记保存失败，未执行恢复');
+    }
+    await invoke('notes.history', {
+      action: 'restore',
+      id,
+      snapshot: snapshotId,
+    });
+    await session.reloadActive();
+    await Promise.all([list.refreshList(), refreshTasks()]);
+  }
+
   const error = session.error || list.error;
 
   return (
@@ -163,6 +181,7 @@ export default function App() {
               onTagInput={session.setTagInput}
               onAddTag={session.addTag}
               onInsertMedia={() => session.setPickerOpen(true)}
+              onOpenHistory={() => setHistoryOpen(true)}
               showOutline={session.showOutline}
               onToggleOutline={session.toggleOutline}
               status={session.status}
@@ -265,6 +284,14 @@ export default function App() {
           onSave={templates.save}
           onDelete={templates.remove}
           onClose={() => setTemplateManagerOpen(false)}
+        />
+      )}
+
+      {historyOpen && session.activeNote && (
+        <HistoryModal
+          noteId={session.activeNote.id}
+          onRestore={restoreHistory}
+          onClose={() => setHistoryOpen(false)}
         />
       )}
 

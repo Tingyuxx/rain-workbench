@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { Context } from 'cordis';
 import { z } from 'zod';
 import type { KernelPluginConfig } from '@workbench/kernel';
+import { historySchema } from './notes-history';
 import { propertiesSchema } from './notes-properties';
 import { NotesStore } from './notes-store';
 import { listTasks, tasksSchema, toggleTask } from './notes-tasks';
@@ -83,5 +84,16 @@ export async function notesStorePlugin(
       return { tasks: await listTasks(store) };
     }
     return toggleTask(store, input);
+  });
+  config.register('notes.history', async (params) => {
+    const input = historySchema.parse(params);
+    if (input.action === 'list') {
+      return { snapshots: await store.historyList(input.id) };
+    }
+    if (!input.snapshot) throw new Error('缺少快照 id');
+    if (input.action === 'read') {
+      return { content: await store.readHistory(input.id, input.snapshot) };
+    }
+    return { note: await store.restoreHistory(input.id, input.snapshot) };
   });
 }
