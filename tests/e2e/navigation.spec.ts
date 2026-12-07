@@ -50,6 +50,19 @@ test('navigation: groups, links, search, edit, drag and delete', async () => {
       plugin.locator('.nav-card', { hasText: '示例站' }),
     ).toBeVisible();
 
+    // 本地文件夹链接
+    await plugin.getByTestId('nav-add-link').click();
+    await plugin.getByTestId('nav-link-title').fill('Windows 目录');
+    await plugin.getByTestId('nav-link-kind').selectOption('folder');
+    await plugin.getByTestId('nav-link-url').fill('C:\\Windows');
+    await plugin.getByTestId('nav-link-save').click();
+    const localCard = plugin.locator('.nav-card', { hasText: 'Windows 目录' });
+    await expect(localCard).toBeVisible();
+    await expect(localCard).toContainText('Windows');
+    // E2E 模式下不会真正打开资源管理器
+    await localCard.click();
+    await expect(plugin.locator('.nav-error')).toHaveCount(0);
+
     // 搜索
     await plugin.getByTestId('nav-search').fill('git');
     await expect(githubCard).toBeVisible();
@@ -120,7 +133,11 @@ test('navigation: groups, links, search, edit, drag and delete', async () => {
     await expect(plugin.getByTestId('nav-link-dialog')).toHaveCount(0);
     await expect(plugin.locator('.nav-error')).toHaveCount(0);
 
-    // 删除站点
+    // 删除本地链接与网页站点
+    await localCard.hover();
+    await localCard.getByRole('button', { name: '删除' }).click();
+    await expect(localCard).toHaveCount(0);
+
     await renamed.hover();
     await renamed.getByRole('button', { name: '删除' }).click();
     await expect(renamed).toHaveCount(0);

@@ -12,10 +12,14 @@ export interface NavGroup {
   collapsed: boolean;
 }
 
+export type NavLinkKind = 'web' | 'app' | 'folder' | 'file';
+
 export interface NavLink {
   id: string;
   groupId: string | null;
+  kind: NavLinkKind;
   title: string;
+  /** web 为 http(s) 网址，其余类型为本地绝对路径 */
   url: string;
   description: string;
   icon: string | null;
@@ -57,15 +61,22 @@ function parseGroup(value: unknown): NavGroup | null {
   };
 }
 
+function isLocalKind(value: unknown): value is NavLinkKind {
+  return value === 'app' || value === 'folder' || value === 'file';
+}
+
 function parseLink(value: unknown): NavLink | null {
   if (!isRecord(value)) return null;
   if (typeof value.id !== 'string' || typeof value.title !== 'string') {
     return null;
   }
-  if (!isHttpUrl(value.url)) return null;
+  const kind: NavLinkKind = isLocalKind(value.kind) ? value.kind : 'web';
+  if (typeof value.url !== 'string' || value.url.length === 0) return null;
+  if (kind === 'web' && !isHttpUrl(value.url)) return null;
   return {
     id: value.id,
     groupId: typeof value.groupId === 'string' ? value.groupId : null,
+    kind,
     title: value.title.slice(0, 100),
     url: value.url,
     description:
@@ -200,6 +211,7 @@ export class NavigationStore {
   async saveLink(input: {
     id?: string;
     groupId?: string | null;
+    kind?: NavLinkKind;
     title: string;
     url: string;
     description?: string;
@@ -208,7 +220,18 @@ export class NavigationStore {
     const data = this.load();
     const title = input.title.trim();
     if (!title) throw new Error('标题不能为空');
-    if (!isHttpUrl(input.url)) throw new Error('仅支持 http/https 网址');
+
+    const kind: NavLinkKind = input.kind ?? 'web';
+    if (kind === 'web' && !isHttpUrl(input.url)) {
+      throw new Error('仅支持 http/https 网址');
+    }
+    if (kind !== 'web') {
+      const target = input.url.trim();
+      if (!target) throw new Error('请选择本地路径');
+      if (!path.isAbsolute(target)) {
+        throw new Error('本地路径必须是绝对路径');
+      }
+    }
 
     const groupId = input.groupId ?? null;
     if (groupId && !data.groups.some((group) => group.id === groupId)) {
@@ -220,6 +243,7 @@ export class NavigationStore {
       if (!existing) throw new Error('链接不存在');
       const moved = existing.groupId !== groupId;
       existing.groupId = groupId;
+      existing.kind = kind;
       existing.title = title.slice(0, 100);
       existing.url = input.url;
       existing.description = (input.description ?? '').slice(0, 200);
@@ -242,6 +266,7 @@ export class NavigationStore {
     const link: NavLink = {
       id: randomUUID(),
       groupId,
+      kind,
       title: title.slice(0, 100),
       url: input.url,
       description: (input.description ?? '').slice(0, 200),

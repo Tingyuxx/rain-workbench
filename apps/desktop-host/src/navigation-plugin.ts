@@ -28,8 +28,9 @@ const idSchema = z.object({ id: z.string().min(1) });
 const saveLinkSchema = z.object({
   id: z.string().min(1).optional(),
   groupId: z.string().min(1).nullable().optional(),
+  kind: z.enum(['web', 'app', 'folder', 'file']).optional(),
   title: z.string().trim().min(1).max(100),
-  url: httpUrl,
+  url: z.string().min(1).max(2000),
   description: z.string().max(200).optional(),
   icon: z.string().max(200_000).nullable().optional(),
   fetchIcon: z.boolean().optional(),
@@ -84,9 +85,10 @@ export async function navigationStorePlugin(
 
   config.register('nav.saveLink', async (params) => {
     const input = saveLinkSchema.parse(params);
-    const icon = input.fetchIcon
-      ? ((await fetchFavicon(input.url)) ?? null)
-      : input.icon;
+    const icon =
+      input.fetchIcon && (input.kind ?? 'web') === 'web'
+        ? ((await fetchFavicon(input.url)) ?? null)
+        : input.icon;
     return store.saveLink({ ...input, icon });
   });
 
@@ -120,7 +122,7 @@ export async function navigationStorePlugin(
     const data = await store.state();
     const links = data.links
       .filter((link) => wanted.has(link.id))
-      .map((link) => ({ id: link.id, url: link.url }));
+      .map((link) => ({ id: link.id, url: link.url, kind: link.kind }));
     return { results: await checkLinks(links) };
   });
 

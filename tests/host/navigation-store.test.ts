@@ -80,6 +80,29 @@ describe('navigation store', () => {
     expect(state.links[0]?.groupId).toBeNull();
   });
 
+  it('supports local path links and defaults legacy links to web', async () => {
+    const folder = await store.saveLink({
+      kind: 'folder',
+      title: 'Windows',
+      url: 'C:\\Windows',
+    });
+    expect(folder.kind).toBe('folder');
+
+    await expect(
+      store.saveLink({ title: '坏网页', url: 'C:\\not-http' }),
+    ).rejects.toThrow('http/https');
+    await expect(
+      store.saveLink({ kind: 'app', title: '空路径', url: ' ' }),
+    ).rejects.toThrow('本地路径');
+    await expect(
+      store.saveLink({
+        kind: 'app',
+        title: '相对路径',
+        url: 'relative\\app.exe',
+      }),
+    ).rejects.toThrow('绝对路径');
+  });
+
   it('rejects non-http urls', async () => {
     await expect(
       store.saveLink({ title: '危险', url: 'file:///etc/passwd' }),
@@ -231,11 +254,13 @@ describe('navigation store', () => {
     );
 
     const legacy = new NavigationStore(dir);
-    expect((await legacy.state()).groups[0]).toMatchObject({
+    const state = await legacy.state();
+    expect(state.groups[0]).toMatchObject({
       columns: 0,
       display: 'card',
       collapsed: false,
     });
+    expect(state.links[0]?.kind).toBe('web');
   });
 
   it('persists data across store instances', async () => {

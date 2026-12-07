@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises';
+import type { NavLinkKind } from './navigation-store';
+
 const TIMEOUT_MS = 5000;
 const CONCURRENCY = 6;
 
@@ -57,22 +60,48 @@ async function checkOne(
   }
 }
 
+async function checkPath(
+  target: string,
+): Promise<{ ok: boolean; latencyMs: number | null }> {
+  // UNC 路径或慢盘可能长时间无响应，加 2 秒上限
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      fs.access(target),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timeout')), 2000);
+      }),
+    ]);
+    return { ok: true, latencyMs: null };
+  } catch {
+    return { ok: false, latencyMs: null };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /**
- * 分批检查链接可用性；状态只用于当前会话，不落盘。
+ * 分批检查链接可用性：网页检查在线，本地程序/文件检查路径是否存在。
+ * 状态只用于当前会话，不落盘。
  */
 export async function checkLinks(
-  links: Array<{ id: string; url: string }>,
+  links: Array<{ id: string; url: string; kind?: NavLinkKind }>,
 ): Promise<LinkStatus[]> {
   if (process.env.WORKBENCH_DISABLE_SITE_CHECK === '1') return [];
 
-  const valid = links.filter((link) => isHttpUrl(link.url));
+  const valid = links.filter(
+    (link) =>
+      (link.kind !== undefined && link.kind !== 'web') || isHttpUrl(link.url),
+  );
   const results: LinkStatus[] = [];
   for (let start = 0; start < valid.length; start += CONCURRENCY) {
     const chunk = valid.slice(start, start + CONCURRENCY);
     const chunkResults = await Promise.all(
       chunk.map(async (link) => ({
         id: link.id,
-        ...(await checkOne(link.url)),
+        ...(link.kind !== undefined && link.kind !== 'web'
+          ? await checkPath(link.url)
+          : await checkOne(link.url)),
       })),
     );
     results.push(...chunkResults);

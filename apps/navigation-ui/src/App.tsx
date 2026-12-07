@@ -11,7 +11,7 @@ import { GroupLayoutDialog } from './GroupLayoutDialog';
 import { LinkDialog } from './LinkDialog';
 import { invoke } from './rpc';
 import type { NavData, NavGroup, NavLink } from './types';
-import { displayHost, errorMessage } from './utils';
+import { displayTarget, errorMessage } from './utils';
 
 interface Section {
   id: string | null;
@@ -138,7 +138,11 @@ export default function App() {
 
   async function openLink(link: NavLink): Promise<void> {
     try {
-      await invoke('nav.open', { url: link.url });
+      if (link.kind === 'web') {
+        await invoke('nav.open', { url: link.url });
+      } else {
+        await invoke('nav.openPath', { path: link.url });
+      }
     } catch (openError) {
       setError(errorMessage(openError));
     }
@@ -435,9 +439,13 @@ export default function App() {
                             }`}
                             title={
                               statuses[link.id]
-                                ? statuses[link.id]?.ok
-                                  ? `在线 · ${statuses[link.id]?.latencyMs}ms`
-                                  : '离线或不可达'
+                                ? link.kind === 'web'
+                                  ? statuses[link.id]?.ok
+                                    ? `在线 · ${statuses[link.id]?.latencyMs}ms`
+                                    : '离线或不可达'
+                                  : statuses[link.id]?.ok
+                                    ? '路径存在'
+                                    : '路径不存在'
                                 : '检查中…'
                             }
                           />
@@ -446,7 +454,7 @@ export default function App() {
                       <span className="nav-card-body">
                         <strong>{link.title}</strong>
                         <small>
-                          {link.description || displayHost(link.url)}
+                          {link.description || displayTarget(link)}
                         </small>
                       </span>
                       <span className="nav-card-actions">

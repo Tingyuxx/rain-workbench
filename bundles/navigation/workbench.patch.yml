@@ -20,3 +20,5 @@
           - nav.setGroupLayout
           - nav.checkLinks
           - nav.open
+          - nav.openPath
+          - nav.pickPath

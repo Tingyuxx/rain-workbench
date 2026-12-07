@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkLinks } from '../../apps/desktop-host/src/navigation-status';
 
@@ -43,6 +46,26 @@ describe('navigation status checks', () => {
 
     expect(results[0]).toMatchObject({ id: 'a', ok: true });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks local paths by existence without network calls', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'wb-nav-status-'));
+    const existing = path.join(dir, 'exists.txt');
+    await fs.writeFile(existing, 'x', 'utf8');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const results = await checkLinks([
+      { id: 'a', url: existing, kind: 'file' },
+      { id: 'b', url: path.join(dir, 'missing.txt'), kind: 'file' },
+    ]);
+
+    expect(results).toEqual([
+      { id: 'a', ok: true, latencyMs: null },
+      { id: 'b', ok: false, latencyMs: null },
+    ]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await fs.rm(dir, { recursive: true, force: true });
   });
 
   it('falls back to GET on 405 and reports offline when both fail', async () => {

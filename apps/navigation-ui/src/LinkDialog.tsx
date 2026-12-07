@@ -47,6 +47,7 @@ export function LinkDialog({
 }: LinkDialogProps) {
   const modalProps = useModalProps(onClose);
   const [title, setTitle] = useState(link?.title ?? '');
+  const [kind, setKind] = useState<NavLink['kind']>(link?.kind ?? 'web');
   const [url, setUrl] = useState(link?.url ?? '');
   const [description, setDescription] = useState(link?.description ?? '');
   const [groupId, setGroupId] = useState<string | null>(
@@ -113,6 +114,23 @@ export function LinkDialog({
     }
   }
 
+  async function pickPath(): Promise<void> {
+    try {
+      const result = await invoke<{ path: string | null }>('nav.pickPath', {
+        kind,
+      });
+      if (result?.path) {
+        setUrl(result.path);
+        if (!title.trim()) {
+          const parts = result.path.split(/[\\/]/).filter(Boolean);
+          setTitle(parts[parts.length - 1] ?? '');
+        }
+      }
+    } catch (pickError) {
+      setError(errorMessage(pickError));
+    }
+  }
+
   async function save(): Promise<void> {
     setSaving(true);
     setError('');
@@ -120,11 +138,12 @@ export function LinkDialog({
       await invoke('nav.saveLink', {
         ...(link ? { id: link.id } : {}),
         groupId,
+        kind,
         title: title.trim(),
         url: url.trim(),
         description: description.trim(),
         icon,
-        ...(link ? {} : { fetchIcon: !icon }),
+        ...(link ? {} : { fetchIcon: !icon && kind === 'web' }),
       });
       onSaved();
       onClose();
@@ -158,15 +177,59 @@ export function LinkDialog({
         </label>
 
         <label className="nav-field">
-          <span>网址</span>
-          <input
-            data-testid="nav-link-url"
-            value={url}
-            maxLength={2000}
-            placeholder="https://"
-            onChange={(event) => setUrl(event.target.value)}
-          />
+          <span>类型</span>
+          <select
+            data-testid="nav-link-kind"
+            value={kind}
+            onChange={(event) => {
+              const next = event.target.value as NavLink['kind'];
+              if (next !== kind) {
+                setUrl('');
+                // 网页 favicon 不适用于本地路径，切换类型时一并清掉
+                setIcon(null);
+              }
+              setKind(next);
+            }}
+          >
+            <option value="web">网页</option>
+            <option value="app">程序</option>
+            <option value="folder">文件夹</option>
+            <option value="file">文件</option>
+          </select>
         </label>
+
+        {kind === 'web' ? (
+          <label className="nav-field">
+            <span>网址</span>
+            <input
+              data-testid="nav-link-url"
+              value={url}
+              maxLength={2000}
+              placeholder="https://"
+              onChange={(event) => setUrl(event.target.value)}
+            />
+          </label>
+        ) : (
+          <label className="nav-field">
+            <span>路径</span>
+            <div className="nav-path-row">
+              <input
+                data-testid="nav-link-url"
+                value={url}
+                maxLength={2000}
+                placeholder="C:\\Program Files\\..."
+                onChange={(event) => setUrl(event.target.value)}
+              />
+              <button
+                type="button"
+                data-testid="nav-pick-path"
+                onClick={() => void pickPath()}
+              >
+                选择…
+              </button>
+            </div>
+          </label>
+        )}
 
         <label className="nav-field">
           <span>描述</span>
@@ -194,23 +257,25 @@ export function LinkDialog({
           </select>
         </label>
 
-        <div className="nav-icon-row">
-          {icon ? (
-            <img className="nav-icon-preview" src={icon} alt="" />
-          ) : (
-            <span className="nav-icon-preview nav-icon-fallback">
-              {(title.trim()[0] ?? '?').toUpperCase()}
-            </span>
-          )}
-          <button
-            type="button"
-            data-testid="nav-fetch-icon"
-            onClick={() => void fetchIcon()}
-            disabled={fetching}
-          >
-            {fetching ? '抓取中…' : '重新抓取图标'}
-          </button>
-        </div>
+        {kind === 'web' && (
+          <div className="nav-icon-row">
+            {icon ? (
+              <img className="nav-icon-preview" src={icon} alt="" />
+            ) : (
+              <span className="nav-icon-preview nav-icon-fallback">
+                {(title.trim()[0] ?? '?').toUpperCase()}
+              </span>
+            )}
+            <button
+              type="button"
+              data-testid="nav-fetch-icon"
+              onClick={() => void fetchIcon()}
+              disabled={fetching}
+            >
+              {fetching ? '抓取中…' : '重新抓取图标'}
+            </button>
+          </div>
+        )}
 
         <div className="nav-icon-pack">
           <div className="nav-icon-pack-head">

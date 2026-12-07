@@ -8,10 +8,14 @@ export interface NavGroup {
   collapsed: boolean;
 }
 
+export type NavLinkKind = 'web' | 'app' | 'folder' | 'file';
+
 export interface NavLink {
   id: string;
   groupId: string | null;
+  kind: NavLinkKind;
   title: string;
+  /** web 为 http(s) 网址，其余类型为本地绝对路径 */
   url: string;
   description: string;
   icon: string | null;
