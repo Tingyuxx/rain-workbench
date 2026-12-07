@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useModalProps } from '../../shared-ui/src/use-modal';
 import { invoke } from './rpc';
 import { errorMessage, formatSize } from './media-utils';
 import type { MediaAsset, MediaUsageNote } from './types';
@@ -9,6 +10,8 @@ interface MediaDetailProps {
   onUpdated: (asset: MediaAsset) => void;
   onDeleted: (id: string) => void;
   onOpenLightbox: (id: string) => void;
+  /** 灯箱打开时由灯箱独占 Esc，避免一次按键关闭两层 */
+  escEnabled?: boolean;
 }
 
 function formatDate(value: string): string {
@@ -30,7 +33,9 @@ export function MediaDetail({
   onUpdated,
   onDeleted,
   onOpenLightbox,
+  escEnabled = true,
 }: MediaDetailProps) {
+  const modalProps = useModalProps(onClose, escEnabled);
   const [title, setTitle] = useState(asset.title);
   const [tags, setTags] = useState(asset.tags);
   const [tagInput, setTagInput] = useState('');
@@ -138,13 +143,7 @@ export function MediaDetail({
   }
 
   return (
-    <div
-      className="media-modal"
-      data-testid="media-detail"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
+    <div className="media-modal" data-testid="media-detail" {...modalProps}>
       <div className="media-detail">
         <div className="media-detail-preview">
           {asset.kind === 'video' ? (

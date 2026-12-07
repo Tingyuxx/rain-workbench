@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useModalProps } from '../../shared-ui/src/use-modal';
 import { NotesBoard } from './NotesBoard';
 import { NotesTable } from './NotesTable';
 import {
@@ -34,6 +35,7 @@ export function DatabaseView({
   onRefresh,
   onClose,
 }: DatabaseViewProps) {
+  const modalProps = useModalProps(onClose);
   const [tab, setTab] = useState<ViewTab>(() =>
     readSetting('notes.view.tab', 'table') === 'board' ? 'board' : 'table',
   );
@@ -73,13 +75,7 @@ export function DatabaseView({
   }, [propertyKeys, filterKey]);
 
   return (
-    <div
-      className="notes-modal"
-      data-testid="notes-database"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
+    <div className="notes-modal" data-testid="notes-database" {...modalProps}>
       <div className="notes-database-box">
         <header className="notes-database-head">
           <div className="notes-database-tabs">

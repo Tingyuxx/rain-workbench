@@ -64,7 +64,10 @@ test('media features: sort, lightbox, batch tag, tag manager and batch delete', 
     );
     await window.keyboard.press('Escape');
     await expect(plugin.getByTestId('media-lightbox')).toHaveCount(0);
-    await plugin.getByTestId('media-detail-close').click();
+    // 灯箱打开时 Esc 只关灯箱；灯箱关闭后再按 Esc 才关详情
+    await expect(plugin.getByTestId('media-detail')).toBeVisible();
+    await window.keyboard.press('Escape');
+    await expect(plugin.getByTestId('media-detail')).toHaveCount(0);
 
     await plugin.getByTestId('media-select-toggle').click();
     await expect(plugin.getByTestId('media-batch-bar')).toBeVisible();

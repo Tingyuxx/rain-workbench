@@ -1,3 +1,4 @@
+import { useModalProps } from '../../shared-ui/src/use-modal';
 import type { NoteTemplate } from './types';
 
 interface TemplatePickerProps {
@@ -11,13 +12,12 @@ export function TemplatePicker({
   onChoose,
   onClose,
 }: TemplatePickerProps) {
+  const modalProps = useModalProps(onClose);
   return (
     <div
       className="notes-modal"
       data-testid="notes-template-picker"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      {...modalProps}
     >
       <div className="notes-modal-box">
         <div className="notes-modal-head">

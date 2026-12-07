@@ -38,6 +38,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `apps/web/src/` | 主界面 React（侧边栏、工作台、插件页、设置页） |
 | `apps/notes-ui/src/` | 笔记 UI 插件（独立 Vite 应用）；`App`/`useNotesSession`/`useNotesList`/`useTemplates`/`useFlushOnExit` 为状态层，`NoteEditor`/`NotesSidebar`/`NotesToolbar`/`PropertiesPanel`/`TemplateManager`/`TemplatePicker`/`TasksPanel`/`HistoryModal`/`DatabaseView`/`NotesTable`/`NotesBoard`/`NotesLinks` 为组件，`notes-views.ts` 为视图纯函数 |
 | `apps/media-ui/src/` | 图片/视频 UI 插件（同一套代码，按 build mode 输出两份） |
+| `apps/shared-ui/src/` | 插件 UI 共享：iframe RPC、弹层行为 hook、基础样式 |
 | `packages/` | kernel、app-boot、ipc、storage、shared 等基础设施 |
 | `bundles/notes/` | 笔记功能包：`notes-store` + `notes-ui`（RPC 白名单在 `workbench.patch.yml`） |
 | `bundles/media/` | 媒体功能包：`media-store` + 图片/视频 UI |

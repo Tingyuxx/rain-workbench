@@ -376,6 +376,7 @@ export default function App() {
           onUpdated={onUpdated}
           onDeleted={onDeleted}
           onOpenLightbox={(id) => setLightboxId(id)}
+          escEnabled={lightboxId === null}
         />
       )}
 

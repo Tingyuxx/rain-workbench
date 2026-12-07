@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useModalProps } from '../../shared-ui/src/use-modal';
 import { invoke } from './rpc';
 import { errorMessage } from './notes-utils';
 import type { HistorySnapshot } from './types';
@@ -14,6 +15,7 @@ export function HistoryModal({
   onRestore,
   onClose,
 }: HistoryModalProps) {
+  const modalProps = useModalProps(onClose);
   const [snapshots, setSnapshots] = useState<HistorySnapshot[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
@@ -88,13 +90,7 @@ export function HistoryModal({
   }
 
   return (
-    <div
-      className="notes-modal"
-      data-testid="notes-history"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
+    <div className="notes-modal" data-testid="notes-history" {...modalProps}>
       <div className="notes-modal-box wide">
         <div className="notes-modal-head">
           <strong>历史快照</strong>
