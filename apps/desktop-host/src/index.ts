@@ -185,6 +185,8 @@ async function main(): Promise<void> {
     'media.list': (params) => kernel.invoke('media.list', params),
     'media.search': (params) => kernel.invoke('media.search', params),
     'media.update': (params) => kernel.invoke('media.update', params),
+    'media.batch': (params) => kernel.invoke('media.batch', params),
+    'media.tags': (params) => kernel.invoke('media.tags', params),
     'media.usage': (params) => kernel.invoke('media.usage', params),
     'media.delete': (params) => kernel.invoke('media.delete', params),
 

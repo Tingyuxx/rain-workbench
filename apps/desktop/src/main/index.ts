@@ -3,32 +3,22 @@ import {
   BrowserWindow,
   ipcMain,
   Menu,
-  net,
   protocol,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { fork, type ChildProcess } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
-import { Readable } from 'node:stream';
-import { pathToFileURL } from 'node:url';
 import {
   ErrorCodes,
   fail,
   type RpcResponse,
 } from '@workbench/shared/protocol/envelope';
-import {
-  MEDIA_SCHEME,
-  mediaContentType,
-  parseRange,
-  resolveMediaFile,
-} from './media-assets';
-import {
-  isValidPluginId,
-  resolvePluginAsset,
-} from './protocol/plugin-assets';
+import { MEDIA_SCHEME } from './media-assets';
+import { handleLocalMedia, LOCAL_MEDIA_METHODS } from './media-local';
+import { registerMediaProtocol } from './media-protocol';
+import { registerPluginProtocol } from './plugin-protocol';
 import { registerUpdateIpc } from './update/update-ipc';
 import { UpdateService, type UpdaterLike } from './update/update-service';
 
@@ -97,6 +87,10 @@ function profileDirPath(): string {
     process.env.WORKBENCH_PROFILE_DIR ??
     path.join(app.getPath('userData'), 'profile')
   );
+}
+
+function mediaRootPath(): string {
+  return path.join(profileDirPath(), 'data', 'media-store', 'media');
 }
 
 function startHost(): Promise<void> {
@@ -190,133 +184,6 @@ async function callHost(
   });
 }
 
-const pluginContentTypes: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf',
-  '.otf': 'font/otf',
-  '.wasm': 'application/wasm',
-  '.txt': 'text/plain; charset=utf-8',
-};
-
-function registerPluginProtocol(): void {
-  protocol.handle('workbench-plugin', async (request) => {
-    const url = new URL(request.url);
-    const pluginId = url.hostname;
-    const root = pluginsRoot();
-
-    if (!isValidPluginId(pluginId)) {
-      return new Response('Not found', { status: 404 });
-    }
-
-    const filePath = resolvePluginAsset(
-      path.join(root, pluginId),
-      pluginId,
-      request.url,
-    );
-
-    if (!filePath) {
-      return new Response('Not found', { status: 404 });
-    }
-
-    const relative = path.relative(root, filePath);
-    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
-      return new Response('Not found', { status: 404 });
-    }
-
-    try {
-      const response = await net.fetch(pathToFileURL(filePath).toString());
-      const headers = new Headers(response.headers);
-      headers.set(
-        'Content-Security-Policy',
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: workbench-media:; media-src workbench-media: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'",
-      );
-      const contentType =
-        pluginContentTypes[path.extname(filePath).toLowerCase()];
-      if (contentType) headers.set('Content-Type', contentType);
-      headers.set('X-Content-Type-Options', 'nosniff');
-      return new Response(response.body, {
-        status: response.status,
-        headers,
-      });
-    } catch {
-      return new Response('Not found', { status: 404 });
-    }
-  });
-}
-
-function registerMediaProtocol(): void {
-  const mediaRoot = path.join(
-    profileDirPath(),
-    'data',
-    'media-store',
-    'media',
-  );
-
-  protocol.handle(MEDIA_SCHEME, async (request) => {
-    const filePath = resolveMediaFile(mediaRoot, request.url);
-    if (!filePath) return new Response('Not found', { status: 404 });
-
-    let stat: fs.Stats;
-    try {
-      stat = await fs.promises.stat(filePath);
-    } catch {
-      return new Response('Not found', { status: 404 });
-    }
-    if (!stat.isFile()) return new Response('Not found', { status: 404 });
-
-    const contentType = mediaContentType(filePath);
-    const headers = new Headers({
-      'Content-Type': contentType ?? 'application/octet-stream',
-      'Accept-Ranges': 'bytes',
-      'Cache-Control': 'private, max-age=3600',
-    });
-
-    const range = parseRange(request.headers.get('range'), stat.size);
-    if (range === 'invalid') {
-      return new Response('Range Not Satisfiable', {
-        status: 416,
-        headers: { 'Content-Range': `bytes */${stat.size}` },
-      });
-    }
-
-    if (range) {
-      headers.set('Content-Length', String(range.end - range.start + 1));
-      headers.set(
-        'Content-Range',
-        `bytes ${range.start}-${range.end}/${stat.size}`,
-      );
-      const stream = fs.createReadStream(filePath, {
-        start: range.start,
-        end: range.end,
-      });
-      return new Response(Readable.toWeb(stream) as unknown as ReadableStream, {
-        status: 206,
-        headers,
-      });
-    }
-
-    headers.set('Content-Length', String(stat.size));
-    const stream = fs.createReadStream(filePath);
-    return new Response(Readable.toWeb(stream) as unknown as ReadableStream, {
-      status: 200,
-      headers,
-    });
-  });
-}
-
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1200,
@@ -376,8 +243,8 @@ function createWindow(): BrowserWindow {
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
-  registerPluginProtocol();
-  registerMediaProtocol();
+  registerPluginProtocol(pluginsRoot());
+  registerMediaProtocol(mediaRootPath());
 
   autoUpdater.logger = console;
   const updateService = new UpdateService({
@@ -427,6 +294,9 @@ app.whenReady().then(async () => {
       }
 
       try {
+        if (LOCAL_MEDIA_METHODS.has(method)) {
+          return await handleLocalMedia(method, params, mediaRootPath());
+        }
         return await callHost(method, params);
       } catch (error) {
         return fail(

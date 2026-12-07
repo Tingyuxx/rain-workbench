@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { invoke } from './rpc';
+import { errorMessage, formatSize } from './media-utils';
 import type { MediaAsset, MediaUsageNote } from './types';
 
 interface MediaDetailProps {
@@ -7,12 +8,7 @@ interface MediaDetailProps {
   onClose: () => void;
   onUpdated: (asset: MediaAsset) => void;
   onDeleted: (id: string) => void;
-}
-
-function formatSize(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${bytes} B`;
+  onOpenLightbox: (id: string) => void;
 }
 
 function formatDate(value: string): string {
@@ -33,6 +29,7 @@ export function MediaDetail({
   onClose,
   onUpdated,
   onDeleted,
+  onOpenLightbox,
 }: MediaDetailProps) {
   const [title, setTitle] = useState(asset.title);
   const [tags, setTags] = useState(asset.tags);
@@ -40,7 +37,20 @@ export function MediaDetail({
   const [favorite, setFavorite] = useState(asset.favorite);
   const [usage, setUsage] = useState<MediaUsageNote[]>([]);
   const [confirming, setConfirming] = useState(false);
+  const [fileStatus, setFileStatus] = useState('');
   const [error, setError] = useState('');
+
+  async function runFileAction(
+    method: 'media.reveal' | 'media.copyPath' | 'media.open',
+  ): Promise<void> {
+    try {
+      await invoke(method, { url: asset.url });
+      setFileStatus(method === 'media.copyPath' ? '已复制路径' : '已执行');
+      setError('');
+    } catch (actionError) {
+      setError(errorMessage(actionError));
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +63,13 @@ export function MediaDetail({
       cancelled = true;
     };
   }, [asset.id]);
+
+  // 批量操作/标签管理更新同一个资源时，保持详情本地状态与 props 同步
+  useEffect(() => {
+    setTitle(asset.title);
+    setTags(asset.tags);
+    setFavorite(asset.favorite);
+  }, [asset.id, asset.title, asset.tags, asset.favorite]);
 
   async function update(patch: {
     title?: string;
@@ -141,6 +158,13 @@ export function MediaDetail({
           ) : (
             <img src={asset.url} alt={title} data-testid="media-detail-image" />
           )}
+          <button
+            className="media-detail-lightbox-button"
+            data-testid="media-detail-lightbox"
+            onClick={() => onOpenLightbox(asset.id)}
+          >
+            全屏
+          </button>
         </div>
 
         <div className="media-detail-body">
@@ -225,6 +249,30 @@ export function MediaDetail({
               </dd>
             </div>
           </dl>
+
+          <div className="media-file-actions">
+            <button
+              data-testid="media-detail-reveal"
+              onClick={() => void runFileAction('media.reveal')}
+            >
+              打开所在文件夹
+            </button>
+            <button
+              data-testid="media-detail-copy"
+              onClick={() => void runFileAction('media.copyPath')}
+            >
+              复制路径
+            </button>
+            <button
+              data-testid="media-detail-open"
+              onClick={() => void runFileAction('media.open')}
+            >
+              系统打开
+            </button>
+            {fileStatus && (
+              <span className="media-file-status">{fileStatus}</span>
+            )}
+          </div>
 
           {usage.length > 0 && (
             <ul className="media-usage-list">

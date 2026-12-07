@@ -54,6 +54,12 @@ describe('media asset resolution', () => {
     expect(resolveMediaFile(root, 'https://asset/videos/a.mp4')).toBeNull();
   });
 
+  it('returns null for malformed percent encoding instead of throwing', () => {
+    expect(
+      resolveMediaFile(root, 'workbench-media://asset/videos/%E0%A4%A.mp4'),
+    ).toBeNull();
+  });
+
   it('maps image and video content types', () => {
     expect(mediaContentType('a.PNG')).toBe('image/png');
     expect(mediaContentType('a.mp4')).toBe('video/mp4');

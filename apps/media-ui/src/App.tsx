@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -9,75 +10,26 @@ import {
 import {
   Clapperboard,
   Image as ImageIcon,
+  ListChecks,
   RefreshCw,
   Star,
+  Tags,
   Upload,
 } from 'lucide-react';
+import { BatchBar } from './BatchBar';
+import { Lightbox } from './Lightbox';
 import { MediaDetail } from './MediaDetail';
+import { MediaGrid } from './MediaGrid';
 import { invoke } from './rpc';
-import { createThumbnail } from './thumbnails';
+import { TagManager } from './TagManager';
+import { importMediaFiles } from './media-import';
+import { sortAssets, type SortKey } from './media-sort';
+import { errorMessage } from './media-utils';
 import type { MediaAsset, MediaKind } from './types';
 
 const kind: MediaKind =
   import.meta.env.MODE === 'video' ? 'video' : 'image';
 const isVideo = kind === 'video';
-
-function formatSize(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${bytes} B`;
-}
-
-function formatDuration(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '';
-  const total = Math.round(seconds);
-  const minutes = Math.floor(total / 60);
-  const rest = total % 60;
-  return `${minutes}:${String(rest).padStart(2, '0')}`;
-}
-
-function VideoPreview({ asset }: { asset: MediaAsset }) {
-  const [duration, setDuration] = useState(asset.duration ?? 0);
-  return (
-    <span className="media-video-thumb">
-      {asset.thumbUrl ? (
-        <img
-          className="media-thumb"
-          src={asset.thumbUrl}
-          alt={asset.title}
-          loading="lazy"
-        />
-      ) : (
-        <video
-          src={asset.url}
-          preload="metadata"
-          muted
-          playsInline
-          onLoadedMetadata={(event) =>
-            setDuration(event.currentTarget.duration)
-          }
-        />
-      )}
-      <span className="media-play">▶</span>
-      {duration > 0 && (
-        <span className="media-duration">{formatDuration(duration)}</span>
-      )}
-    </span>
-  );
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function readFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error ?? new Error('读取失败'));
-    reader.readAsDataURL(file);
-  });
-}
 
 export default function App() {
   const [assets, setAssets] = useState<MediaAsset[]>([]);
@@ -90,7 +42,25 @@ export default function App() {
   const [error, setError] = useState('');
   const [importing, setImporting] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [sort, setSort] = useState<SortKey>('created-desc');
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [lightboxId, setLightboxId] = useState<string | null>(null);
+  const [tagManagerOpen, setTagManagerOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const sortedAssets = useMemo(() => sortAssets(assets, sort), [assets, sort]);
+
+  // 筛选/搜索变化后选区只保留当前可见项，避免批量操作命中隐藏项
+  useEffect(() => {
+    setSelectedIds((current) => {
+      if (current.size === 0) return current;
+      const visible = new Set(sortedAssets.map((asset) => asset.id));
+      const next = new Set([...current].filter((id) => visible.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [sortedAssets]);
 
   const loadTags = useCallback(async () => {
     try {
@@ -134,45 +104,18 @@ export default function App() {
   }, [loadAssets]);
 
   async function importFiles(files: File[]): Promise<void> {
-    const mediaFiles = files.filter(
-      (file) => !file.type || file.type.startsWith(`${kind}/`),
+    setImporting(true);
+    setError('');
+    const outcome = await importMediaFiles(files, kind, (name) =>
+      setStatus(`正在导入 ${name}…`),
     );
-    if (mediaFiles.length === 0) {
+    setImporting(false);
+    if (outcome.rejected) {
       setError(isVideo ? '没有可导入的视频文件' : '没有可导入的图片文件');
       return;
     }
-
-    setImporting(true);
-    setError('');
-    let imported = 0;
-    const failures: string[] = [];
-
-    for (const file of mediaFiles) {
-      setStatus(`正在导入 ${file.name}…`);
-      try {
-        const data = await readFile(file);
-        const thumbnail = await createThumbnail(
-          file,
-          kind,
-          kind === 'image' ? data : undefined,
-        );
-        await invoke('media.import', {
-          kind,
-          name: file.name,
-          mime: file.type || (isVideo ? 'video/mp4' : 'image/png'),
-          data,
-          thumb: thumbnail.thumb,
-          duration: thumbnail.duration,
-        });
-        imported += 1;
-      } catch (importError) {
-        failures.push(`${file.name}：${errorMessage(importError)}`);
-      }
-    }
-
-    setImporting(false);
-    setStatus(`已导入 ${imported} ${isVideo ? '段视频' : '张图片'}`);
-    if (failures.length > 0) setError(failures.join('；'));
+    setStatus(`已导入 ${outcome.imported} ${isVideo ? '段视频' : '张图片'}`);
+    if (outcome.failures.length > 0) setError(outcome.failures.join('；'));
     await Promise.all([loadAssets(), loadTags()]);
   }
 
@@ -206,6 +149,62 @@ export default function App() {
     setStatus('已删除');
   }
 
+  function toggleSelectionMode(): void {
+    setSelectionMode((current) => {
+      const next = !current;
+      if (!next) setSelectedIds(new Set());
+      return next;
+    });
+  }
+
+  function toggleSelected(id: string): void {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectAll(): void {
+    setSelectedIds(new Set(sortedAssets.map((asset) => asset.id)));
+  }
+
+  async function runBatch(
+    action: 'addTag' | 'removeTag' | 'favorite' | 'unfavorite' | 'delete',
+    tag?: string,
+  ): Promise<void> {
+    const ids = [...selectedIds];
+    if (ids.length === 0 || batchBusy) return;
+    setBatchBusy(true);
+    setError('');
+    try {
+      const result = await invoke<{
+        updated: number;
+        blocked: Array<{ id: string; notes: number }>;
+      }>('media.batch', { ids, action, tag });
+      const blocked = result?.blocked?.length ?? 0;
+      if (action === 'delete') {
+        setSelected((current) =>
+          current && ids.includes(current.id) ? null : current,
+        );
+      }
+      setSelectedIds(new Set());
+      await Promise.all([loadAssets(), loadTags()]);
+      if (blocked > 0) {
+        setError(`有 ${blocked} 项被笔记引用，未删除`);
+      }
+    } catch (batchError) {
+      setError(errorMessage(batchError));
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
+  const lightboxIndex = lightboxId
+    ? sortedAssets.findIndex((asset) => asset.id === lightboxId)
+    : -1;
+
   return (
     <div
       className={`media-app${dragging ? ' dragging' : ''}`}
@@ -235,6 +234,20 @@ export default function App() {
           />
           <select
             className="media-filter"
+            data-testid="media-sort"
+            title="排序"
+            value={sort}
+            onChange={(event) => setSort(event.target.value as SortKey)}
+          >
+            <option value="created-desc">最新导入</option>
+            <option value="created-asc">最早导入</option>
+            <option value="title-asc">名称 A→Z</option>
+            <option value="title-desc">名称 Z→A</option>
+            <option value="size-desc">大小从大到小</option>
+            <option value="size-asc">大小从小到大</option>
+          </select>
+          <select
+            className="media-filter"
             data-testid="media-tag-filter"
             value={tagFilter}
             onChange={(event) => setTagFilter(event.target.value)}
@@ -253,6 +266,22 @@ export default function App() {
             onClick={() => setFavoriteOnly((current) => !current)}
           >
             <Star size={15} />
+          </button>
+          <button
+            className={`media-favorite-filter${selectionMode ? ' active' : ''}`}
+            data-testid="media-select-toggle"
+            title="批量选择"
+            onClick={toggleSelectionMode}
+          >
+            <ListChecks size={15} />
+          </button>
+          <button
+            className="media-refresh"
+            data-testid="media-tags-manage"
+            title="标签管理"
+            onClick={() => setTagManagerOpen(true)}
+          >
+            <Tags size={15} />
           </button>
           <button
             className="media-refresh"
@@ -282,6 +311,24 @@ export default function App() {
 
       {error && <p className="media-error">{error}</p>}
 
+      {selectionMode && (
+        <BatchBar
+          count={selectedIds.size}
+          total={sortedAssets.length}
+          busy={batchBusy}
+          onSelectAll={selectAll}
+          onClear={() => setSelectedIds(new Set())}
+          onAddTag={(tag) => void runBatch('addTag', tag)}
+          onFavorite={() => void runBatch('favorite')}
+          onUnfavorite={() => void runBatch('unfavorite')}
+          onDelete={() => void runBatch('delete')}
+          onExit={() => {
+            setSelectionMode(false);
+            setSelectedIds(new Set());
+          }}
+        />
+      )}
+
       {assets.length === 0 ? (
         <div className="media-empty" data-testid="media-empty">
           <p>{isVideo ? '还没有视频' : '还没有图片'}</p>
@@ -294,37 +341,16 @@ export default function App() {
           <small>{isVideo ? '也可以把视频拖进窗口' : '也可以把图片拖进窗口，或粘贴截图'}</small>
         </div>
       ) : (
-        <div className="media-grid" data-testid="media-grid">
-          {assets.map((asset) => (
-            <button
-              key={asset.id}
-              className={`media-card${
-                selected?.id === asset.id ? ' selected' : ''
-              }`}
-              data-testid={`media-card-${asset.id}`}
-              onClick={() => setSelected(asset)}
-            >
-              {asset.kind === 'video' ? (
-                <VideoPreview asset={asset} />
-              ) : (
-                <img
-                  className="media-thumb"
-                  src={asset.thumbUrl ?? asset.url}
-                  alt={asset.title}
-                  loading="lazy"
-                />
-              )}
-              {asset.favorite && <span className="media-card-star">★</span>}
-              <span className="media-card-meta">
-                <strong>{asset.title}</strong>
-                <small>
-                  {formatSize(asset.size)}
-                  {asset.tags.length > 0 ? ` · ${asset.tags.join(' / ')}` : ''}
-                </small>
-              </span>
-            </button>
-          ))}
-        </div>
+        <MediaGrid
+          assets={sortedAssets}
+          selectionMode={selectionMode}
+          selectedId={selected?.id ?? null}
+          selectedIds={selectedIds}
+          onSelect={(asset) => {
+            if (selectionMode) toggleSelected(asset.id);
+            else setSelected(asset);
+          }}
+        />
       )}
 
       {selected && (
@@ -333,6 +359,29 @@ export default function App() {
           onClose={() => setSelected(null)}
           onUpdated={onUpdated}
           onDeleted={onDeleted}
+          onOpenLightbox={(id) => setLightboxId(id)}
+        />
+      )}
+
+      {lightboxIndex >= 0 && (
+        <Lightbox
+          assets={sortedAssets}
+          index={lightboxIndex}
+          onClose={() => setLightboxId(null)}
+          onNavigate={(index) =>
+            setLightboxId(sortedAssets[index]?.id ?? null)
+          }
+        />
+      )}
+
+      {tagManagerOpen && (
+        <TagManager
+          kind={kind}
+          onClose={() => setTagManagerOpen(false)}
+          onChanged={() => {
+            void loadAssets();
+            void loadTags();
+          }}
         />
       )}
     </div>

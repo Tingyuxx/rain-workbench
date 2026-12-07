@@ -14,6 +14,11 @@
           - media.update
           - media.usage
           - media.delete
+          - media.batch
+          - media.tags
+          - media.reveal
+          - media.copyPath
+          - media.open
     - id: media-videos
       name: "@workbench/plugin-media-videos"
       ui:
@@ -27,3 +32,8 @@
           - media.update
           - media.usage
           - media.delete
+          - media.batch
+          - media.tags
+          - media.reveal
+          - media.copyPath
+          - media.open

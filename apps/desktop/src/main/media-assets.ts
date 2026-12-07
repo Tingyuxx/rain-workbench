@@ -75,7 +75,12 @@ export function resolveMediaFile(
     return null;
   }
 
-  const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+  let relative: string;
+  try {
+    relative = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+  } catch {
+    return null;
+  }
   if (!relative) return null;
 
   const file = path.resolve(root, relative);

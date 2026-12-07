@@ -27,6 +27,8 @@ import {
   type MediaUsageNote,
 } from './media-format';
 import { mediaMigrations } from './media-schema';
+import { batchMedia, batchSchema } from './media-batch';
+import { manageTags, tagsSchema } from './media-tags';
 
 const MAX_BYTES = 200 * 1024 * 1024;
 const MAX_THUMB_BYTES = 5 * 1024 * 1024;
@@ -357,6 +359,12 @@ export async function mediaStorePlugin(
   }));
   config.register('media.update', (params) =>
     store.update(updateSchema.parse(params)),
+  );
+  config.register('media.batch', (params) =>
+    batchMedia(store, batchSchema.parse(params)),
+  );
+  config.register('media.tags', (params) =>
+    manageTags(store, tagsSchema.parse(params)),
   );
   config.register('media.usage', async (params) => ({
     notes: await store.usage(deleteSchema.parse(params).id),
