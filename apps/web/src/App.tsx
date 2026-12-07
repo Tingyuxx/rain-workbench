@@ -201,6 +201,7 @@ export default function App() {
               hostStatus={hostStatus}
               update={update}
               onRefresh={() => void refreshSettings()}
+              onOpenPlugin={openPlugin}
             />
           )}
 

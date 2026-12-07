@@ -23,6 +23,8 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
     await expect(window.getByTestId('nav-workbench')).toBeVisible();
 
     await expect(window.getByTestId('workbench-home')).toBeVisible();
+    await expect(window.getByTestId('workbench-today')).toBeVisible();
+    await expect(window.getByText('今日任务')).toBeVisible();
     await expect(window.getByTestId('nav-plugin-notes-ui')).toBeVisible();
     // 侧边栏插件入口固定顺序，不受 bundle 目录名影响
     const navOrder = await window

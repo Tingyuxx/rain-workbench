@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Package, Plug, RefreshCw, Server } from 'lucide-react';
 import type { UpdateState } from '@workbench/shared/update/update';
 import { pluginColor } from '../lib/plugin-color';
@@ -7,7 +8,13 @@ import {
   updateTone,
 } from '../lib/update';
 import type { BundleInfo, PluginInfo } from '../types';
-import { Card, EmptyState, PageHeader, StatusPill } from '../components/ui';
+import {
+  Card,
+  EmptyState,
+  PageHeader,
+  StatusPill,
+} from '../components/ui';
+import { TodayOverview } from '../components/TodayOverview';
 
 interface WorkbenchPageProps {
   bundles: BundleInfo[];
@@ -15,6 +22,7 @@ interface WorkbenchPageProps {
   hostStatus: string;
   update: UpdateState | null;
   onRefresh: () => void;
+  onOpenPlugin: (id: string) => void;
 }
 
 function greeting(): string {
@@ -31,8 +39,15 @@ export function WorkbenchPage({
   hostStatus,
   update,
   onRefresh,
+  onOpenPlugin,
 }: WorkbenchPageProps) {
   const hostOnline = hostStatus.includes('已连接');
+  const [refreshToken, setRefreshToken] = useState(0);
+
+  function refreshAll(): void {
+    onRefresh();
+    setRefreshToken((current) => current + 1);
+  }
 
   return (
     <div className="page workbench-page" data-testid="workbench-home">
@@ -40,11 +55,16 @@ export function WorkbenchPage({
         title={greeting()}
         subtitle="今天想从哪件事开始？"
         actions={
-          <button className="btn secondary" onClick={onRefresh}>
+          <button className="btn secondary" onClick={refreshAll}>
             <RefreshCw size={15} />
             刷新
           </button>
         }
+      />
+
+      <TodayOverview
+        onOpenPlugin={onOpenPlugin}
+        refreshToken={refreshToken}
       />
 
       <div className="workbench-grid">

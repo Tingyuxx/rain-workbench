@@ -293,3 +293,83 @@
   background: var(--accent);
   transition: width 0.2s ease;
 }
+
+.today-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.today-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.today-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.today-list > li > button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+}
+
+.today-list > li > button:hover .today-task-text {
+  color: var(--accent);
+}
+
+.today-list small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.today-site {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.today-site-tile {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.today-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.today-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+}
