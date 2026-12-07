@@ -20,6 +20,9 @@ export interface BundleDescriptor {
   patch: PatchEntry[];
 }
 
+// 旧 profile 记录的 bundle id 映射到当前目录名（如 media-poc → media）。
+const BUNDLE_ID_ALIASES: Record<string, string> = { 'media-poc': 'media' };
+
 export function discoverBundles(
   bundlesDir: string | undefined,
 ): BundleDescriptor[] {
@@ -76,7 +79,11 @@ export function readProfile(
   }
 
   try {
-    return parseProfileJson(fs.readFileSync(profile, 'utf8'), bundleIds);
+    return parseProfileJson(
+      fs.readFileSync(profile, 'utf8'),
+      bundleIds,
+      BUNDLE_ID_ALIASES,
+    );
   } catch {
     return createDefaultProfile(bundleIds);
   }

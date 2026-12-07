@@ -2,6 +2,16 @@ export interface Profile {
   bundles: string[];
 }
 
+/** 旧 bundle id → 新 id 的兼容映射，例如目录改名后的历史 profile。 */
+export type BundleIdAliases = Record<string, string>;
+
+function resolveBundleId(
+  id: string,
+  aliases: BundleIdAliases | undefined,
+): string {
+  return aliases?.[id] ?? id;
+}
+
 export function createDefaultProfile(bundleIds: string[]): Profile {
   return { bundles: [...bundleIds] };
 }
@@ -9,6 +19,7 @@ export function createDefaultProfile(bundleIds: string[]): Profile {
 export function normalizeProfile(
   input: unknown,
   bundleIds: string[],
+  aliases?: BundleIdAliases,
 ): Profile {
   const raw =
     typeof input === 'object' && input !== null
@@ -22,9 +33,10 @@ export function normalizeProfile(
   const known = new Set(bundleIds);
   const selected = [
     ...new Set(
-      raw.filter(
-        (id): id is string => typeof id === 'string' && known.has(id),
-      ),
+      raw
+        .filter((id): id is string => typeof id === 'string')
+        .map((id) => resolveBundleId(id, aliases))
+        .filter((id) => known.has(id)),
     ),
   ];
 
@@ -34,6 +46,7 @@ export function normalizeProfile(
 export function parseProfileJson(
   text: string,
   bundleIds: string[],
+  aliases?: BundleIdAliases,
 ): Profile {
   let data: unknown;
 
@@ -52,7 +65,7 @@ export function parseProfileJson(
         ).workbench?.profile?.bundles
       : undefined;
 
-  return normalizeProfile({ bundles }, bundleIds);
+  return normalizeProfile({ bundles }, bundleIds, aliases);
 }
 
 export function serializeProfile(profile: Profile): string {

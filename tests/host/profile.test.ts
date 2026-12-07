@@ -21,6 +21,35 @@ describe('profile', () => {
     expect(parseProfileJson('{}', ['a', 'b'])).toEqual({ bundles: ['a', 'b'] });
   });
 
+  it('maps legacy bundle ids through aliases', () => {
+    const aliases = { 'media-poc': 'media' };
+    const bundleIds = ['notes', 'media'];
+
+    const enabled = JSON.stringify({
+      workbench: { profile: { bundles: ['notes', 'media-poc'] } },
+    });
+    expect(parseProfileJson(enabled, bundleIds, aliases)).toEqual({
+      bundles: ['notes', 'media'],
+    });
+
+    const disabled = JSON.stringify({
+      workbench: { profile: { bundles: ['notes'] } },
+    });
+    expect(parseProfileJson(disabled, bundleIds, aliases)).toEqual({
+      bundles: ['notes'],
+    });
+
+    const both = JSON.stringify({
+      workbench: { profile: { bundles: ['media-poc', 'media'] } },
+    });
+    expect(parseProfileJson(both, bundleIds, aliases)).toEqual({
+      bundles: ['media'],
+    });
+
+    // 不传别名时旧 id 仍按未知 id 过滤，确认兼容行为没有改变
+    expect(parseProfileJson(enabled, bundleIds)).toEqual({ bundles: ['notes'] });
+  });
+
   it('enables and disables bundles without duplicates', () => {
     const profile = { bundles: ['a'] };
 

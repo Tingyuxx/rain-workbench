@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 变更
+
+- 媒体功能包目录 `bundles/media-poc` 改名为 `bundles/media`；旧 profile 里的 `media-poc` 启用状态会自动映射，无需重新启用
+
 ## [v2026.12.07.2] - 2026-12-07
 
 ### 新增

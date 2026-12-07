@@ -40,7 +40,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `apps/media-ui/src/` | 图片/视频 UI 插件（同一套代码，按 build mode 输出两份） |
 | `packages/` | kernel、app-boot、ipc、storage、shared 等基础设施 |
 | `bundles/notes/` | 笔记功能包：`notes-store` + `notes-ui`（RPC 白名单在 `workbench.patch.yml`） |
-| `bundles/media-poc/` | 媒体功能包：`media-store` + 图片/视频 UI（目录名是历史遗留，见「已知问题」） |
+| `bundles/media/` | 媒体功能包：`media-store` + 图片/视频 UI |
 | `tests/host/` | 宿主/纯逻辑单测（Vitest，29 个文件 180 例） |
 | `tests/e2e/` | Playwright Electron 端到端（12 个 spec） |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |
@@ -137,39 +137,37 @@ e0404c4 feat(media): 图片库第一批——灯箱/文件操作/排序/批量/�
 
 1. **导出笔记时打包引用媒体**（规格 M3 剩余项）——否则离开工作台后媒体断链。
 2. **大文件流式导入**——现在 base64 上限 200MB。
-3. **bundle 目录改名**：`bundles/media-poc` → `bundles/media`，并处理旧 profile 的启用状态。
-4. 视频全格式：目前只保证 Chromium 能播放的 MP4/WebM 等；MKV/HEVC 需转码。
-5. 缩略图旧资产回填：现只对新导入生成；以后若有大量旧媒体可加一次性重建。
+3. 视频全格式：目前只保证 Chromium 能播放的 MP4/WebM 等；MKV/HEVC 需转码。
+4. 缩略图旧资产回填：现只对新导入生成；以后若有大量旧媒体可加一次性重建。
 
 ### 笔记
 
-6. 快速切换（Ctrl+O 模糊搜标题、无结果新建）——调研建议，尚未实现
-7. 书签、文件夹层级、关系图谱
-8. Canvas 白板
-9. 模板占位符扩展（当前仅 `{{date}}/{{time}}/{{title}}`）与属性类型扩展（当前均为文本）
-10. 协作/云同步/发布/AI：明确不纳入（本地单用户离线优先）
+5. 快速切换（Ctrl+O 模糊搜标题、无结果新建）——调研建议，尚未实现
+6. 书签、文件夹层级、关系图谱
+7. Canvas 白板
+8. 模板占位符扩展（当前仅 `{{date}}/{{time}}/{{title}}`）与属性类型扩展（当前均为文本）
+9. 协作/云同步/发布/AI：明确不纳入（本地单用户离线优先）
 
 ## 八、已知问题与开发陷阱
 
 1. **`node:sqlite` 不能直接 import**：esbuild 会把 `node:sqlite` 误写成第三方 `sqlite`。宿主里使用
    `process.getBuiltinModule('node:sqlite')`，不要改回静态 import。
 2. **Vite 偶发缓存旧模块**：快速连续修改后页面不更新，先重启 `pnpm dev`，不要怀疑代码。
-3. **bundle 启用状态持久化**：profile 里保存了启用的 bundle；新增 bundle 不会自动出现在旧 profile，需要在设置里启用。
+3. **bundle 启用状态持久化**：profile 里保存了启用的 bundle；新增 bundle 不会自动出现在旧 profile，需要在设置里启用。目录改名时要在 `apps/desktop-host/src/profile-store.ts` 的 `BUNDLE_ID_ALIASES` 补旧 id 映射，否则旧 profile 会静默丢失该 bundle。
 4. **媒体协议**：`workbench-media://` 注册了 `stream`，视频拖动依赖 Range 206；改动协议或 CSP 后必须跑媒体 E2E。
 5. **iframe 权限**：UI 插件只能调用 bundle 中声明的 `methods`；新增 RPC 时同时改 `bundles/notes/workbench.patch.yml`（或媒体包）白名单，否则报 `method not allowed`。笔记新方法 `notes.setProperty` / `notes.templates` / `notes.tasks` / `notes.history` 均已加白名单。
-6. **媒体 bundle 目录名仍是 `media-poc`**：显示名已经是「媒体库」，只是历史目录名，改名时注意 profile 中记录的是 bundle id。
-7. **E2E 数据隔离**：每个 E2E 用独立 profile；视频测试依赖 `tests/fixtures/flower.mp4`。iframe 的 localStorage 共用同一分区，依赖视图设置的测试要先 `localStorage.clear()`。
-8. **SQLite 文件句柄**：测试里删除临时目录前要先 `store.close()`，Windows 上否则会占用文件。
-9. **自动保存防抖**：Crepe 的 `markdownUpdated` 有约 200ms 防抖；笔记切换/点击链接前通过 `editorRef.flush()` 主动取最新 Markdown。
-10. **发布耗时**：云端约 2 分钟，其中打包约 1 分钟；安装包约 111MB，压缩 Electron 本体是主要成本。
-11. **Playwright 与 pnpm shim**：含中文的路径下，`pnpm` 生成的 `.bin/playwright` shim 会让 Playwright 出现双模块实例，测试加载即报 `No tests found`。`test:e2e` 已改为 `node node_modules/@playwright/test/cli.js test` 绕过，不要改回 `playwright test`。
-12. **视频缩略图依赖 blob**：导入时用 `<video>` 抓帧需要 blob URL，插件页 CSP 的 `media-src` 必须保留 `blob:`，否则视频导入没有封面（图片走 data URL，不需要 `img-src blob:`）。
-13. **宿主持久化统一入口**：新插件写数据请用 `@workbench/storage` 的 `pluginDataDir` / `atomicWriteFile` / `openDatabase` / `JsonStore`；SQLite 迁移用 `PRAGMA user_version` 顺序迁移，不要再手写临时文件或直接 `new DatabaseSync`。跨插件小数据走 `workbench.storage` 服务（`config.getService(SHARED_STORAGE_SERVICE)`）；worker 插件暂不可用；`_shared` 为保留插件 id。
-14. **笔记历史快照**：默认 5 分钟间隔、保留 7 天、最多 200 份；E2E 用环境变量 `WORKBENCH_HISTORY_INTERVAL_MS=0` / `WORKBENCH_HISTORY_RETENTION_MS` 控制。删除笔记会同步清理该笔记历史。
-15. **搜索正则限制**：正则 200 字符上限、最多 100 个搜索条件，防止灾难回溯；`/pattern/i` 支持大小写开关。
-16. **笔记数据缓存**：`notes-cache` 按 mtime+size 增量读取；保存与删除会主动失效。改动笔记磁盘格式时要同步检查缓存失效路径。
-17. **属性原子更新**：表格/看板内联编辑统一走 `notes.setProperty`（宿主原子更新单个属性），不要在 UI 读整篇再写回，否则会覆盖并发改动。
-18. **看板拖拽**：`dataTransfer` 优先于组件状态，避免 dragstart 状态尚未提交时丢事件；编辑中卡片禁用拖拽。
+6. **E2E 数据隔离**：每个 E2E 用独立 profile；视频测试依赖 `tests/fixtures/flower.mp4`。iframe 的 localStorage 共用同一分区，依赖视图设置的测试要先 `localStorage.clear()`。
+7. **SQLite 文件句柄**：测试里删除临时目录前要先 `store.close()`，Windows 上否则会占用文件。
+8. **自动保存防抖**：Crepe 的 `markdownUpdated` 有约 200ms 防抖；笔记切换/点击链接前通过 `editorRef.flush()` 主动取最新 Markdown。
+9. **发布耗时**：云端约 2 分钟，其中打包约 1 分钟；安装包约 111MB，压缩 Electron 本体是主要成本。
+10. **Playwright 与 pnpm shim**：含中文的路径下，`pnpm` 生成的 `.bin/playwright` shim 会让 Playwright 出现双模块实例，测试加载即报 `No tests found`。`test:e2e` 已改为 `node node_modules/@playwright/test/cli.js test` 绕过，不要改回 `playwright test`。
+11. **视频缩略图依赖 blob**：导入时用 `<video>` 抓帧需要 blob URL，插件页 CSP 的 `media-src` 必须保留 `blob:`，否则视频导入没有封面（图片走 data URL，不需要 `img-src blob:`）。
+12. **宿主持久化统一入口**：新插件写数据请用 `@workbench/storage` 的 `pluginDataDir` / `atomicWriteFile` / `openDatabase` / `JsonStore`；SQLite 迁移用 `PRAGMA user_version` 顺序迁移，不要再手写临时文件或直接 `new DatabaseSync`。跨插件小数据走 `workbench.storage` 服务（`config.getService(SHARED_STORAGE_SERVICE)`）；worker 插件暂不可用；`_shared` 为保留插件 id。
+13. **笔记历史快照**：默认 5 分钟间隔、保留 7 天、最多 200 份；E2E 用环境变量 `WORKBENCH_HISTORY_INTERVAL_MS=0` / `WORKBENCH_HISTORY_RETENTION_MS` 控制。删除笔记会同步清理该笔记历史。
+14. **搜索正则限制**：正则 200 字符上限、最多 100 个搜索条件，防止灾难回溯；`/pattern/i` 支持大小写开关。
+15. **笔记数据缓存**：`notes-cache` 按 mtime+size 增量读取；保存与删除会主动失效。改动笔记磁盘格式时要同步检查缓存失效路径。
+16. **属性原子更新**：表格/看板内联编辑统一走 `notes.setProperty`（宿主原子更新单个属性），不要在 UI 读整篇再写回，否则会覆盖并发改动。
+17. **看板拖拽**：`dataTransfer` 优先于组件状态，避免 dragstart 状态尚未提交时丢事件；编辑中卡片禁用拖拽。
 
 ## 九、接手检查清单
 
