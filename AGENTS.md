@@ -47,3 +47,10 @@ pnpm release
 - 禁改：`node_modules/`、`dist/`、`release/`、各包 `dist/`
 - 重构建：`apps/desktop/**`、`apps/desktop-host/**`、`apps/web/**`
 - 文件上限：`400`
+
+### 测试范围选择
+
+- 纯文档改动（`README.md`、`CHANGELOG.md`、`docs/**`）：不跑 E2E。
+- 改代码：必跑快测；只影响单块功能时先跑对应 E2E，例如 `pnpm build && node node_modules/@playwright/test/cli.js test tests/e2e/media-library.spec.ts`（直调 cli.js 以绕过 pnpm shim）。
+- 高风险目录，或改动协议 / CSP / 窗口 / 打包配置：迭代中也至少跑相关 E2E。
+- 提交、合并、发版前：跑全量门禁。
