@@ -1,0 +1,157 @@
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+
+export interface NoteSummary {
+  id: string;
+  title: string;
+  tags: string[];
+  created: string;
+  updated: string;
+  excerpt: string;
+}
+
+export interface Note extends NoteSummary {
+  body: string;
+}
+
+export interface NoteLink {
+  title: string;
+  id: string | null;
+  ambiguous: boolean;
+}
+
+export interface NoteLinks {
+  outgoing: NoteLink[];
+  backlinks: NoteSummary[];
+}
+
+export interface Frontmatter {
+  title?: unknown;
+  tags?: unknown;
+  created?: unknown;
+  updated?: unknown;
+}
+
+const noteIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const knownMetaKeys = ['title', 'tags', 'created', 'updated'] as const;
+
+export function isNoteId(id: unknown): id is string {
+  return typeof id === 'string' && noteIdPattern.test(id);
+}
+
+export function splitFrontmatter(content: string): {
+  meta: Frontmatter;
+  body: string;
+} {
+  // 去掉 UTF-8 BOM，否则首行 `---` 匹配失败
+  const normalized =
+    content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const lines = normalized.split(/\r?\n/);
+  const asBody = { meta: {}, body: normalized };
+
+  if (lines[0] !== '---') return asBody;
+
+  const end = lines.findIndex((line, index) => index > 0 && line === '---');
+  if (end === -1) return asBody;
+
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(lines.slice(1, end).join('\n'));
+  } catch {
+    // 解析失败时整体保留为正文，绝不吞掉中间内容
+    return asBody;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return asBody;
+  }
+  // 只有包含已知笔记字段才认定为 frontmatter，避免把正文误当元数据
+  if (!knownMetaKeys.some((key) => key in (parsed as Frontmatter))) {
+    return asBody;
+  }
+
+  return {
+    meta: parsed as Frontmatter,
+    body: lines.slice(end + 1).join('\n').replace(/^\n/, ''),
+  };
+}
+
+export function normalizeTags(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const tags = value
+    .filter((tag): tag is string => typeof tag === 'string')
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+  return [...new Set(tags)].slice(0, 50);
+}
+
+export function normalizeDate(value: unknown, fallback: string): string {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value))
+    ? value
+    : fallback;
+}
+
+export function titleFromBody(body: string, fallback: string): string {
+  const heading = body.split(/\r?\n/).find((line) => /^#\s+/.test(line));
+  return heading ? heading.replace(/^#\s+/, '').trim() : fallback;
+}
+
+const wikiLinkPattern = /\[\[([^[\]\n]{1,200})\]\]/g;
+
+function stripCodeFromBody(body: string): string {
+  // 代码块与行内代码里的 [[...]] 只是示例，不算真实双链
+  return body
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/~~~[\s\S]*?~~~/g, ' ')
+    .replace(/(`+)[^\n]*?\1/g, ' ');
+}
+
+export function extractWikiTitles(body: string): string[] {
+  const titles: string[] = [];
+  const seen = new Set<string>();
+  for (const match of stripCodeFromBody(body).matchAll(wikiLinkPattern)) {
+    const title = match[1].trim();
+    const key = normalizeTitle(title);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    titles.push(title);
+  }
+  return titles;
+}
+
+export function normalizeTitle(title: string): string {
+  return title.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function excerptFromBody(body: string): string {
+  return body
+    .replace(/^#.*$/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
+export function sortByUpdatedDesc<T extends { updated: string }>(
+  notes: T[],
+): T[] {
+  return notes.sort(
+    (a, b) =>
+      (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0) ||
+      b.updated.localeCompare(a.updated),
+  );
+}
+
+export function serializeNote(
+  note: Note,
+  extraMeta: Record<string, unknown> = {},
+): string {
+  const meta = {
+    ...extraMeta,
+    title: note.title,
+    tags: note.tags,
+    created: note.created,
+    updated: note.updated,
+  };
+
+  return `---\n${stringifyYaml(meta).trimEnd()}\n---\n\n${note.body}`.trimEnd() + '\n';
+}
