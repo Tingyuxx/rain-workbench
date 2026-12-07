@@ -1,21 +1,12 @@
-import { randomUUID } from 'node:crypto';
-import fsSync from 'node:fs';
-import fs from 'node:fs/promises';
 import path from 'node:path';
+import { assertPluginId, JsonStore } from '@workbench/storage';
 
-const pluginIdPattern = /^[A-Za-z0-9._-]+$/;
 const unsafeKeys = new Set(['__proto__', 'constructor', 'prototype']);
 const PERSIST_DEBOUNCE_MS = 200;
 
 export interface PluginConfigService {
   get: (key?: string) => unknown;
   set: (key: string, value: unknown) => void;
-}
-
-function assertPluginId(id: string): void {
-  if (!pluginIdPattern.test(id) || id === '.' || id === '..') {
-    throw new Error(`非法插件 id：${id}`);
-  }
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -50,6 +41,10 @@ export class PluginConfigStore {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly chains = new Map<string, Promise<void>>();
   private readonly blocked = new Set<string>();
+  private readonly stores = new Map<
+    string,
+    JsonStore<Record<string, unknown>>
+  >();
 
   constructor(root: string) {
     this.root = root;
@@ -64,33 +59,46 @@ export class PluginConfigStore {
     return path.join(this.dir(pluginId), 'config.json');
   }
 
+  private store(pluginId: string): JsonStore<Record<string, unknown>> {
+    let store = this.stores.get(pluginId);
+    if (!store) {
+      store = new JsonStore(this.file(pluginId), (value) =>
+        isPlainObject(value) ? sanitize(value) : undefined,
+      );
+      this.stores.set(pluginId, store);
+    }
+    return store;
+  }
+
   private ensureLoaded(pluginId: string): void {
     if (this.loaded.has(pluginId)) return;
 
-    let raw: string;
-    try {
-      raw = fsSync.readFileSync(this.file(pluginId), 'utf8');
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== 'ENOENT') {
-        // 读取错误不缓存，下次再试；同时阻止写入，避免用空配置覆盖原文件
-        this.blocked.add(pluginId);
-        console.warn(`[plugin-config] 读取 ${pluginId} 配置失败:`, error);
-        return;
-      }
+    const result = this.store(pluginId).readSync();
+    if (result.missing) {
       this.blocked.delete(pluginId);
       this.cache.set(pluginId, {});
       this.loaded.add(pluginId);
       return;
     }
-
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      this.cache.set(pluginId, isPlainObject(parsed) ? sanitize(parsed) : {});
-    } catch (error) {
-      console.warn(`[plugin-config] ${pluginId} 配置损坏，已按空配置处理:`, error);
+    if (result.error) {
+      const code = (result.error as NodeJS.ErrnoException).code;
+      if (code) {
+        // 文件存在但读取失败：不缓存、不标记，阻止写入以免覆盖原文件
+        this.blocked.add(pluginId);
+        console.warn(`[plugin-config] 读取 ${pluginId} 配置失败:`, result.error);
+        return;
+      }
+      console.warn(
+        `[plugin-config] ${pluginId} 配置损坏，已按空配置处理:`,
+        result.error,
+      );
       this.cache.set(pluginId, {});
+      this.blocked.delete(pluginId);
+      this.loaded.add(pluginId);
+      return;
     }
+
+    this.cache.set(pluginId, result.value ?? {});
     this.blocked.delete(pluginId);
     this.loaded.add(pluginId);
   }
@@ -158,17 +166,7 @@ export class PluginConfigStore {
 
   private async persist(pluginId: string): Promise<void> {
     const values = this.cache.get(pluginId) ?? {};
-    const dir = this.dir(pluginId);
-    await fs.mkdir(dir, { recursive: true });
-    const file = this.file(pluginId);
-    const temp = path.join(dir, `.config.${randomUUID()}.tmp`);
-    try {
-      await fs.writeFile(temp, `${JSON.stringify(values, null, 2)}\n`, 'utf8');
-      await fs.rename(temp, file);
-    } catch (error) {
-      await fs.rm(temp, { force: true }).catch(() => {});
-      throw error;
-    }
+    await this.store(pluginId).write(values);
   }
 
   async flush(): Promise<void> {

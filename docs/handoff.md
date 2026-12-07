@@ -29,7 +29,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `apps/web/src/` | 主界面 React（侧边栏、工作台、插件页、设置页） |
 | `apps/notes-ui/src/` | 笔记 UI 插件（独立 Vite 应用，构建进插件资源目录） |
 | `apps/media-ui/src/` | 图片/视频 UI 插件（同一套代码，按 build mode 输出两份） |
-| `packages/` | kernel、app-boot、ipc、shared 等基础设施 |
+| `packages/` | kernel、app-boot、ipc、storage、shared 等基础设施 |
 | `bundles/notes/` | 笔记功能包：`notes-store` + `notes-ui` |
 | `bundles/media-poc/` | 媒体功能包：`media-store` + 图片/视频 UI（目录名是历史遗留，见「已知问题」） |
 | `bundles/example-*` | 示例功能包 |
@@ -144,6 +144,7 @@ c7e0427 docs: 调研开源媒体库并给出图片/视频方案
 10. **发布耗时**：云端约 2 分钟，其中打包约 1 分钟；安装包约 115MB，压缩 Electron 本体是主要成本。
 11. **Playwright 与 pnpm shim**：含中文的路径下，`pnpm` 生成的 `.bin/playwright` shim 会让 Playwright 出现双模块实例，测试加载即报 `No tests found`。`test:e2e` 已改为 `node node_modules/@playwright/test/cli.js test` 绕过，不要改回 `playwright test`。
 12. **视频缩略图依赖 blob**：导入时用 `<video>` 抓帧需要 blob URL，插件页 CSP 的 `media-src` 必须保留 `blob:`，否则视频导入没有封面（图片走 data URL，不需要 `img-src blob:`）。
+13. **宿主持久化统一入口**：新插件写数据请用 `@workbench/storage` 的 `pluginDataDir` / `atomicWriteFile` / `openDatabase` / `JsonStore`；SQLite 迁移用 `PRAGMA user_version` 顺序迁移，不要再手写临时文件或直接 `new DatabaseSync`。
 
 ## 九、接手检查清单
 

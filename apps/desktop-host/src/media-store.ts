@@ -4,6 +4,12 @@ import path from 'node:path';
 import type { Context } from 'cordis';
 import type { KernelPluginConfig } from '@workbench/kernel';
 import {
+  atomicWriteFile,
+  openDatabase,
+  resolveWithin,
+  type SqliteDatabase,
+} from '@workbench/storage';
+import {
   assetUrl,
   deleteSchema,
   importSchema,
@@ -20,12 +26,7 @@ import {
   type MediaKind,
   type MediaUsageNote,
 } from './media-format';
-
-// 通过运行时内置模块加载，避免打包器把 node:sqlite 改写成第三方 sqlite
-const sqlite = process.getBuiltinModule(
-  'node:sqlite',
-) as typeof import('node:sqlite');
-type SqliteDatabase = InstanceType<typeof sqlite.DatabaseSync>;
+import { mediaMigrations } from './media-schema';
 
 const MAX_BYTES = 200 * 1024 * 1024;
 const MAX_THUMB_BYTES = 5 * 1024 * 1024;
@@ -57,46 +58,10 @@ export class MediaStore {
       recursive: true,
     });
 
-    const db = new sqlite.DatabaseSync(path.join(this.root, 'media.db'));
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS assets (
-        id TEXT PRIMARY KEY,
-        kind TEXT NOT NULL,
-        title TEXT NOT NULL,
-        original_name TEXT NOT NULL,
-        relative_path TEXT NOT NULL UNIQUE,
-        mime TEXT NOT NULL,
-        size INTEGER NOT NULL,
-        sha256 TEXT NOT NULL,
-        created TEXT NOT NULL,
-        tags TEXT NOT NULL DEFAULT '[]',
-        favorite INTEGER NOT NULL DEFAULT 0,
-        thumb_path TEXT,
-        duration REAL
-      );
-      CREATE INDEX IF NOT EXISTS idx_assets_sha ON assets(sha256);
-      CREATE INDEX IF NOT EXISTS idx_assets_kind ON assets(kind);
-    `);
-
-    const columns = db
-      .prepare('PRAGMA table_info(assets)')
-      .all() as unknown as Array<{ name: string }>;
-    if (!columns.some((column) => column.name === 'tags')) {
-      db.exec("ALTER TABLE assets ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'");
-    }
-    if (!columns.some((column) => column.name === 'favorite')) {
-      db.exec(
-        'ALTER TABLE assets ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0',
-      );
-    }
-    if (!columns.some((column) => column.name === 'thumb_path')) {
-      db.exec('ALTER TABLE assets ADD COLUMN thumb_path TEXT');
-    }
-    if (!columns.some((column) => column.name === 'duration')) {
-      db.exec('ALTER TABLE assets ADD COLUMN duration REAL');
-    }
-
-    this.db = db;
+    this.db = openDatabase(
+      path.join(this.root, 'media.db'),
+      mediaMigrations,
+    );
   }
 
   close(): void {
@@ -220,9 +185,7 @@ export class MediaStore {
         kind === 'image' ? 'images' : 'videos',
         `${id}.jpg`,
       );
-      const file = path.join(this.root, relative);
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      await fs.writeFile(file, bytes);
+      await atomicWriteFile(path.join(this.root, relative), bytes);
       return relative;
     } catch (error) {
       console.warn('[media-store] 缩略图写入失败:', error);
@@ -360,11 +323,14 @@ export class MediaStore {
     // 逐个删除文件并各自兜底，单个文件占用不应阻断另一个的清理
     for (const relative of [row.relative_path, row.thumb_path]) {
       if (!relative) continue;
-      await fs.rm(path.join(this.root, relative), { force: true }).catch(
-        (error) => {
-          console.warn(`[media-store] 删除文件失败 ${relative}:`, error);
-        },
-      );
+      const file = resolveWithin(this.root, relative);
+      if (!file) {
+        console.warn(`[media-store] 跳过非法文件路径 ${relative}`);
+        continue;
+      }
+      await fs.rm(file, { force: true }).catch((error) => {
+        console.warn(`[media-store] 删除文件失败 ${relative}:`, error);
+      });
     }
   }
 }

@@ -21,6 +21,7 @@ export default defineConfig({
       '@workbench/app-boot': path.resolve('packages/boot/app-boot/src/index.ts'),
       '@workbench/kernel': path.resolve('packages/boot/kernel/src/index.ts'),
       '@workbench/ipc': path.resolve('packages/host/ipc/src/index.ts'),
+      '@workbench/storage': path.resolve('packages/host/storage/src/index.ts'),
       '@workbench/shared': path.resolve('packages/shared/src'),
     };
   },

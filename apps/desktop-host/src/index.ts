@@ -7,6 +7,7 @@ import {
   type KernelPlugin,
   type KernelPluginConfig,
 } from '@workbench/kernel';
+import { pluginDataDir } from '@workbench/storage';
 import { createRouter, handleRequest } from '@workbench/ipc';
 import {
   resolveCompositionLayers,
@@ -49,13 +50,6 @@ const profileDir =
 const bundles = discoverBundles(bundlesDir);
 const bundleIds = bundles.map((bundle) => bundle.id);
 const workerSupervisor = new WorkerSupervisor();
-
-// 插件 id 用作数据目录名，只允许安全字符，防止路径穿越
-const safeIdPattern = /^[A-Za-z0-9._-]+$/;
-
-function isSafePluginId(id: string): boolean {
-  return safeIdPattern.test(id) && id !== '.' && id !== '..';
-}
 
 function createLogger(pluginId: string) {
   const prefix = `[plugin:${pluginId}]`;
@@ -140,15 +134,11 @@ async function main(): Promise<void> {
         throw new Error(`plugin module not found: ${row.name}`);
       }
 
-      if (!isSafePluginId(row.id)) {
-        throw new Error(`plugin id 非法：${row.id}`);
-      }
-
       await kernel.load(plugin, {
         ...row.config,
         logger,
         configService,
-        dataDir: path.join(profileDir, 'data', row.id),
+        dataDir: pluginDataDir(profileDir, row.id),
       });
     },
   });

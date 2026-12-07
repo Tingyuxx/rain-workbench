@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { Context } from 'cordis';
 import { z } from 'zod';
 import type { KernelPluginConfig } from '@workbench/kernel';
+import { atomicWriteFile, resolveWithin } from '@workbench/storage';
 import { NoteCache } from './notes-cache';
 import {
   excerptFromBody,
@@ -69,9 +70,8 @@ export class NotesStore {
       throw new Error('无效的笔记 id');
     }
 
-    const file = path.join(this.dir, `${id}.md`);
-    const relative = path.relative(this.dir, file);
-    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    const file = resolveWithin(this.dir, `${id}.md`);
+    if (!file) {
       throw new Error('无效的笔记路径');
     }
     return file;
@@ -317,21 +317,7 @@ export class NotesStore {
     extraMeta: Record<string, unknown> = {},
   ): Promise<void> {
     const file = this.filePath(note.id);
-    const temp = path.join(this.dir, `.${note.id}.${randomUUID()}.tmp`);
-    const handle = await fs.open(temp, 'w');
-    try {
-      await handle.writeFile(serializeNote(note, extraMeta), 'utf8');
-      // 落盘后再原子替换，降低掉电/崩溃时产生半截文件的风险
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    try {
-      await fs.rename(temp, file);
-    } catch (error) {
-      await fs.rm(temp, { force: true }).catch(() => {});
-      throw error;
-    }
+    await atomicWriteFile(file, serializeNote(note, extraMeta));
     // 写入成功后让缓存失效，保证下一次列读取到最新内容
     this.cache.delete(note.id);
   }
