@@ -46,6 +46,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 ```text
 %APPDATA%/tingyu-workbench/profile/
   data/notes-store/notes/<uuid>.md          # 笔记，frontmatter + Markdown
+  data/<插件id>/config.json                 # 插件配置（使用 configService 的插件）
   data/media-store/media/
     images/YYYY/MM/<uuid>-<原名>.<ext>
     videos/YYYY/MM/<uuid>-<原名>.<ext>

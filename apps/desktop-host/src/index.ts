@@ -22,6 +22,7 @@ import {
 import { demoUiPlugin } from './demo-ui-plugin';
 import { greeterPlugin } from './greeter-plugin';
 import { mediaStorePlugin } from './media-store';
+import { PluginConfigStore } from './plugin-config';
 import { notesStorePlugin } from './notes-store';
 import { notesUiPlugin } from './notes-ui-plugin';
 import { pingPlugin } from './ping-plugin';
@@ -49,8 +50,6 @@ const bundles = discoverBundles(bundlesDir);
 const bundleIds = bundles.map((bundle) => bundle.id);
 const workerSupervisor = new WorkerSupervisor();
 
-type PluginConfigStore = Map<string, Record<string, unknown>>;
-
 // 插件 id 用作数据目录名，只允许安全字符，防止路径穿越
 const safeIdPattern = /^[A-Za-z0-9._-]+$/;
 
@@ -64,19 +63,6 @@ function createLogger(pluginId: string) {
     info: (...args: unknown[]) => console.log(prefix, ...args),
     warn: (...args: unknown[]) => console.warn(prefix, ...args),
     error: (...args: unknown[]) => console.error(prefix, ...args),
-  };
-}
-
-function createConfigService(store: PluginConfigStore, pluginId: string) {
-  return {
-    get: (key?: string) => {
-      const values = store.get(pluginId) ?? {};
-      return key === undefined ? values : values[key];
-    },
-    set: (key: string, value: unknown) => {
-      const values = store.get(pluginId) ?? {};
-      store.set(pluginId, { ...values, [key]: value });
-    },
   };
 }
 
@@ -102,7 +88,7 @@ function currentLayers(): {
 
 async function main(): Promise<void> {
   const kernel = await createKernel();
-  const configStore: PluginConfigStore = new Map();
+  const configStore = new PluginConfigStore(path.join(profileDir, 'data'));
   const initial = currentLayers();
 
   const composition = await loadCompositionLayers(initial.layers, {
@@ -114,7 +100,7 @@ async function main(): Promise<void> {
     load: async (row) => {
       const kind = row.kind ?? (row.ui ? 'ui' : 'host');
       const logger = createLogger(row.id);
-      const configService = createConfigService(configStore, row.id);
+      const configService = configStore.service(row.id);
 
       if (kind === 'worker') {
         const entry =
@@ -248,8 +234,17 @@ async function main(): Promise<void> {
   });
 
   async function shutdown(): Promise<void> {
-    await workerSupervisor.stopAll();
-    await kernel.dispose();
+    try {
+      await workerSupervisor.stopAll();
+    } catch (error) {
+      console.error('[desktop-host] 停止 worker 失败:', error);
+    }
+    try {
+      await kernel.dispose();
+    } finally {
+      // dispose 钩子里可能还会写配置，落盘放在最后
+      await configStore.flush();
+    }
   }
 
   process.on('message', async (message: any) => {
