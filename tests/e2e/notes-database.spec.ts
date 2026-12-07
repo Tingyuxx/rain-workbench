@@ -156,6 +156,26 @@ test('notes: table view, inline property edit and board grouping', async () => {
       .poll(() => readNote('表格乙'))
       .not.toContain('优先级');
     expect(readNote('表格甲')).toContain('优先级: 中');
+
+    // 看板：拖拽换列
+    await plugin.getByTestId('notes-db-tab-board').click();
+    await expect(plugin.getByTestId('notes-board')).toBeVisible();
+    const cardA = plugin.locator('.notes-board-card', { hasText: '表格甲' });
+    const archivedDropColumn = plugin.locator('.notes-board-column', {
+      hasText: '已归档',
+    });
+    await cardA.dragTo(archivedDropColumn);
+    await expect.poll(() => readNote('表格甲')).toContain('状态: 已归档');
+
+    // 看板：卡片内联改分组值
+    const cardB = plugin.locator('.notes-board-card', { hasText: '表格乙' });
+    await cardB.locator('[data-testid^="notes-board-value-"]').click();
+    await cardB.locator('input').fill('进行中');
+    await cardB.locator('input').press('Enter');
+    await expect.poll(() => readNote('表格乙')).toContain('状态: 进行中');
+    await expect(
+      plugin.locator('.notes-board-column', { hasText: '进行中' }),
+    ).toContainText('表格乙');
   } finally {
     await app.close();
   }

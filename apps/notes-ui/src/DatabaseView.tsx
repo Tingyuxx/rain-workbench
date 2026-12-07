@@ -149,10 +149,12 @@ export function DatabaseView({
             notes={filtered}
             propertyKeys={propertyKeys}
             groupKey={groupKey}
+            busyNoteId={busyNoteId}
             onGroupKey={setGroupKey}
             onOpenNote={(id) => {
               if (!busyNoteId) onOpenNote(id);
             }}
+            onEditProperty={onEditProperty}
           />
         )}
       </div>
