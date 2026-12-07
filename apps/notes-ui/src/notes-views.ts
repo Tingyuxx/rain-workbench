@@ -63,7 +63,12 @@ export function sortViewNotes(
       // 空值始终排在最后，与看板「未设置」一致
       if (!left && right) return 1;
       if (left && !right) return -1;
-      return left.localeCompare(right, 'zh-CN') * sign;
+      return (
+        left.toLocaleLowerCase().localeCompare(
+          right.toLocaleLowerCase(),
+          'zh-CN',
+        ) * sign
+      );
     }
     return 0;
   });
@@ -74,23 +79,28 @@ export function groupNotesByProperty(
   propertyKey: string,
 ): BoardGroup[] {
   if (!propertyKey) return [];
-  const groups = new Map<string, NoteSummary[]>();
+  // 分组键大小写不敏感，展示首次出现的原始值
+  const groups = new Map<string, { label: string; notes: NoteSummary[] }>();
   for (const note of notes) {
-    const value = note.properties?.[propertyKey]?.trim() ?? '';
-    const list = groups.get(value) ?? [];
-    list.push(note);
-    groups.set(value, list);
+    const raw = note.properties?.[propertyKey]?.trim() ?? '';
+    const key = raw.toLocaleLowerCase();
+    const group = groups.get(key);
+    if (group) {
+      group.notes.push(note);
+    } else {
+      groups.set(key, { label: raw, notes: [note] });
+    }
   }
 
-  return [...groups.entries()]
-    .sort(([a], [b]) => {
-      if (a === '') return 1;
-      if (b === '') return -1;
-      return a.localeCompare(b, 'zh-CN');
+  return [...groups.values()]
+    .sort((a, b) => {
+      if (a.label === '') return 1;
+      if (b.label === '') return -1;
+      return a.label.localeCompare(b.label, 'zh-CN');
     })
-    .map(([value, groupNotes]) => ({
-      value,
-      notes: sortViewNotes(groupNotes, {
+    .map((group) => ({
+      value: group.label,
+      notes: sortViewNotes(group.notes, {
         key: 'updated',
         direction: 'desc',
       }),

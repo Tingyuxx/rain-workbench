@@ -17,6 +17,7 @@
           - notes.search
           - notes.links
           - notes.resolve
+          - notes.setProperty
           - notes.templates
           - notes.tasks
           - notes.history

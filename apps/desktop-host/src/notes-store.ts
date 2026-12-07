@@ -6,6 +6,7 @@ import { NoteCache } from './notes-cache';
 import {
   excerptFromBody,
   extractProperties,
+  isManagedPropertyKey,
   isNoteId,
   normalizeDate,
   normalizeTags,
@@ -240,6 +241,38 @@ export class NotesStore {
     if (chain) await chain;
     await fs.unlink(this.filePath(id));
     this.cache.delete(id);
+    // 笔记不存在了，历史快照也一并清理
+    await this.history.removeNote(id).catch((error) => {
+      console.warn('[notes-store] 清理历史快照失败:', error);
+    });
+  }
+
+  async setProperty(
+    id: string,
+    key: string,
+    value: string,
+  ): Promise<Note> {
+    await this.init();
+    if (!isManagedPropertyKey(key)) {
+      throw new Error(`无效的属性名：${key}`);
+    }
+    if (value.length > 1000) {
+      throw new Error('属性值过长');
+    }
+    return this.enqueueSave(id, async () => {
+      const { note } = await this.readNoteFile(id);
+      const properties = { ...note.properties };
+      const trimmed = value.trim();
+      if (trimmed) properties[key] = trimmed;
+      else delete properties[key];
+      return this.saveNow({
+        id,
+        title: note.title,
+        tags: note.tags,
+        body: note.body,
+        properties,
+      });
+    });
   }
 
   async search(

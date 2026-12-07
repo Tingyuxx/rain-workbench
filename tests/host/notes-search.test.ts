@@ -65,6 +65,8 @@ describe('notes search syntax', () => {
     const note = makeNote();
     expect(matches(note, '/v\\d+\\.\\d+/')).toBe(true);
     expect(matches(note, '/v\\d+\\.\\d+/ -项目')).toBe(false);
+    expect(matches(note, '/V\\d+\\.\\d+/')).toBe(false);
+    expect(matches(note, '/V\\d+\\.\\d+/i')).toBe(true);
     expect(() => matches(note, '/[unclosed/')).not.toThrow();
 
     const longPattern = `/${'a'.repeat(201)}/`;

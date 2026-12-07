@@ -113,6 +113,35 @@ describe('notes properties', () => {
     expect((await store.read(note.id)).properties).toEqual({});
   });
 
+  it('updates or removes one property without touching the rest', async () => {
+    const note = await store.create('原子更新', '正文');
+    await store.save({
+      id: note.id,
+      title: '原子更新',
+      tags: ['标签'],
+      body: '正文',
+      properties: { 甲: '1', 乙: '2' },
+    });
+
+    const updated = await store.setProperty(note.id, '甲', '9');
+    expect(updated.properties).toEqual({ 甲: '9', 乙: '2' });
+    expect(updated.title).toBe('原子更新');
+    expect(updated.tags).toEqual(['标签']);
+    expect(updated.body).toContain('正文');
+
+    const removed = await store.setProperty(note.id, '乙', '');
+    expect(removed.properties).toEqual({ 甲: '9' });
+    const file = await fs.readFile(
+      path.join(store.dataDir, `${note.id}.md`),
+      'utf8',
+    );
+    expect(file).not.toContain('乙:');
+
+    await expect(store.setProperty(note.id, 'title', 'x')).rejects.toThrow(
+      '无效的属性名',
+    );
+  });
+
   it('rejects reserved, invalid and excessive keys', async () => {
     const note = await store.create('校验');
     const base = { id: note.id, title: '校验', tags: [], body: '' };

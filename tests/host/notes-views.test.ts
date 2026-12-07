@@ -65,7 +65,18 @@ describe('notes view helpers', () => {
         key: 'prop:优先级',
         direction: 'asc',
       }).map((note) => note.id),
-    ).toEqual(['c', 'd', 'b', 'a']);
+    ).toEqual(['b', 'a', 'c', 'd']);
+  });
+
+  it('groups values case-insensitively and keeps the first label', () => {
+    const mixed = [
+      makeNote('x', 'X', { 状态: 'Done' }),
+      makeNote('y', 'Y', { 状态: 'done' }),
+    ];
+    const groups = groupNotesByProperty(mixed, '状态');
+    expect(groups).toHaveLength(1);
+    expect(groups[0].value).toBe('Done');
+    expect(groups[0].notes).toHaveLength(2);
   });
 
   it('groups by property with unset last', () => {

@@ -43,9 +43,9 @@ function readRegexEnd(input: string, start: number): number {
   return -1;
 }
 
-function compileRegex(pattern: string): RegExp | null {
+function compileRegex(pattern: string, flags: string): RegExp | null {
   try {
-    return new RegExp(pattern, 'i');
+    return new RegExp(pattern, flags);
   } catch {
     return null;
   }
@@ -89,11 +89,19 @@ export function parseQuery(query: string): SearchTerm[] {
       const end = readRegexEnd(input, index + 1);
       if (end > 0) {
         const pattern = input.slice(index + 1, end);
+        let flags = '';
+        let next = end + 1;
+        if (input[next] === 'i') {
+          flags = 'i';
+          next += 1;
+        }
         const regex =
-          pattern.length <= MAX_REGEX_LENGTH ? compileRegex(pattern) : null;
+          pattern.length <= MAX_REGEX_LENGTH
+            ? compileRegex(pattern, flags)
+            : null;
         if (regex) {
           terms.push({ negate, kind: 'regex', regex });
-          index = end + 1;
+          index = next;
           continue;
         }
       }

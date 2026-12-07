@@ -129,4 +129,20 @@ describe('notes store history integration', () => {
     expect(restored.properties).toEqual({ 状态: '草稿' });
     expect(restored.body.trim()).toBe('正文一');
   });
+
+  it('removes snapshots when the note is deleted', async () => {
+    const note = await store.create('待删', '正文');
+    await store.save({
+      id: note.id,
+      title: '待删',
+      tags: [],
+      body: '正文',
+      properties: { 甲: '1' },
+    });
+    const dir = path.join(tempDir, 'history', note.id);
+    expect(await fs.stat(dir).then(() => true)).toBe(true);
+
+    await store.delete(note.id);
+    expect(await fs.stat(dir).then(() => true).catch(() => false)).toBe(false);
+  });
 });

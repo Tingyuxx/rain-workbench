@@ -168,6 +168,7 @@ async function main(): Promise<void> {
     'notes.search': (params) => kernel.invoke('notes.search', params),
     'notes.links': (params) => kernel.invoke('notes.links', params),
     'notes.resolve': (params) => kernel.invoke('notes.resolve', params),
+    'notes.setProperty': (params) => kernel.invoke('notes.setProperty', params),
     'notes.templates': (params) => kernel.invoke('notes.templates', params),
     'notes.tasks': (params) => kernel.invoke('notes.tasks', params),
     'notes.history': (params) => kernel.invoke('notes.history', params),

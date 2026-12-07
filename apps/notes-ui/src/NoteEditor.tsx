@@ -7,7 +7,7 @@ import {
   type RefObject,
 } from 'react';
 import { Crepe, CrepeFeature } from '@milkdown/crepe';
-import { editorViewCtx } from '@milkdown/kit/core';
+import { editorViewCtx, parserCtx } from '@milkdown/kit/core';
 import '@milkdown/crepe/theme/common/prosemirror.css';
 import '@milkdown/crepe/theme/common/reset.css';
 import '@milkdown/crepe/theme/common/block-edit.css';
@@ -36,6 +36,7 @@ export interface NoteEditorHandle {
     coords?: { left: number; top: number },
   ) => void;
   insertVideo: (url: string, title: string) => void;
+  replaceMarkdown: (markdown: string) => void;
 }
 
 interface NoteEditorProps {
@@ -128,6 +129,27 @@ export function NoteEditor({
             view.state.tr.replaceSelectionWith(node).scrollIntoView(),
           );
           view.focus();
+        });
+      },
+      replaceMarkdown: (markdown: string) => {
+        if (!active) return;
+        crepe.editor.action((ctx) => {
+          try {
+            const view = ctx.get(editorViewCtx);
+            const parser = ctx.get(parserCtx);
+            const doc = parser(markdown);
+            if (!doc) return;
+            const { state } = view;
+            // 原位替换文档，避免整块编辑器重挂导致焦点丢失
+            view.dispatch(
+              state.tr
+                .replaceWith(0, state.doc.content.size, doc.content)
+                .scrollIntoView(),
+            );
+            view.focus();
+          } catch {
+            // 解析失败时保持原文档不动
+          }
         });
       },
     };

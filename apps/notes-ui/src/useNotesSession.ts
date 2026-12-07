@@ -214,7 +214,11 @@ export function useNotesSession({
       setTags(note.tags);
       setProperties(note.properties ?? {});
       setOutline(parseOutline(note.body));
-      setEditorEpoch((current) => current + 1);
+      if (editorRef.current) {
+        editorRef.current.replaceMarkdown(note.body);
+      } else {
+        setEditorEpoch((current) => current + 1);
+      }
       void refreshLinks(id);
     } catch (readError) {
       setError(errorMessage(readError));

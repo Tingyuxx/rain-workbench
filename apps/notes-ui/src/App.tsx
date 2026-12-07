@@ -14,7 +14,7 @@ import { applyTemplate, errorMessage, todayTitle } from './notes-utils';
 import { useNotesList } from './useNotesList';
 import { useNotesSession } from './useNotesSession';
 import { useTemplates } from './useTemplates';
-import type { Note, NoteTask, NoteTemplate } from './types';
+import type { NoteTask, NoteTemplate } from './types';
 
 export default function App() {
   const list = useNotesList();
@@ -147,18 +147,7 @@ export default function App() {
       if (noteId === session.activeId && !(await session.flushSave())) {
         return '当前笔记保存失败，属性未写入';
       }
-      const note = await invoke<Note>('notes.read', { id: noteId });
-      const properties = { ...note.properties };
-      const trimmed = value.trim();
-      if (trimmed) properties[key] = trimmed;
-      else delete properties[key];
-      await invoke('notes.save', {
-        id: noteId,
-        title: note.title,
-        tags: note.tags,
-        body: note.body,
-        properties,
-      });
+      await invoke('notes.setProperty', { id: noteId, key, value });
       await list.refreshList();
       if (noteId === session.activeId) await session.reloadActive();
       return null;

@@ -109,6 +109,10 @@ export class NoteHistory {
     return fs.readFile(this.fileFor(noteId, snapshot), 'utf8');
   }
 
+  async removeNote(noteId: string): Promise<void> {
+    await fs.rm(this.dirFor(noteId), { recursive: true, force: true });
+  }
+
   async maybeSnapshot(noteId: string, content: string): Promise<void> {
     if (this.intervalMs > 0) {
       const ids = await this.snapshotIds(noteId);

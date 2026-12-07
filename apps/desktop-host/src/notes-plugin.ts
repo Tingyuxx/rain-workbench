@@ -28,6 +28,11 @@ const searchSchema = z.object({
   propertyKey: z.string().max(40).optional(),
   propertyValue: z.string().max(200).optional(),
 });
+const setPropertySchema = z.object({
+  id: z.string().min(1),
+  key: z.string().min(1).max(40),
+  value: z.string().max(1000),
+});
 
 export async function notesStorePlugin(
   _ctx: Context,
@@ -78,6 +83,10 @@ export async function notesStorePlugin(
   config.register('notes.templates', (params) =>
     templates.handle(templatesSchema.parse(params ?? {})),
   );
+  config.register('notes.setProperty', (params) => {
+    const input = setPropertySchema.parse(params);
+    return store.setProperty(input.id, input.key, input.value);
+  });
   config.register('notes.tasks', async (params) => {
     const input = tasksSchema.parse(params ?? {});
     if (input.action === 'list') {

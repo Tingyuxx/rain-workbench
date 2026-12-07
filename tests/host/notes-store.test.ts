@@ -355,6 +355,7 @@ describe('notes store', () => {
       'notes.links',
       'notes.resolve',
       'notes.templates',
+      'notes.setProperty',
       'notes.tasks',
       'notes.history',
     ]);
