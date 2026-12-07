@@ -21,6 +21,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 - 媒体增强：灯箱、批量选择（标签/收藏/删除，删除二次确认）、标签管理（重命名/合并/删除）、按时间/名称/大小排序、打开文件夹/复制路径/系统程序打开
 - 媒体缩略图：导入时生成图片/视频小图，网格与笔记选择器使用；视频卡显示封面与时长
 - 笔记与媒体：从媒体库插入图片/视频、视频卡片预览、粘贴截图与拖拽图片自动入库
+- 网址导航：侧边栏「导航」页，分组与站点增删改、搜索、跨组拖拽排序、favicon 自动抓取与本地缓存、系统浏览器打开
 - 性能：笔记数据层按 mtime+size 增量读取（保存/删除即时失效）；笔记/图片/视频 iframe 常驻，切页不卸载
 - 应用更新：electron-updater，安装版启动自动检查 GitHub Release
 
@@ -42,8 +43,10 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `packages/` | kernel、app-boot、ipc、storage、shared 等基础设施 |
 | `bundles/notes/` | 笔记功能包：`notes-store` + `notes-ui`（RPC 白名单在 `workbench.patch.yml`） |
 | `bundles/media/` | 媒体功能包：`media-store` + 图片/视频 UI |
-| `tests/host/` | 宿主/纯逻辑单测（Vitest，29 个文件 180 例） |
-| `tests/e2e/` | Playwright Electron 端到端（12 个 spec） |
+| `bundles/navigation/` | 导航功能包：`nav-store` + `navigation-ui` |
+| `apps/navigation-ui/src/` | 网址导航 UI（分组区块、卡片、跨组拖拽、编辑弹窗） |
+| `tests/host/` | 宿主/纯逻辑单测（Vitest，32 个文件 200 例） |
+| `tests/e2e/` | Playwright Electron 端到端（13 个 spec） |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |
 | `docs/specs/` | 架构与功能规格；笔记分批规格 `2026-12-07-notes-batch1..4.md`、图片库 `2026-12-07-image-library-batch1.md` |
 | `docs/research/` | 外部调研报告（Obsidian/Notion 全景、媒体库同类工具等） |
@@ -59,6 +62,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
   data/notes-store/history/<noteId>/<ts>.md # 历史快照（5 分钟/7 天/200 份，删除笔记时清理）
   data/<插件id>/config.json                 # 插件配置（使用 configService 的插件）
   data/_shared/storage.db                   # 跨插件 KV（workbench.storage 服务）
+  data/nav-store/data.json                 # 导航分组与站点（图标为 data URL）
   data/media-store/media/
     images/YYYY/MM/<uuid>-<原名>.<ext>
     videos/YYYY/MM/<uuid>-<原名>.<ext>
@@ -141,13 +145,17 @@ e0404c4 feat(media): 图片库第一批——灯箱/文件操作/排序/批量/�
 3. 视频全格式：目前只保证 Chromium 能播放的 MP4/WebM 等；MKV/HEVC 需转码。
 4. 缩略图旧资产回填：现只对新导入生成；以后若有大量旧媒体可加一次性重建。
 
+### 导航
+
+5. 书签 HTML 导入（Chrome/Edge）、图标手动指定、访问统计与常用排序。
+
 ### 笔记
 
-5. 快速切换（Ctrl+O 模糊搜标题、无结果新建）——调研建议，尚未实现
-6. 书签、文件夹层级、关系图谱
-7. Canvas 白板
-8. 模板占位符扩展（当前仅 `{{date}}/{{time}}/{{title}}`）与属性类型扩展（当前均为文本）
-9. 协作/云同步/发布/AI：明确不纳入（本地单用户离线优先）
+6. 快速切换（Ctrl+O 模糊搜标题、无结果新建）——调研建议，尚未实现
+7. 书签、文件夹层级、关系图谱
+8. Canvas 白板
+9. 模板占位符扩展（当前仅 `{{date}}/{{time}}/{{title}}`）与属性类型扩展（当前均为文本）
+10. 协作/云同步/发布/AI：明确不纳入（本地单用户离线优先）
 
 ## 八、已知问题与开发陷阱
 

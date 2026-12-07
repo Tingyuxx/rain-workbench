@@ -25,6 +25,7 @@ import {
   togglePlugin,
 } from './profile-store';
 import { mediaStorePlugin } from './media-store';
+import { navigationStorePlugin } from './navigation-plugin';
 import { PluginConfigStore } from './plugin-config';
 import { notesStorePlugin } from './notes-plugin';
 import { notesUiPlugin } from './notes-ui-plugin';
@@ -34,6 +35,7 @@ const pluginRegistry: Record<string, KernelPlugin> = {
   '@workbench/plugin-notes-store': notesStorePlugin,
   '@workbench/plugin-notes-ui': notesUiPlugin,
   '@workbench/plugin-media-store': mediaStorePlugin,
+  '@workbench/plugin-nav-store': navigationStorePlugin,
 };
 
 const toggleSchema = z.object({
@@ -182,6 +184,15 @@ async function main(): Promise<void> {
     'media.tags': (params) => kernel.invoke('media.tags', params),
     'media.usage': (params) => kernel.invoke('media.usage', params),
     'media.delete': (params) => kernel.invoke('media.delete', params),
+
+    'nav.state': (params) => kernel.invoke('nav.state', params),
+    'nav.saveGroup': (params) => kernel.invoke('nav.saveGroup', params),
+    'nav.deleteGroup': (params) => kernel.invoke('nav.deleteGroup', params),
+    'nav.saveLink': (params) => kernel.invoke('nav.saveLink', params),
+    'nav.deleteLink': (params) => kernel.invoke('nav.deleteLink', params),
+    'nav.reorderGroups': (params) => kernel.invoke('nav.reorderGroups', params),
+    'nav.moveLink': (params) => kernel.invoke('nav.moveLink', params),
+    'nav.fetchIcon': (params) => kernel.invoke('nav.fetchIcon', params),
 
     'bundle.list': () => {
       const profile = readProfile(profileDir, bundleIds);

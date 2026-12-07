@@ -1,6 +1,7 @@
 import {
   CircleCheck,
   Clapperboard,
+  Compass,
   Download,
   Home,
   Image as ImageIcon,
@@ -26,6 +27,7 @@ const PLUGIN_NAV_ICONS: Record<string, LucideIcon> = {
   'notes-ui': NotebookText,
   'media-images': ImageIcon,
   'media-videos': Clapperboard,
+  'navigation-ui': Compass,
 };
 
 interface SidebarProps {

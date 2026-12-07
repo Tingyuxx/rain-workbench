@@ -43,6 +43,7 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
 
     await expect(window.getByTestId('bundle-notes')).toBeVisible();
     await expect(window.getByTestId('bundle-media')).toBeVisible();
+    await expect(window.getByTestId('bundle-navigation')).toBeVisible();
     await expect(window.getByTestId('plugin-notes-store')).toBeVisible();
     await expect(window.getByTestId('plugin-notes-ui')).toBeVisible();
     await expect(window.getByTestId('plugin-media-store')).toBeVisible();

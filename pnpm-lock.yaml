@@ -92,6 +92,8 @@ importers:
 
   bundles/media: {}
 
+  bundles/navigation: {}
+
   bundles/notes: {}
 
 packages:

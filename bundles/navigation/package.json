@@ -1,0 +1,11 @@
+{
+  "name": "@workbench/bundle-navigation",
+  "version": "0.1.0",
+  "private": true,
+  "description": "网址导航",
+  "workbench": {
+    "bundle": {
+      "patch": "workbench.patch.yml"
+    }
+  }
+}

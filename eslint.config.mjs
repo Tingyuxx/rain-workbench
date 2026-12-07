@@ -13,6 +13,7 @@ export default tseslint.config(
       'apps/desktop/resources/plugins/notes-ui/**',
       'apps/desktop/resources/plugins/media-images/**',
       'apps/desktop/resources/plugins/media-videos/**',
+      'apps/desktop/resources/plugins/navigation-ui/**',
     ],
   },
   js.configs.recommended,

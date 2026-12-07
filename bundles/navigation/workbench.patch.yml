@@ -1,0 +1,19 @@
+- insert:
+    - id: nav-store
+      name: "@workbench/plugin-nav-store"
+    - id: navigation-ui
+      name: "@workbench/plugin-navigation-ui"
+      ui:
+        entry: index.html
+        title: 导航
+        slot: sidebar
+        methods:
+          - nav.state
+          - nav.saveGroup
+          - nav.deleteGroup
+          - nav.saveLink
+          - nav.deleteLink
+          - nav.reorderGroups
+          - nav.moveLink
+          - nav.fetchIcon
+          - nav.open

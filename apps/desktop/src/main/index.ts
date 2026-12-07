@@ -17,6 +17,7 @@ import {
 } from '@workbench/shared/protocol/envelope';
 import { MEDIA_SCHEME } from './media-assets';
 import { handleLocalMedia, LOCAL_MEDIA_METHODS } from './media-local';
+import { handleLocalNav, LOCAL_NAV_METHODS } from './navigation-local';
 import { registerMediaProtocol } from './media-protocol';
 import { registerPluginProtocol } from './plugin-protocol';
 import { registerUpdateIpc } from './update/update-ipc';
@@ -306,6 +307,9 @@ app.whenReady().then(async () => {
       try {
         if (LOCAL_MEDIA_METHODS.has(method)) {
           return await handleLocalMedia(method, params, mediaRootPath());
+        }
+        if (LOCAL_NAV_METHODS.has(method)) {
+          return await handleLocalNav(method, params);
         }
         return await callHost(method, params);
       } catch (error) {
