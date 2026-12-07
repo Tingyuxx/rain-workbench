@@ -24,6 +24,7 @@ import { invoke } from './rpc';
 import { TagManager } from './TagManager';
 import { importMediaFiles } from './media-import';
 import { sortAssets, type SortKey } from './media-sort';
+import { splitIntoChunks } from './media-chunks';
 import { errorMessage } from './media-utils';
 import type { MediaAsset, MediaKind } from './types';
 
@@ -179,11 +180,15 @@ export default function App() {
     setBatchBusy(true);
     setError('');
     try {
-      const result = await invoke<{
-        updated: number;
-        blocked: Array<{ id: string; notes: number }>;
-      }>('media.batch', { ids, action, tag });
-      const blocked = result?.blocked?.length ?? 0;
+      // 宿主单次上限 500，超出时按块提交并汇总被引用项
+      let blockedCount = 0;
+      for (const chunk of splitIntoChunks(ids, 500)) {
+        const result = await invoke<{
+          updated: number;
+          blocked: Array<{ id: string; notes: number }>;
+        }>('media.batch', { ids: chunk, action, tag });
+        blockedCount += result?.blocked?.length ?? 0;
+      }
       if (action === 'delete') {
         setSelected((current) =>
           current && ids.includes(current.id) ? null : current,
@@ -191,8 +196,8 @@ export default function App() {
       }
       setSelectedIds(new Set());
       await Promise.all([loadAssets(), loadTags()]);
-      if (blocked > 0) {
-        setError(`有 ${blocked} 项被笔记引用，未删除`);
+      if (blockedCount > 0) {
+        setError(`有 ${blockedCount} 项被笔记引用，未删除`);
       }
     } catch (batchError) {
       setError(errorMessage(batchError));

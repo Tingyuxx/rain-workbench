@@ -96,6 +96,10 @@ test('media features: sort, lightbox, batch tag, tag manager and batch delete', 
     await cards.nth(0).click();
     await cards.nth(1).click();
     await plugin.getByTestId('media-batch-delete').click();
+    await expect(plugin.getByTestId('media-batch-confirm')).toContainText(
+      '确定删除 2 项',
+    );
+    await plugin.getByTestId('media-batch-delete-confirm').click();
     await expect(cards).toHaveCount(0);
     await expect(plugin.getByTestId('media-empty')).toBeVisible();
   } finally {
