@@ -1,8 +1,8 @@
 # 项目交接
 
-- 最后更新：2026-12-06
-- 对应版本：`v2026.12.06.7`（package `2026.12.6-7`）
-- 对应提交：`69a2f26`
+- 最后更新：2026-12-07
+- 对应版本：`v2026.12.07.2`（package `2026.12.7-2`）
+- 对应提交：`80f4e08`
 - 仓库：<https://github.com/Tingyuxx/rain-workbench>（公开）
 
 ## 一、当前状态
@@ -14,29 +14,38 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 - 工作台首页：运行状态、插件概览
 - 侧边栏：工作台 / 笔记 / 图片 / 视频 / 插件 / 设置，可收起为图标栏
 - 笔记：本地 Markdown、WYSIWYG（Milkdown Crepe）、标签、搜索、自动保存、`[[双链]]`、反向链接、大纲
+- 笔记数据管理：自定义属性（frontmatter 编辑与筛选）、模板与日记（`{{date}}/{{time}}/{{title}}`）、任务清单（侧边栏聚合、勾选同步改写正文）
+- 笔记搜索与历史：搜索语法（短语/排除/`tag:`/`title:`/`path:`/`[属性:值]`/`/正则/`）、未链接提及、历史快照（5 分钟/7 天/200 份，整份恢复）
+- 笔记视图：属性表格（排序/筛选/内联编辑）与看板（按属性分组、卡片内联改值、拖拽换列）
 - 图片库 / 视频库：导入、网格、搜索、标签、收藏、详情编辑、视频播放与拖动、删除引用检查
+- 媒体增强：灯箱、批量选择（标签/收藏/删除，删除二次确认）、标签管理（重命名/合并/删除）、按时间/名称/大小排序、打开文件夹/复制路径/系统程序打开
 - 媒体缩略图：导入时生成图片/视频小图，网格与笔记选择器使用；视频卡显示封面与时长
-- 笔记与媒体：从媒体库插入图片/视频、视频卡片预览、粘贴截图自动入库
+- 笔记与媒体：从媒体库插入图片/视频、视频卡片预览、粘贴截图与拖拽图片自动入库
+- 性能：笔记数据层按 mtime+size 增量读取（保存/删除即时失效）；笔记/图片/视频 iframe 常驻，切页不卸载
 - 应用更新：electron-updater，安装版启动自动检查 GitHub Release
+
+注：示例插件（ping/greeter/demo/echo-worker 与 `bundles/example-*`）已删除，设置页「开发调试」面板同步移除。
 
 ## 二、目录地图
 
 | 路径 | 作用 |
 |---|---|
-| `apps/desktop/src/main/` | Electron 主进程：窗口、IPC、插件协议、`workbench-media://`、更新 |
+| `apps/desktop/src/main/` | Electron 主进程：窗口、IPC、插件协议、`workbench-media://`、更新、媒体文件操作 |
 | `apps/desktop/src/preload/` | preload 白名单桥 |
 | `apps/desktop-host/src/` | 纯 Node 宿主：内核、bundle 装配、RPC 路由、插件实现 |
+| `apps/desktop-host/src/notes-*.ts` | 笔记后端模块：`store`（读写/缓存）、`cache`、`format`、`properties`、`templates`、`tasks`、`search`、`history`、`links`（提及）、`plugin`（路由注册）、`ui-plugin` |
+| `apps/desktop-host/src/media-*.ts` | 媒体后端模块：`store`、`schema`、`format`、`batch`、`tags` |
 | `apps/web/src/` | 主界面 React（侧边栏、工作台、插件页、设置页） |
-| `apps/notes-ui/src/` | 笔记 UI 插件（独立 Vite 应用，构建进插件资源目录） |
+| `apps/notes-ui/src/` | 笔记 UI 插件（独立 Vite 应用）；`App`/`useNotesSession`/`useNotesList`/`useTemplates`/`useFlushOnExit` 为状态层，`NoteEditor`/`NotesSidebar`/`NotesToolbar`/`PropertiesPanel`/`TemplateManager`/`TemplatePicker`/`TasksPanel`/`HistoryModal`/`DatabaseView`/`NotesTable`/`NotesBoard`/`NotesLinks` 为组件，`notes-views.ts` 为视图纯函数 |
 | `apps/media-ui/src/` | 图片/视频 UI 插件（同一套代码，按 build mode 输出两份） |
 | `packages/` | kernel、app-boot、ipc、storage、shared 等基础设施 |
-| `bundles/notes/` | 笔记功能包：`notes-store` + `notes-ui` |
+| `bundles/notes/` | 笔记功能包：`notes-store` + `notes-ui`（RPC 白名单在 `workbench.patch.yml`） |
 | `bundles/media-poc/` | 媒体功能包：`media-store` + 图片/视频 UI（目录名是历史遗留，见「已知问题」） |
-| `tests/host/` | 宿主/纯逻辑单测（Vitest） |
-| `tests/e2e/` | Playwright Electron 端到端 |
+| `tests/host/` | 宿主/纯逻辑单测（Vitest，29 个文件 180 例） |
+| `tests/e2e/` | Playwright Electron 端到端（12 个 spec） |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |
-| `docs/specs/` | 架构与功能规格 |
-| `docs/research/` | 外部调研报告 |
+| `docs/specs/` | 架构与功能规格；笔记分批规格 `2026-12-07-notes-batch1..4.md`、图片库 `2026-12-07-image-library-batch1.md` |
+| `docs/research/` | 外部调研报告（Obsidian/Notion 全景、媒体库同类工具等） |
 
 ## 三、数据位置
 
@@ -45,6 +54,8 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 ```text
 %APPDATA%/tingyu-workbench/profile/
   data/notes-store/notes/<uuid>.md          # 笔记，frontmatter + Markdown
+  data/notes-store/templates/<id>.json      # 笔记模板
+  data/notes-store/history/<noteId>/<ts>.md # 历史快照（5 分钟/7 天/200 份，删除笔记时清理）
   data/<插件id>/config.json                 # 插件配置（使用 configService 的插件）
   data/_shared/storage.db                   # 跨插件 KV（workbench.storage 服务）
   data/media-store/media/
@@ -55,8 +66,8 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
     media.db                                # SQLite 媒体索引
 ```
 
-- 备份整个 `profile/` 即可包含笔记与媒体。
-- 媒体删除前会扫描笔记正文中的媒体 URL，被引用时要求二次确认。
+- 备份整个 `profile/` 即可包含笔记、模板、历史与媒体。
+- 媒体删除前会扫描笔记正文中的媒体 URL，被引用时要求二次确认；批量删除沿用同一检查，被引用项跳过并提示。
 - 媒体文件不复制进笔记；笔记只保存 `workbench-media://asset/...` 引用。
 
 ## 四、常用命令
@@ -68,7 +79,8 @@ pnpm typecheck:host
 pnpm typecheck:web
 pnpm lint
 pnpm test --run
-pnpm test:e2e            # 内部先 pnpm build
+pnpm build               # 构建宿主与各 UI 资源（E2E 前必须先跑）
+pnpm test:e2e            # 内部先 pnpm build；直调 node node_modules/@playwright/test/cli.js
 pnpm package:win         # 本地 NSIS 安装包（约 1-1.5 分钟）
 ```
 
@@ -76,16 +88,17 @@ pnpm package:win         # 本地 NSIS 安装包（约 1-1.5 分钟）
 
 ```sh
 pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run
-pnpm test:e2e
-pnpm package:win         # 改动打包/依赖/协议时必做
+pnpm build && node node_modules/@playwright/test/cli.js test <相关 spec>   # 提交前
+pnpm test:e2e                                                              # 发版前全量
+pnpm package:win                                                           # 改动打包/依赖/协议时必做
 ```
 
-日常提交按 `AGENTS.md` 的「测试范围选择」只跑快测 + 相关 E2E；全量 E2E 在发版前跑（3 workers 并行，约 40 秒）。
+日常提交按 `AGENTS.md` 的「测试范围选择」：快测 + 最相关 1 条 E2E；全量 E2E 在发版前跑（3 workers 并行，约 40 秒）。E2E 可后台运行，期间不要改源码或重新构建。
 
 ## 五、发版流程
 
 1. 工作区干净；`CHANGELOG.md` 的 `## [Unreleased]` 写好本次变更。
-2. 门禁通过（按改动范围至少快测 + E2E）。
+2. 门禁通过（发版前跑全量：快测 + `pnpm build` + 全量 E2E）。
 3. `pnpm release` → 自动计算 `vYYYY.MM.DD.N`、更新版本、收拢 CHANGELOG、提交、打 tag。
 4. 推送：
    ```sh
@@ -101,15 +114,21 @@ pnpm package:win         # 改动打包/依赖/协议时必做
 ## 六、最近提交
 
 ```text
-69a2f26 chore(release): v2026.12.06.7
-6b42583 docs: 整理本次发版更新日志
-9b904dd feat(notes): 从媒体库插入图片/视频与粘贴截图入库
-cdbeb3c feat(media): 视频库 M2 与图片/视频双界面
-8e8ff26 feat(media): 图片库 M1 与媒体搜索/标签/引用检查
-2542637 feat(media): 媒体库 PoC 与图片/视频方案规格
-c7e0427 docs: 调研开源媒体库并给出图片/视频方案
-46349d6 feat(notes): 增加大纲面板与标题跳转
-65f2f2b feat(notes): 支持 [[标题]] 双链与反向链接
+80f4e08 chore(release): v2026.12.07.2
+63626bc fix(notes): 看板键盘编辑与失败回写修正
+e3fc6f7 feat(notes): 看板卡片内联改分组值与拖拽换列
+6ff10e3 fix(notes): 清理四项小限制
+fb5365f feat(notes): 属性表格与看板视图，表格支持内联编辑
+2968dc7 feat(notes): 搜索语法、未链接提及与历史快照
+61ac265 feat(notes): 自定义属性、模板与日记、任务清单
+36e8687 docs: Obsidian 与 Notion 功能全景调研
+94bfc1a docs: 提交前 E2E 收敛为最相关 1 条，全量留到发版前
+8a84927 feat(notes): 拖拽图片进编辑器自动存入图片库
+896c589 chore: 删除示例插件与开发调试面板
+1742890 chore(release): v2026.12.07.1
+b8e97fd fix(media): 批量删除加确认、超 500 项分块、拆分样式文件
+e0404c4 feat(media): 图片库第一批——灯箱/文件操作/排序/批量/标签管理
+76c35a7 perf(notes): 缓存笔记读取并常驻插件 iframe
 ```
 
 ## 七、待办与优先级
@@ -122,14 +141,13 @@ c7e0427 docs: 调研开源媒体库并给出图片/视频方案
 4. 视频全格式：目前只保证 Chromium 能播放的 MP4/WebM 等；MKV/HEVC 需转码。
 5. 缩略图旧资产回填：现只对新导入生成；以后若有大量旧媒体可加一次性重建。
 
-### 笔记（Obsidian 调研建议）
+### 笔记
 
-6. 快速切换（Ctrl+O 模糊搜标题、无结果新建）
-7. 未链接提及（正文出现当前标题但没加 `[[ ]]`）
-8. 文件快照恢复（定时版本，误删/写坏可还原）
-9. 模板 + 日记
-10. 搜索语法增强（精确短语、标签、路径、属性）
-11. 属性面板、书签；更远的 Bases / 图谱 / 画布
+6. 快速切换（Ctrl+O 模糊搜标题、无结果新建）——调研建议，尚未实现
+7. 书签、文件夹层级、关系图谱
+8. Canvas 白板
+9. 模板占位符扩展（当前仅 `{{date}}/{{time}}/{{title}}`）与属性类型扩展（当前均为文本）
+10. 协作/云同步/发布/AI：明确不纳入（本地单用户离线优先）
 
 ## 八、已知问题与开发陷阱
 
@@ -138,22 +156,28 @@ c7e0427 docs: 调研开源媒体库并给出图片/视频方案
 2. **Vite 偶发缓存旧模块**：快速连续修改后页面不更新，先重启 `pnpm dev`，不要怀疑代码。
 3. **bundle 启用状态持久化**：profile 里保存了启用的 bundle；新增 bundle 不会自动出现在旧 profile，需要在设置里启用。
 4. **媒体协议**：`workbench-media://` 注册了 `stream`，视频拖动依赖 Range 206；改动协议或 CSP 后必须跑媒体 E2E。
-5. **iframe 权限**：UI 插件只能调用 bundle 中声明的 `methods`；新增 RPC 时同时改 bundle 白名单，否则报 `method not allowed`。
+5. **iframe 权限**：UI 插件只能调用 bundle 中声明的 `methods`；新增 RPC 时同时改 `bundles/notes/workbench.patch.yml`（或媒体包）白名单，否则报 `method not allowed`。笔记新方法 `notes.setProperty` / `notes.templates` / `notes.tasks` / `notes.history` 均已加白名单。
 6. **媒体 bundle 目录名仍是 `media-poc`**：显示名已经是「媒体库」，只是历史目录名，改名时注意 profile 中记录的是 bundle id。
-7. **E2E 数据隔离**：每个 E2E 用独立 profile；视频测试依赖 `tests/fixtures/flower.mp4`。
+7. **E2E 数据隔离**：每个 E2E 用独立 profile；视频测试依赖 `tests/fixtures/flower.mp4`。iframe 的 localStorage 共用同一分区，依赖视图设置的测试要先 `localStorage.clear()`。
 8. **SQLite 文件句柄**：测试里删除临时目录前要先 `store.close()`，Windows 上否则会占用文件。
 9. **自动保存防抖**：Crepe 的 `markdownUpdated` 有约 200ms 防抖；笔记切换/点击链接前通过 `editorRef.flush()` 主动取最新 Markdown。
-10. **发布耗时**：云端约 2 分钟，其中打包约 1 分钟；安装包约 115MB，压缩 Electron 本体是主要成本。
+10. **发布耗时**：云端约 2 分钟，其中打包约 1 分钟；安装包约 111MB，压缩 Electron 本体是主要成本。
 11. **Playwright 与 pnpm shim**：含中文的路径下，`pnpm` 生成的 `.bin/playwright` shim 会让 Playwright 出现双模块实例，测试加载即报 `No tests found`。`test:e2e` 已改为 `node node_modules/@playwright/test/cli.js test` 绕过，不要改回 `playwright test`。
 12. **视频缩略图依赖 blob**：导入时用 `<video>` 抓帧需要 blob URL，插件页 CSP 的 `media-src` 必须保留 `blob:`，否则视频导入没有封面（图片走 data URL，不需要 `img-src blob:`）。
 13. **宿主持久化统一入口**：新插件写数据请用 `@workbench/storage` 的 `pluginDataDir` / `atomicWriteFile` / `openDatabase` / `JsonStore`；SQLite 迁移用 `PRAGMA user_version` 顺序迁移，不要再手写临时文件或直接 `new DatabaseSync`。跨插件小数据走 `workbench.storage` 服务（`config.getService(SHARED_STORAGE_SERVICE)`）；worker 插件暂不可用；`_shared` 为保留插件 id。
+14. **笔记历史快照**：默认 5 分钟间隔、保留 7 天、最多 200 份；E2E 用环境变量 `WORKBENCH_HISTORY_INTERVAL_MS=0` / `WORKBENCH_HISTORY_RETENTION_MS` 控制。删除笔记会同步清理该笔记历史。
+15. **搜索正则限制**：正则 200 字符上限、最多 100 个搜索条件，防止灾难回溯；`/pattern/i` 支持大小写开关。
+16. **笔记数据缓存**：`notes-cache` 按 mtime+size 增量读取；保存与删除会主动失效。改动笔记磁盘格式时要同步检查缓存失效路径。
+17. **属性原子更新**：表格/看板内联编辑统一走 `notes.setProperty`（宿主原子更新单个属性），不要在 UI 读整篇再写回，否则会覆盖并发改动。
+18. **看板拖拽**：`dataTransfer` 优先于组件状态，避免 dragstart 状态尚未提交时丢事件；编辑中卡片禁用拖拽。
 
 ## 九、接手检查清单
 
 - [ ] `pnpm install` 成功
 - [ ] `pnpm dev` 能打开窗口，侧边栏有笔记/图片/视频
 - [ ] `pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run` 通过
-- [ ] `pnpm test:e2e` 通过
-- [ ] 阅读 `docs/specs/2026-12-06-media-library.md` 与 `docs/specs/2026-12-06-notes-plugin.md`
+- [ ] `pnpm build` 后跑相关 E2E 通过（发版前全量）
+- [ ] 阅读 `docs/specs/2026-12-06-workbench-architecture.md`、`2026-12-06-notes-plugin.md`、`2026-12-06-media-library.md`、`2026-12-07-storage.md`
+- [ ] 笔记功能看 `docs/specs/2026-12-07-notes-batch1..4.md` 与 `docs/research/2026-12-07-obsidian-notion-features.md`
 - [ ] 确认 `CHANGELOG.md` 的 `## [Unreleased]` 状态
 - [ ] 修改高风险目录前先看 `AGENTS.md` 的红线与禁改目录
