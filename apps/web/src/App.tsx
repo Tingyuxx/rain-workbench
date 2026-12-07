@@ -165,11 +165,6 @@ export default function App() {
     setTab('plugins');
   };
 
-  const openPlugins = (): void => {
-    setActivePluginId(null);
-    setTab('plugins');
-  };
-
   const toggleSidebar = (): void => {
     setSidebarCollapsed((current) => {
       const next = !current;
@@ -191,7 +186,6 @@ export default function App() {
           uiPlugins={uiPlugins}
           activePluginId={activePluginId}
           onSelectPlugin={openPlugin}
-          onOpenPlugins={openPlugins}
           collapsed={sidebarCollapsed}
           onToggleSidebar={toggleSidebar}
           update={update}

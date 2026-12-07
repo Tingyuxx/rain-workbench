@@ -5,7 +5,6 @@ import {
   Download,
   Home,
   Image as ImageIcon,
-  LayoutGrid,
   NotebookText,
   PanelLeftClose,
   PanelLeftOpen,
@@ -30,13 +29,25 @@ const PLUGIN_NAV_ICONS: Record<string, LucideIcon> = {
   'navigation-ui': Compass,
 };
 
+// 侧边栏入口的固定顺序，避免受 bundle 目录名字母序影响
+const PLUGIN_NAV_ORDER = [
+  'notes-ui',
+  'media-images',
+  'media-videos',
+  'navigation-ui',
+];
+
+function pluginNavRank(id: string): number {
+  const index = PLUGIN_NAV_ORDER.indexOf(id);
+  return index === -1 ? PLUGIN_NAV_ORDER.length : index;
+}
+
 interface SidebarProps {
   tab: Tab;
   onTabChange: (tab: Tab) => void;
   uiPlugins: PluginInfo[];
   activePluginId: string | null;
   onSelectPlugin: (id: string) => void;
-  onOpenPlugins: () => void;
   collapsed: boolean;
   onToggleSidebar: () => void;
   update: UpdateState | null;
@@ -57,7 +68,6 @@ export function Sidebar({
   uiPlugins,
   activePluginId,
   onSelectPlugin,
-  onOpenPlugins,
   collapsed,
   onToggleSidebar,
   update,
@@ -69,13 +79,10 @@ export function Sidebar({
   const SummaryIcon = summaryIcon(tone, update?.phase);
   const hostOnline = hostStatus.includes('已连接');
   // 需要在主导航里直接出现入口的插件
-  const sidebarPlugins = uiPlugins.filter(
-    (plugin) => plugin.ui?.slot === 'sidebar',
-  );
-  const pluginsNavActive =
-    tab === 'plugins' &&
-    !sidebarPlugins.some((plugin) => plugin.id === activePluginId);
-
+  const sidebarPlugins = uiPlugins
+    .filter((plugin) => plugin.ui?.slot === 'sidebar')
+    .slice()
+    .sort((a, b) => pluginNavRank(a.id) - pluginNavRank(b.id));
   return (
     <aside className={`sidebar${collapsed ? ' collapsed' : ''}`}>
       <div className="sidebar-top">
@@ -132,15 +139,6 @@ export function Sidebar({
           );
         })}
 
-        <button
-          className={`nav-item${pluginsNavActive ? ' active' : ''}`}
-          data-testid="nav-plugins"
-          title="插件"
-          onClick={onOpenPlugins}
-        >
-          <LayoutGrid size={18} />
-          <span className="nav-label">插件</span>
-        </button>
         <button
           className={`nav-item${tab === 'settings' ? ' active' : ''}`}
           data-testid="nav-settings"

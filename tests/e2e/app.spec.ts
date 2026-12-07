@@ -24,7 +24,21 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
 
     await expect(window.getByTestId('workbench-home')).toBeVisible();
     await expect(window.getByTestId('nav-plugin-notes-ui')).toBeVisible();
-    await window.getByTestId('nav-plugins').click();
+    // 侧边栏插件入口固定顺序，不受 bundle 目录名影响
+    const navOrder = await window
+      .locator('.sidebar-nav .nav-item')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute('data-testid')),
+      );
+    expect(navOrder).toEqual([
+      'nav-workbench',
+      'nav-plugin-notes-ui',
+      'nav-plugin-media-images',
+      'nav-plugin-media-videos',
+      'nav-plugin-navigation-ui',
+      'nav-settings',
+    ]);
+    await window.getByTestId('nav-plugin-notes-ui').click();
 
     await expect(window.getByTestId('plugin-workspace')).toBeVisible();
     await expect(window.locator('iframe.plugin-frame')).toBeVisible();
