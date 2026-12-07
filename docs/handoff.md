@@ -81,6 +81,8 @@ pnpm test:e2e
 pnpm package:win         # 改动打包/依赖/协议时必做
 ```
 
+日常提交按 `AGENTS.md` 的「测试范围选择」只跑快测 + 相关 E2E；全量 E2E 在发版前跑（3 workers 并行，约 40 秒）。
+
 ## 五、发版流程
 
 1. 工作区干净；`CHANGELOG.md` 的 `## [Unreleased]` 写好本次变更。

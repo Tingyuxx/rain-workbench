@@ -52,6 +52,14 @@ pnpm release
 ### 测试范围选择
 
 - 纯文档改动（`README.md`、`CHANGELOG.md`、`docs/**`）：不跑 E2E。
-- 改代码：必跑快测；只影响单块功能时先跑对应 E2E，例如 `pnpm build && node node_modules/@playwright/test/cli.js test tests/e2e/media-library.spec.ts`（直调 cli.js 以绕过 pnpm shim）。
-- 高风险目录，或改动协议 / CSP / 窗口 / 打包配置：迭代中也至少跑相关 E2E。
-- 提交、合并、发版前：跑全量门禁。
+- 改代码：必跑快测；**提交前只跑与改动相关的 E2E**，不要求全量。
+  - 命令：`pnpm build && node node_modules/@playwright/test/cli.js test <spec...>`（直调 cli.js 以绕过 pnpm shim）。
+  - 不确定关联面时跑冒烟三条：`tests/e2e/app.spec.ts`、`notes.spec.ts`、`media-library.spec.ts`。
+- 改动面 → 相关 E2E：
+  - 笔记（`apps/notes-ui`、`notes-*` 宿主逻辑）：`notes`、`notes-links`、`notes-outline`、`notes-media`、`notes-keepalive`
+  - 媒体（`apps/media-ui`、`media-*`）：`media-library`、`media-videos`
+  - 外壳 / 导航 / iframe：`app`、`notes-keepalive`
+  - 协议 / CSP / 窗口 / 打包：至少 `media-library`、`media-videos`、`notes-media`
+  - 宿主存储 / kernel：`app` + `notes` + `media-library`
+- 高风险目录（协议、CSP、窗口、打包、`@workbench/storage` 等）改动：提交前至少跑相关 E2E，不能只靠快测。
+- **发版、打 tag 前**：跑全量门禁（快测 + `pnpm build` + 全量 E2E）；中间提交不强制全量。
