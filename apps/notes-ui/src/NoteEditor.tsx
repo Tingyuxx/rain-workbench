@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   type ClipboardEvent,
+  type DragEvent,
   type MouseEvent,
   type RefObject,
 } from 'react';
@@ -29,7 +30,11 @@ import {
 export interface NoteEditorHandle {
   flush: () => void;
   scrollToHeading: (index: number) => void;
-  insertImage: (url: string, title: string) => void;
+  insertImage: (
+    url: string,
+    title: string,
+    coords?: { left: number; top: number },
+  ) => void;
   insertVideo: (url: string, title: string) => void;
 }
 
@@ -94,16 +99,19 @@ export function NoteEditor({
           behavior: 'smooth',
         });
       },
-      insertImage: (url: string, title: string) => {
+      insertImage: (url, title, coords) => {
         if (!active) return;
         crepe.editor.action((ctx) => {
           const view = ctx.get(editorViewCtx);
           const imageType = view.state.schema.nodes.image;
           if (!imageType) return;
           const node = imageType.create({ src: url, alt: title, title });
-          view.dispatch(
-            view.state.tr.replaceSelectionWith(node).scrollIntoView(),
-          );
+          // 拖拽时优先插入到鼠标位置，找不到位置则放在当前光标处
+          const at = coords ? view.posAtCoords(coords) : null;
+          const tr = at
+            ? view.state.tr.insert(at.pos, node)
+            : view.state.tr.replaceSelectionWith(node);
+          view.dispatch(tr.scrollIntoView());
           view.focus();
         });
       },
@@ -163,6 +171,44 @@ export function NoteEditor({
     if (title) onOpenWikiLinkRef.current(title);
   };
 
+  // 粘贴与拖拽共用：图片先入媒体库，再插入笔记
+  const importImageFiles = (
+    files: File[],
+    coords?: { left: number; top: number },
+  ): void => {
+    void (async () => {
+      try {
+        for (const file of files) {
+          const data = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () =>
+              reject(reader.error ?? new Error('读取图片失败'));
+            reader.readAsDataURL(file);
+          });
+          const asset = await invoke<{ url: string; title: string }>(
+            'media.import',
+            {
+              kind: 'image',
+              name: file.name || `image-${Date.now()}.png`,
+              mime: file.type || 'image/png',
+              data,
+            },
+          );
+          if (asset) {
+            editorRef.current?.insertImage(asset.url, asset.title, coords);
+          }
+        }
+      } catch (importError) {
+        onErrorRef.current?.(
+          importError instanceof Error
+            ? importError.message
+            : String(importError),
+        );
+      }
+    })();
+  };
+
   const handlePaste = (event: ClipboardEvent<HTMLDivElement>): void => {
     const files = [...(event.clipboardData?.files ?? [])].filter((file) =>
       file.type.startsWith('image/'),
@@ -171,36 +217,23 @@ export function NoteEditor({
 
     event.preventDefault();
     event.stopPropagation();
+    importImageFiles(files);
+  };
 
-    void (async () => {
-      try {
-        for (const file of files) {
-          const data = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result));
-            reader.onerror = () =>
-              reject(reader.error ?? new Error('读取剪贴板图片失败'));
-            reader.readAsDataURL(file);
-          });
-          const asset = await invoke<{ url: string; title: string }>(
-            'media.import',
-            {
-              kind: 'image',
-              name: file.name || `screenshot-${Date.now()}.png`,
-              mime: file.type,
-              data,
-            },
-          );
-          if (asset) editorRef.current?.insertImage(asset.url, asset.title);
-        }
-      } catch (pasteError) {
-        onErrorRef.current?.(
-          pasteError instanceof Error
-            ? pasteError.message
-            : String(pasteError),
-        );
-      }
-    })();
+  const handleDragOver = (event: DragEvent<HTMLDivElement>): void => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>): void => {
+    const files = [...event.dataTransfer.files].filter((file) =>
+      file.type.startsWith('image/'),
+    );
+    if (files.length === 0) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    importImageFiles(files, { left: event.clientX, top: event.clientY });
   };
 
   return (
@@ -210,6 +243,8 @@ export function NoteEditor({
       ref={rootRef}
       onClick={handleClick}
       onPasteCapture={handlePaste}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
     />
   );
 }

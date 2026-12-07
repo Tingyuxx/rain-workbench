@@ -153,3 +153,84 @@ test('notes: insert image and video from media library', async () => {
     await app.close();
   }
 });
+
+test('notes: dropping an image imports it into the image library', async () => {
+  const profileDir = path.resolve('test-results/e2e-notes-drop-profile');
+  fs.rmSync(profileDir, { recursive: true, force: true });
+
+  const app = await electron.launch({
+    args: ['.'],
+    env: {
+      ...process.env,
+      WORKBENCH_PROFILE_DIR: profileDir,
+    } as Record<string, string>,
+  });
+
+  try {
+    const window = await app.firstWindow();
+    window.setDefaultTimeout(20_000);
+    await window.waitForTimeout(600);
+
+    await window.getByTestId('nav-plugin-notes-ui').click();
+    const plugin = window.frameLocator('iframe.plugin-frame');
+    await expect(plugin.getByTestId('notes-app')).toBeVisible();
+    await plugin.getByTestId('notes-new').click();
+    await plugin.getByTestId('notes-title').fill('拖拽图片');
+
+    const editor = plugin.locator(
+      '[data-testid=notes-editor] [contenteditable=true]',
+    );
+    await editor.evaluate((element, base64) => {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) {
+        bytes[index] = binary.charCodeAt(index);
+      }
+      const transfer = new DataTransfer();
+      transfer.items.add(
+        new File([bytes], 'dropped.png', { type: 'image/png' }),
+      );
+      for (const type of ['dragover', 'drop']) {
+        element.dispatchEvent(
+          new DragEvent(type, {
+            dataTransfer: transfer,
+            bubbles: true,
+            cancelable: true,
+            clientX: 120,
+            clientY: 160,
+          }),
+        );
+      }
+    }, pngBase64);
+
+    await expect(editor.locator('img[src^="workbench-media://"]')).toHaveCount(
+      1,
+    );
+    await expect(plugin.getByTestId('notes-title')).toHaveValue('拖拽图片');
+
+    // 自动保存发生在笔记页仍处于前台时
+    const notesDir = path.join(profileDir, 'data', 'notes-store', 'notes');
+    await expect
+      .poll(
+        () => {
+          if (!fs.existsSync(notesDir)) return '';
+          return fs
+            .readdirSync(notesDir)
+            .filter((name) => name.endsWith('.md'))
+            .map((name) => fs.readFileSync(path.join(notesDir, name), 'utf8'))
+            .join('\n');
+        },
+        { timeout: 10_000 },
+      )
+      .toContain('workbench-media://asset/images/');
+
+    // 拖拽的图片已经进入媒体库
+    await window.getByTestId('nav-plugin-media-images').click();
+    const mediaPlugin = window.frameLocator('iframe.plugin-frame');
+    await expect(
+      mediaPlugin.locator('[data-testid^="media-card-"]'),
+    ).toHaveCount(1);
+  } finally {
+    await app.close();
+  }
+});

@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 笔记支持把图片文件拖进编辑器：自动存入图片库并插入到拖动位置
+
 ### 移除
 
 - 删除示例功能包 `example-ping` / `example-shared`，以及 ping、greeter、示例 UI、echo worker 四个演示插件
