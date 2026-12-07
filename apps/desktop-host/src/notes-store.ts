@@ -174,10 +174,17 @@ function serializeNote(
   return `---\n${stringifyYaml(meta).trimEnd()}\n---\n\n${note.body}`.trimEnd() + '\n';
 }
 
+interface NoteCacheEntry {
+  mtimeMs: number;
+  size: number;
+  note: Note;
+}
+
 export class NotesStore {
   private readonly dir: string;
   private initialized = false;
   private readonly saveChains = new Map<string, Promise<unknown>>();
+  private readonly cache = new Map<string, NoteCacheEntry>();
 
   constructor(dataDir: string) {
     this.dir = path.join(dataDir, 'notes');
@@ -255,22 +262,50 @@ export class NotesStore {
 
   private async readAll(): Promise<Note[]> {
     const entries = await fs.readdir(this.dir, { withFileTypes: true });
-    const notes: Note[] = [];
+    const present = new Set<string>();
 
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
       const id = entry.name.slice(0, -3);
       if (!isNoteId(id)) continue;
+
+      let mtimeMs: number;
+      let size: number;
       try {
-        notes.push(await this.readNote(id));
+        const stat = await fs.stat(this.filePath(id));
+        mtimeMs = stat.mtimeMs;
+        size = stat.size;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          console.warn(`[notes-store] 无法读取笔记元数据 ${id}:`, error);
+        }
+        continue;
+      }
+      // stat 成功后才算存在，避免 readdir 与 stat 之间被删除的文件残留在缓存
+      present.add(id);
+
+      const cached = this.cache.get(id);
+      if (cached && cached.mtimeMs === mtimeMs && cached.size === size) {
+        continue;
+      }
+
+      try {
+        const note = await this.readNote(id);
+        this.cache.set(id, { mtimeMs, size, note });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          this.cache.delete(id);
+        } else {
           console.warn(`[notes-store] 跳过无法读取的笔记 ${id}:`, error);
         }
       }
     }
 
-    return notes;
+    for (const id of this.cache.keys()) {
+      if (!present.has(id)) this.cache.delete(id);
+    }
+
+    return [...this.cache.values()].map((entry) => entry.note);
   }
 
   async list(): Promise<NoteSummary[]> {
@@ -351,6 +386,7 @@ export class NotesStore {
     const chain = this.saveChains.get(id);
     if (chain) await chain;
     await fs.unlink(this.filePath(id));
+    this.cache.delete(id);
   }
 
   async search(query = '', tag = ''): Promise<NoteSummary[]> {
@@ -447,6 +483,8 @@ export class NotesStore {
       await fs.rm(temp, { force: true }).catch(() => {});
       throw error;
     }
+    // 写入成功后让缓存失效，保证下一次列读取到最新内容
+    this.cache.delete(note.id);
   }
 }
 

@@ -138,6 +138,7 @@ c7e0427 docs: 调研开源媒体库并给出图片/视频方案
 8. **SQLite 文件句柄**：测试里删除临时目录前要先 `store.close()`，Windows 上否则会占用文件。
 9. **自动保存防抖**：Crepe 的 `markdownUpdated` 有约 200ms 防抖；笔记切换/点击链接前通过 `editorRef.flush()` 主动取最新 Markdown。
 10. **发布耗时**：云端约 2 分钟，其中打包约 1 分钟；安装包约 115MB，压缩 Electron 本体是主要成本。
+11. **Playwright 与 pnpm shim**：含中文的路径下，`pnpm` 生成的 `.bin/playwright` shim 会让 Playwright 出现双模块实例，测试加载即报 `No tests found`。`test:e2e` 已改为 `node node_modules/@playwright/test/cli.js test` 绕过，不要改回 `playwright test`。
 
 ## 九、接手检查清单
 

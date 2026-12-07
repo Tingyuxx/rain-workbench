@@ -30,6 +30,7 @@ export default function App() {
   const [bundles, setBundles] = useState<BundleInfo[]>([]);
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   const [activePluginId, setActivePluginId] = useState<string | null>(null);
+  const [pluginsVisited, setPluginsVisited] = useState(false);
   const [settingsNotice, setSettingsNotice] = useState('');
   const [update, setUpdate] = useState<UpdateState | null>(null);
   const [updateError, setUpdateError] = useState('');
@@ -173,6 +174,13 @@ export default function App() {
     }
   }, [plugins, activePluginId]);
 
+  // 首次打开插件页后才常驻 iframe，避免启动时就加载插件界面
+  useEffect(() => {
+    if (tab === 'plugins') setPluginsVisited(true);
+  }, [tab]);
+
+  const showPlugins = pluginsVisited || tab === 'plugins';
+
   const openPlugin = (id: string): void => {
     setActivePluginId(id);
     setTab('plugins');
@@ -223,14 +231,18 @@ export default function App() {
             />
           )}
 
-          {tab === 'plugins' && (
-            <PluginsPage
-              uiPlugins={uiPlugins}
-              activePlugin={activePlugin}
-              onSelectPlugin={openPlugin}
-              onOpenSettings={() => setTab('settings')}
-            />
-          )}
+          <div
+            style={{ display: tab === 'plugins' ? 'contents' : 'none' }}
+          >
+            {showPlugins && (
+              <PluginsPage
+                uiPlugins={uiPlugins}
+                activePlugin={activePlugin}
+                onSelectPlugin={openPlugin}
+                onOpenSettings={() => setTab('settings')}
+              />
+            )}
+          </div>
 
           {tab === 'settings' && (
             <SettingsPage

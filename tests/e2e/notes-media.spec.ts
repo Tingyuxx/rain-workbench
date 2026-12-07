@@ -111,6 +111,21 @@ test('notes: insert image and video from media library', async () => {
       )
       .toContain('workbench-media://asset/images/');
 
+    // 视频写入有防抖，需等它同样落盘后再做整体断言
+    await expect
+      .poll(
+        () => {
+          if (!fs.existsSync(notesDir)) return '';
+          return fs
+            .readdirSync(notesDir)
+            .filter((name) => name.endsWith('.md'))
+            .map((name) => fs.readFileSync(path.join(notesDir, name), 'utf8'))
+            .join('\n');
+        },
+        { timeout: 10_000 },
+      )
+      .toContain('workbench-media://asset/videos/');
+
     const content = fs
       .readdirSync(notesDir)
       .filter((name) => name.endsWith('.md'))

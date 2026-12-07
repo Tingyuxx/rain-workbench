@@ -71,21 +71,33 @@ export default function App() {
 
   async function refreshList(): Promise<NoteSummary[]> {
     const { query: currentQuery, tag } = filtersRef.current;
-    const [filtered, all] = await Promise.all([
-      invoke<{ notes: NoteSummary[] }>('notes.search', {
-        query: currentQuery,
-        tag,
-      }),
-      invoke<{ notes: NoteSummary[] }>('notes.list'),
-    ]);
+    const hasFilter = Boolean(currentQuery.trim() || tag.trim());
 
-    setNotes(filtered.notes);
+    let all: NoteSummary[];
+    let filtered: NoteSummary[];
+    if (hasFilter) {
+      const [searchResult, listResult] = await Promise.all([
+        invoke<{ notes: NoteSummary[] }>('notes.search', {
+          query: currentQuery,
+          tag,
+        }),
+        invoke<{ notes: NoteSummary[] }>('notes.list'),
+      ]);
+      filtered = searchResult.notes;
+      all = listResult.notes;
+    } else {
+      // 无过滤条件时，搜索结果与列表一致，只需一次全量查询
+      all = (await invoke<{ notes: NoteSummary[] }>('notes.list')).notes;
+      filtered = all;
+    }
+
+    setNotes(filtered);
     setAllTags(
-      [...new Set(all.notes.flatMap((note) => note.tags))].sort((a, b) =>
+      [...new Set(all.flatMap((note) => note.tags))].sort((a, b) =>
         a.localeCompare(b),
       ),
     );
-    return filtered.notes;
+    return filtered;
   }
 
   async function refreshLinks(id: string): Promise<void> {
