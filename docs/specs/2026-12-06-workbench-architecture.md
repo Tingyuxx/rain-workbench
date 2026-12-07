@@ -356,7 +356,10 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
 | 原生模块 ABI | 纯 JS 优先；必须时 `@electron/rebuild` | 无法重建 → 外部进程 |
 | 单实例/崩溃恢复未做 | 首版后置，记录限制 | 需要时补 |
 
-## 14. 开发约定（阶段 0 待补）
+## 14. 开发约定（历史）
+
+> **历史记录**：本文第 14–17 节为 M0 立项阶段的计划与待定项，已随实现推进作废，仅作历史留存。
+> 当前开发约定以 `AGENTS.md` 为准；架构以本文第 1–13 节为准。
 
 - **Git**：建议 `git init`；`main` + `feat/<name>`。
 - **快测**：`pnpm typecheck:host`、`pnpm typecheck:web`、`pnpm lint`、`pnpm test --run`、`pnpm dev`。
@@ -366,7 +369,7 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
 - **文件规模**：单文件 ≤ 400 行，React 组件 ≤ 250 行。
 - **插件/bundle**：独立包、独立 `package.json`、独立版本；业务逻辑不进内核。
 
-## 15. 待用户拍板
+## 15. 待用户拍板（历史，均已确认）
 
 1. **首版分层**：做精简版 profile/bundle/patch（推荐），还是先只做单层插件清单？
 2. **插件声明**：`package.json.workbench`（推荐）还是独立 `manifest.json`？
@@ -376,7 +379,7 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
 
 （已确认：React、pnpm、client 插件独立源 iframe、借 dsh 架构做精简版。）
 
-## 16. PoC 必须证实的假设
+## 16. PoC 必须证实的假设（历史，均已证实）
 
 1. main 启动 `ELECTRON_RUN_AS_NODE` host 子进程，preload → main → host 的 IPC 往返与 Host 启动/退出/fatal 顺序；
 2. Cordis rc.14 在纯 Node host 子进程中加载与 reload；`@cordisjs/include/group/loader/hmr` 与 schemastery 的可用性（或自建 patch loader）；
@@ -389,6 +392,6 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
 9. schemastery 覆盖插件配置与 patch 校验；
 10. 精简分层仍能保持「加功能不重编内核」。
 
-## 17. 下一步
+## 17. 下一步（历史）
 
 用户确认第 15 节 1–5 项后，进入阶段 5：先做 M0 脚手架与 M0.5 垂直切片；切片结果决定继续或回退。每次改动跑快测，核心改动补测试。
