@@ -63,3 +63,4 @@ pnpm release
   - 宿主存储 / kernel：`app` + `notes` + `media-library`
 - 高风险目录（协议、CSP、窗口、打包、`@workbench/storage` 等）改动：提交前至少跑相关 E2E，不能只靠快测。
 - **发版、打 tag 前**：跑全量门禁（快测 + `pnpm build` + 全量 E2E）；中间提交不强制全量。
+- E2E 可放后台运行（不阻塞对话）；运行期间不要改源码或重新构建，等结果出来再提交。
