@@ -6,7 +6,8 @@ import {
 } from 'react';
 import { invoke } from './rpc';
 import { errorMessage } from './notes-utils';
-import { parseOutline, type OutlineItem } from './outline';
+import { parseOutline } from './outline';
+import { createOutlineStore } from './outline-store';
 import { useFlushOnExit } from './useFlushOnExit';
 import type {
   MediaAsset,
@@ -37,7 +38,7 @@ export function useNotesSession({
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [links, setLinks] = useState<NoteLinksData | null>(null);
-  const [outline, setOutline] = useState<OutlineItem[]>([]);
+  const [outlineStore] = useState(createOutlineStore);
   const [showOutline, setShowOutline] = useState(
     () => localStorage.getItem('notes.outline') === '1',
   );
@@ -68,7 +69,7 @@ export function useNotesSession({
 
   useFlushOnExit(() => void flushSave());
 
-  async function refreshLinks(id: string): Promise<void> {
+  const refreshLinks = useCallback(async (id: string): Promise<void> => {
     const token = ++linksTokenRef.current;
     try {
       const next = await invoke<NoteLinksData>('notes.links', { id });
@@ -78,7 +79,7 @@ export function useNotesSession({
     } catch {
       if (token === linksTokenRef.current) setLinks(null);
     }
-  }
+  }, []);
 
   function scheduleSave(delay = 400): void {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -93,7 +94,7 @@ export function useNotesSession({
     scheduleSave();
   }
 
-  async function flushSave(): Promise<boolean> {
+  const flushSave = useCallback(async (): Promise<boolean> => {
     editorRef.current?.flush();
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -155,7 +156,7 @@ export function useNotesSession({
     }
 
     return true;
-  }
+  }, [refreshLinks]);
 
   const selectNote = useCallback(async (id: string) => {
     const token = ++selectTokenRef.current;
@@ -188,13 +189,13 @@ export function useNotesSession({
         body: note.body,
         properties: note.properties ?? {},
       };
-      setOutline(parseOutline(note.body));
+      outlineStore.set(parseOutline(note.body));
       setEditorEpoch((current) => current + 1);
       void refreshLinks(id);
     } catch (readError) {
       setError(errorMessage(readError));
     }
-  }, []);
+  }, [flushSave, refreshLinks, outlineStore]);
 
   // 重新读取当前笔记正文（任务面板勾选后同步编辑器）
   const reloadActive = useCallback(async () => {
@@ -213,7 +214,7 @@ export function useNotesSession({
       setTitle(note.title);
       setTags(note.tags);
       setProperties(note.properties ?? {});
-      setOutline(parseOutline(note.body));
+      outlineStore.set(parseOutline(note.body));
       if (editorRef.current) {
         editorRef.current.replaceMarkdown(note.body);
       } else {
@@ -223,9 +224,9 @@ export function useNotesSession({
     } catch (readError) {
       setError(errorMessage(readError));
     }
-  }, []);
+  }, [outlineStore, refreshLinks]);
 
-  async function createNote(titleValue = '未命名笔记', body = ''): Promise<void> {
+  const createNote = useCallback(async (titleValue = '未命名笔记', body = ''): Promise<void> => {
     try {
       if (!(await flushSave())) return;
       const note = await invoke<Note>('notes.create', {
@@ -237,7 +238,7 @@ export function useNotesSession({
     } catch (createError) {
       setError(errorMessage(createError));
     }
-  }
+  }, [flushSave, selectNote]);
 
   async function openWikiLink(linkTitle: string): Promise<void> {
     try {
@@ -284,7 +285,7 @@ export function useNotesSession({
       setConfirmDelete(false);
       linksTokenRef.current += 1;
       setLinks(null);
-      setOutline([]);
+      outlineStore.set([]);
       draftRef.current = {
         id: null,
         title: '',
@@ -322,10 +323,11 @@ export function useNotesSession({
     markDirty();
   }
 
+  // markDirty/scheduleSave 只读写 refs，捕获首帧引用是安全的
   const changeBody = useCallback((markdown: string) => {
     if (draftRef.current.body === markdown) return;
     draftRef.current.body = markdown;
-    setOutline(parseOutline(markdown));
+    outlineStore.set(parseOutline(markdown));
     markDirty();
   }, []);
 
@@ -371,7 +373,7 @@ export function useNotesSession({
     confirmDelete,
     setConfirmDelete,
     links,
-    outline,
+    outlineStore,
     showOutline,
     pickerOpen,
     setPickerOpen,

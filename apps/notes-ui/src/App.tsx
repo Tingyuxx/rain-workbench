@@ -5,6 +5,7 @@ import { HistoryModal } from './HistoryModal';
 import { NoteEditor } from './NoteEditor';
 import { NoteLinks } from './NoteLinks';
 import { NotesSidebar } from './NotesSidebar';
+import { OutlinePanel } from './OutlinePanel';
 import { NotesToolbar } from './NotesToolbar';
 import { PropertiesPanel } from './PropertiesPanel';
 import { TemplateManager } from './TemplateManager';
@@ -64,12 +65,12 @@ export default function App() {
     if (first) void session.selectNote(first.id);
   }, [list.loading, list.notes, session.selectNote]);
 
-  async function newBlankNote(): Promise<void> {
+  const newBlankNote = useCallback(async (): Promise<void> => {
     await session.createNote('未命名笔记');
     await refreshTasks();
-  }
+  }, [session.createNote, refreshTasks]);
 
-  async function openToday(): Promise<void> {
+  const openToday = useCallback(async (): Promise<void> => {
     const today = todayTitle();
     const existing = list.allNotes.find((note) => note.title === today);
     if (existing) {
@@ -82,7 +83,13 @@ export default function App() {
       daily ? applyTemplate(daily.body, today) : '',
     );
     await refreshTasks();
-  }
+  }, [
+    list.allNotes,
+    templates.templates,
+    session.selectNote,
+    session.createNote,
+    refreshTasks,
+  ]);
 
   async function createFromTemplate(
     template: NoteTemplate | null,
@@ -103,7 +110,7 @@ export default function App() {
     await refreshTasks();
   }
 
-  async function toggleTask(task: NoteTask): Promise<void> {
+  const toggleTask = useCallback(async (task: NoteTask): Promise<void> => {
     try {
       const isActive = task.noteId === session.activeId;
       if (isActive && !(await session.flushSave())) return;
@@ -118,7 +125,14 @@ export default function App() {
     } catch (toggleError) {
       session.setError(errorMessage(toggleError));
     }
-  }
+  }, [
+    session.activeId,
+    session.flushSave,
+    session.reloadActive,
+    session.setError,
+    refreshTasks,
+    list.refreshList,
+  ]);
 
   async function restoreHistory(snapshotId: string): Promise<void> {
     const id = session.activeNote?.id;
@@ -160,6 +174,40 @@ export default function App() {
 
   const error = session.error || list.error;
 
+  // 稳定侧边栏回调，让 NotesSidebar 的 memo 在保存状态变化时跳过重渲
+  const selectNote = useCallback(
+    (id: string) => void session.selectNote(id),
+    [session.selectNote],
+  );
+  const startBlankNote = useCallback(
+    () => void newBlankNote(),
+    [newBlankNote],
+  );
+  const openTemplatePicker = useCallback(
+    () => setTemplatePickerOpen(true),
+    [],
+  );
+  const openTemplateManager = useCallback(
+    () => setTemplateManagerOpen(true),
+    [],
+  );
+  const openDatabase = useCallback(() => setDatabaseOpen(true), []);
+  const openTodayNote = useCallback(
+    () => void openToday(),
+    [openToday],
+  );
+  const toggleTaskAndRefresh = useCallback(
+    (task: NoteTask) => void toggleTask(task),
+    [toggleTask],
+  );
+  const changePropertyKey = useCallback(
+    (value: string) => {
+      list.setPropertyKey(value);
+      list.setPropertyValue('');
+    },
+    [list.setPropertyKey, list.setPropertyValue],
+  );
+
   return (
     <div className="notes-app" data-testid="notes-app">
       <NotesSidebar
@@ -173,22 +221,19 @@ export default function App() {
         tagFilter={list.tagFilter}
         onTagFilter={list.setTagFilter}
         propertyKey={list.propertyKey}
-        onPropertyKey={(value) => {
-          list.setPropertyKey(value);
-          list.setPropertyValue('');
-        }}
+        onPropertyKey={changePropertyKey}
         propertyValue={list.propertyValue}
         onPropertyValue={list.setPropertyValue}
         activeId={session.activeId}
-        onSelect={(id) => void session.selectNote(id)}
-        onNew={() => void newBlankNote()}
-        onNewFromTemplate={() => setTemplatePickerOpen(true)}
-        onManageTemplates={() => setTemplateManagerOpen(true)}
-        onOpenDatabase={() => setDatabaseOpen(true)}
-        onToday={() => void openToday()}
+        onSelect={selectNote}
+        onNew={startBlankNote}
+        onNewFromTemplate={openTemplatePicker}
+        onManageTemplates={openTemplateManager}
+        onOpenDatabase={openDatabase}
+        onToday={openTodayNote}
         tasks={tasks}
-        onToggleTask={(task) => void toggleTask(task)}
-        onOpenTaskNote={(id) => void session.selectNote(id)}
+        onToggleTask={toggleTaskAndRefresh}
+        onOpenTaskNote={selectNote}
       />
 
       <section className="notes-main">
@@ -246,32 +291,10 @@ export default function App() {
               </div>
 
               {session.showOutline && (
-                <aside className="notes-outline" data-testid="notes-outline">
-                  <h3>大纲</h3>
-                  {session.outline.length === 0 ? (
-                    <p className="notes-outline-empty">
-                      用标题（#）组织正文，这里会显示目录
-                    </p>
-                  ) : (
-                    <div className="notes-outline-list">
-                      {session.outline.map((item, index) => (
-                        <button
-                          key={`${index}-${item.level}-${item.text}`}
-                          className="notes-outline-item"
-                          data-testid={`notes-outline-item-${index}`}
-                          style={{
-                            paddingLeft: `${10 + (item.level - 1) * 10}px`,
-                          }}
-                          onClick={() =>
-                            session.editorRef.current?.scrollToHeading(index)
-                          }
-                        >
-                          {item.text}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </aside>
+                <OutlinePanel
+                  store={session.outlineStore}
+                  editorRef={session.editorRef}
+                />
               )}
             </div>
           </>

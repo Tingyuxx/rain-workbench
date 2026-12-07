@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { formatTime } from './notes-utils';
 import { TasksPanel } from './TasksPanel';
 import type { NoteSummary, NoteTask } from './types';
@@ -28,7 +29,7 @@ interface NotesSidebarProps {
   onOpenTaskNote: (id: string) => void;
 }
 
-export function NotesSidebar({
+export const NotesSidebar = memo(function NotesSidebar({
   notes,
   allTags,
   propertyKeys,
@@ -182,4 +183,4 @@ export function NotesSidebar({
       )}
     </aside>
   );
-}
+});
