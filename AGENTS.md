@@ -8,7 +8,9 @@ Windows 个人自用的「功能聚合型」桌面工作台。技术路线：Ele
 
 | 任务 | 先读 |
 |---|---|
+| 接手项目、继续开发 | `docs/handoff.md` |
 | 理解进程边界、插件/bundle 契约 | `docs/specs/2026-12-06-workbench-architecture.md` |
+| 笔记 / 媒体库功能 | `docs/specs/2026-12-06-notes-plugin.md`、`docs/specs/2026-12-06-media-library.md` |
 | 技术选型与外部调研 | `docs/research/` |
 | 发版、版本号、Release 说明 | `docs/release-guide.md` |
 | 历史变更 | `CHANGELOG.md` |
