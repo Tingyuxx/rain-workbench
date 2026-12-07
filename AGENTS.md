@@ -52,15 +52,16 @@ pnpm release
 ### 测试范围选择
 
 - 纯文档改动（`README.md`、`CHANGELOG.md`、`docs/**`）：不跑 E2E。
-- 改代码：必跑快测；**提交前只跑与改动相关的 E2E**，不要求全量。
-  - 命令：`pnpm build && node node_modules/@playwright/test/cli.js test <spec...>`（直调 cli.js 以绕过 pnpm shim）。
-  - 不确定关联面时跑冒烟三条：`tests/e2e/app.spec.ts`、`notes.spec.ts`、`media-library.spec.ts`。
-- 改动面 → 相关 E2E：
-  - 笔记（`apps/notes-ui`、`notes-*` 宿主逻辑）：`notes`、`notes-links`、`notes-outline`、`notes-media`、`notes-keepalive`
-  - 媒体（`apps/media-ui`、`media-*`）：`media-library`、`media-videos`
-  - 外壳 / 导航 / iframe：`app`、`notes-keepalive`
-  - 协议 / CSP / 窗口 / 打包：至少 `media-library`、`media-videos`、`notes-media`
-  - 宿主存储 / kernel：`app` + `notes` + `media-library`
-- 高风险目录（协议、CSP、窗口、打包、`@workbench/storage` 等）改动：提交前至少跑相关 E2E，不能只靠快测。
+- 改代码：必跑快测；**提交前 E2E 只跑最直接命中的 1 个 spec**（约 10–20 秒），不要求相关全跑。
+  - 命令：`pnpm build && node node_modules/@playwright/test/cli.js test <spec>`（直调 cli.js 以绕过 pnpm shim）。
+  - 不确定命中哪个 spec，或改动落在高风险目录时，跑最接近的 2–3 条（可用冒烟三条：`app`、`notes`、`media-library`）。
+- 常见改动面 → 最相关的 spec（只挑 1 条）：
+  - 笔记编辑器 / 媒体插入：`notes-media`
+  - 笔记其它交互：`notes`（切页保持选 `notes-keepalive`，大纲选 `notes-outline`，双链选 `notes-links`）
+  - 图片库：`media-library`；视频库：`media-videos`
+  - 外壳 / 导航 / 设置 / iframe：`app`
+  - 协议 / CSP / 窗口 / 打包：至少 `media-library`（不确定时加 `notes-media`、`media-videos`）
+  - 宿主存储 / kernel：`app`
+- 高风险目录（协议、CSP、窗口、打包、`@workbench/storage` 等）改动：提交前至少跑最相关的 1–3 条 E2E，不能只靠快测。
 - **发版、打 tag 前**：跑全量门禁（快测 + `pnpm build` + 全量 E2E）；中间提交不强制全量。
 - E2E 可放后台运行（不阻塞对话）；运行期间不要改源码或重新构建，等结果出来再提交。
