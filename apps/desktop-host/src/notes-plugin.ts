@@ -1,0 +1,87 @@
+import path from 'node:path';
+import type { Context } from 'cordis';
+import { z } from 'zod';
+import type { KernelPluginConfig } from '@workbench/kernel';
+import { propertiesSchema } from './notes-properties';
+import { NotesStore } from './notes-store';
+import { listTasks, tasksSchema, toggleTask } from './notes-tasks';
+import { NoteTemplates, templatesSchema } from './notes-templates';
+
+const readSchema = z.object({ id: z.string().min(1) });
+const linkTitleSchema = z.object({ title: z.string().min(1).max(200) });
+const createSchema = z.object({
+  title: z.string().max(200).optional(),
+  body: z.string().max(102400).optional(),
+  properties: propertiesSchema,
+});
+const saveSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().max(200),
+  tags: z.array(z.string().max(40)).max(50),
+  body: z.string(),
+  properties: propertiesSchema,
+});
+const searchSchema = z.object({
+  query: z.string().optional(),
+  tag: z.string().optional(),
+  propertyKey: z.string().max(40).optional(),
+  propertyValue: z.string().max(200).optional(),
+});
+
+export async function notesStorePlugin(
+  _ctx: Context,
+  config: KernelPluginConfig,
+): Promise<void> {
+  const dataDir =
+    typeof config.dataDir === 'string'
+      ? config.dataDir
+      : path.join(process.cwd(), '.workbench-data', 'notes-store');
+  const store = new NotesStore(dataDir);
+  await store.init();
+  const templates = new NoteTemplates(path.join(dataDir, 'templates'));
+
+  config.register('notes.info', () => ({ dataDir: store.dataDir }));
+  config.register('notes.list', async () => ({ notes: await store.list() }));
+  config.register('notes.read', (params) =>
+    store.read(readSchema.parse(params).id),
+  );
+  config.register('notes.create', (params) => {
+    const input = createSchema.parse(params ?? {});
+    return store.create(input.title, input.body, input.properties);
+  });
+  config.register('notes.save', (params) => {
+    const input = saveSchema.parse(params);
+    return store.save(input);
+  });
+  config.register('notes.delete', async (params) => {
+    await store.delete(readSchema.parse(params).id);
+    return { ok: true };
+  });
+  config.register('notes.search', async (params) => {
+    const input = searchSchema.parse(params ?? {});
+    return {
+      notes: await store.search(
+        input.query,
+        input.tag,
+        input.propertyKey,
+        input.propertyValue,
+      ),
+    };
+  });
+  config.register('notes.links', (params) =>
+    store.links(readSchema.parse(params).id),
+  );
+  config.register('notes.resolve', (params) =>
+    store.resolveTitle(linkTitleSchema.parse(params).title),
+  );
+  config.register('notes.templates', (params) =>
+    templates.handle(templatesSchema.parse(params ?? {})),
+  );
+  config.register('notes.tasks', async (params) => {
+    const input = tasksSchema.parse(params ?? {});
+    if (input.action === 'list') {
+      return { tasks: await listTasks(store) };
+    }
+    return toggleTask(store, input);
+  });
+}

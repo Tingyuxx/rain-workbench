@@ -1,0 +1,265 @@
+.notes-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  background: #fff;
+}
+
+.notes-title {
+  flex: 1;
+  min-width: 180px;
+  height: 34px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.notes-title:hover,
+.notes-title:focus {
+  border-color: #d6d6d6;
+  outline: none;
+  background: #fff;
+}
+
+.notes-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.notes-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: #005a9e;
+  font-size: 11px;
+}
+
+.notes-tag button {
+  padding: 0 0 0 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.notes-tag-input {
+  width: 76px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 11.5px;
+}
+
+.notes-tag-input:hover,
+.notes-tag-input:focus {
+  border-color: #d6d6d6;
+  outline: none;
+  background: #fff;
+}
+
+.notes-save {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.notes-retry {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--danger);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--danger);
+  font-size: 11px;
+}
+
+.notes-delete,
+.notes-confirm button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #d6d6d6;
+  border-radius: 4px;
+  background: #fff;
+  color: #444;
+  font-size: 11.5px;
+}
+
+.notes-delete:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.notes-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--danger);
+  font-size: 11.5px;
+}
+
+.notes-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.notes-editor-wrap {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 24px 24px;
+  scrollbar-gutter: stable;
+}
+
+.notes-outline {
+  width: 210px;
+  flex: 0 0 210px;
+  overflow-y: auto;
+  padding: 14px 10px;
+  border-left: 1px solid var(--border);
+  background: #fafafa;
+}
+
+.notes-outline h3 {
+  margin: 0 0 8px;
+  padding-left: 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.notes-outline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notes-outline-item {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 11.5px;
+  text-align: left;
+}
+
+.notes-outline-item:hover {
+  background: #ececec;
+}
+
+.notes-outline-empty {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.notes-outline-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid #d6d6d6;
+  border-radius: 4px;
+  background: #fff;
+  color: #444;
+  font-size: 11.5px;
+}
+
+.notes-outline-toggle:hover,
+.notes-outline-toggle.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c7c7c7;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.note-editor {
+  min-height: 100%;
+}
+
+.note-editor .milkdown {
+  min-height: 100%;
+  max-width: none;
+  font-family: inherit;
+  color: var(--text);
+}
+
+.note-editor .ProseMirror {
+  min-height: 420px;
+  padding: 0;
+}
+
+.note-editor .ProseMirror:focus {
+  outline: none;
+}
+
+.wiki-link {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.wiki-link:hover {
+  background: #d7e8fa;
+}
+
+.media-embed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 2px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #eef4fb;
+  color: #005a9e;
+  font-size: 0.92em;
+  cursor: pointer;
+}
+
+.media-embed:hover {
+  background: #d9e8fa;
+}
+

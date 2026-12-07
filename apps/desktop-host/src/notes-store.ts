@@ -1,13 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { Context } from 'cordis';
-import { z } from 'zod';
-import type { KernelPluginConfig } from '@workbench/kernel';
 import { atomicWriteFile, resolveWithin } from '@workbench/storage';
 import { NoteCache } from './notes-cache';
 import {
   excerptFromBody,
+  extractProperties,
   extractWikiTitles,
   isNoteId,
   normalizeDate,
@@ -21,20 +19,7 @@ import {
   type NoteLinks,
   type NoteSummary,
 } from './notes-format';
-
-const readSchema = z.object({ id: z.string().min(1) });
-const linkTitleSchema = z.object({ title: z.string().min(1).max(200) });
-const createSchema = z.object({ title: z.string().max(200).optional() });
-const saveSchema = z.object({
-  id: z.string().min(1),
-  title: z.string().max(200),
-  tags: z.array(z.string().max(40)).max(50),
-  body: z.string(),
-});
-const searchSchema = z.object({
-  query: z.string().optional(),
-  tag: z.string().optional(),
-});
+import { mergeMeta, normalizeProperties } from './notes-properties';
 
 export class NotesStore {
   private readonly dir: string;
@@ -106,6 +91,7 @@ export class NotesStore {
         updated,
         excerpt: excerptFromBody(body),
         body,
+        properties: extractProperties(meta as Record<string, unknown>),
       },
       meta: meta as Record<string, unknown>,
     };
@@ -170,20 +156,26 @@ export class NotesStore {
     return this.readNote(id);
   }
 
-  async create(title?: string): Promise<Note> {
+  async create(
+    title?: string,
+    body = '',
+    properties?: Record<string, string>,
+  ): Promise<Note> {
     await this.init();
     const id = randomUUID();
     const now = new Date().toISOString();
+    const normalized = normalizeProperties(properties);
     const note: Note = {
       id,
       title: title?.trim() || '未命名笔记',
       tags: [],
       created: now,
       updated: now,
-      excerpt: '',
-      body: '',
+      excerpt: excerptFromBody(body),
+      body,
+      properties: normalized,
     };
-    await this.writeNote(note);
+    await this.writeNote(note, normalized);
     return note;
   }
 
@@ -192,6 +184,7 @@ export class NotesStore {
     title: string;
     tags: string[];
     body: string;
+    properties?: Record<string, string>;
   }): Promise<Note> {
     await this.init();
     // 同一笔记的保存串行执行，避免并发写同一文件时互相覆盖
@@ -213,9 +206,11 @@ export class NotesStore {
     title: string;
     tags: string[];
     body: string;
+    properties?: Record<string, string>;
   }): Promise<Note> {
     const { note: existing, meta: existingMeta } =
       await this.readNoteFile(input.id);
+    const meta = mergeMeta(existingMeta, input.properties);
     const note: Note = {
       id: input.id,
       title: input.title.trim() || titleFromBody(input.body, '未命名笔记'),
@@ -224,9 +219,9 @@ export class NotesStore {
       updated: new Date().toISOString(),
       excerpt: excerptFromBody(input.body),
       body: input.body,
+      properties: extractProperties(meta),
     };
-    // 保留文件里已有的自定义 frontmatter 键
-    await this.writeNote(note, existingMeta);
+    await this.writeNote(note, meta);
     return note;
   }
 
@@ -238,16 +233,32 @@ export class NotesStore {
     this.cache.delete(id);
   }
 
-  async search(query = '', tag = ''): Promise<NoteSummary[]> {
+  async search(
+    query = '',
+    tag = '',
+    propertyKey = '',
+    propertyValue = '',
+  ): Promise<NoteSummary[]> {
     await this.init();
     const needle = query.trim().toLocaleLowerCase();
     const selectedTag = tag.trim();
+    const key = propertyKey.trim();
+    const value = propertyValue.trim().toLocaleLowerCase();
     const notes = await this.readAll();
 
     return sortByUpdatedDesc(
       notes
         .filter((note) => {
           if (selectedTag && !note.tags.includes(selectedTag)) return false;
+          if (key) {
+            if (!Object.prototype.hasOwnProperty.call(note.properties, key)) {
+              return false;
+            }
+            const current = note.properties[key];
+            if (value && !current.toLocaleLowerCase().includes(value)) {
+              return false;
+            }
+          }
           if (!needle) return true;
           return (
             note.title.toLocaleLowerCase().includes(needle) ||
@@ -257,6 +268,11 @@ export class NotesStore {
         })
         .map(({ body: _body, ...summary }) => summary),
     );
+  }
+
+  async all(): Promise<Note[]> {
+    await this.init();
+    return this.readAll();
   }
 
   async links(id: string): Promise<NoteLinks> {
@@ -321,43 +337,4 @@ export class NotesStore {
     // 写入成功后让缓存失效，保证下一次列读取到最新内容
     this.cache.delete(note.id);
   }
-}
-
-export async function notesStorePlugin(
-  _ctx: Context,
-  config: KernelPluginConfig,
-): Promise<void> {
-  const dataDir =
-    typeof config.dataDir === 'string'
-      ? config.dataDir
-      : path.join(process.cwd(), '.workbench-data', 'notes-store');
-  const store = new NotesStore(dataDir);
-  await store.init();
-
-  config.register('notes.info', () => ({ dataDir: store.dataDir }));
-  config.register('notes.list', async () => ({ notes: await store.list() }));
-  config.register('notes.read', (params) =>
-    store.read(readSchema.parse(params).id),
-  );
-  config.register('notes.create', (params) =>
-    store.create(createSchema.parse(params ?? {}).title),
-  );
-  config.register('notes.save', (params) => {
-    const input = saveSchema.parse(params);
-    return store.save(input);
-  });
-  config.register('notes.delete', async (params) => {
-    await store.delete(readSchema.parse(params).id);
-    return { ok: true };
-  });
-  config.register('notes.search', async (params) => {
-    const input = searchSchema.parse(params ?? {});
-    return { notes: await store.search(input.query, input.tag) };
-  });
-  config.register('notes.links', (params) =>
-    store.links(readSchema.parse(params).id),
-  );
-  config.register('notes.resolve', (params) =>
-    store.resolveTitle(linkTitleSchema.parse(params).title),
-  );
 }

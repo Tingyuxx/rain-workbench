@@ -5,6 +5,7 @@ export interface NoteSummary {
   created: string;
   updated: string;
   excerpt: string;
+  properties: Record<string, string>;
 }
 
 export interface Note extends NoteSummary {
@@ -20,6 +21,22 @@ export interface NoteLink {
 export interface NoteLinks {
   outgoing: NoteLink[];
   backlinks: NoteSummary[];
+}
+
+export interface NoteTemplate {
+  id: string;
+  name: string;
+  body: string;
+  created: string;
+  updated: string;
+}
+
+export interface NoteTask {
+  noteId: string;
+  noteTitle: string;
+  index: number;
+  text: string;
+  done: boolean;
 }
 
 export type MediaKind = 'image' | 'video';

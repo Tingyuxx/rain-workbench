@@ -26,7 +26,7 @@ import {
 } from './profile-store';
 import { mediaStorePlugin } from './media-store';
 import { PluginConfigStore } from './plugin-config';
-import { notesStorePlugin } from './notes-store';
+import { notesStorePlugin } from './notes-plugin';
 import { notesUiPlugin } from './notes-ui-plugin';
 import { WorkerSupervisor } from './worker-supervisor';
 
@@ -168,6 +168,8 @@ async function main(): Promise<void> {
     'notes.search': (params) => kernel.invoke('notes.search', params),
     'notes.links': (params) => kernel.invoke('notes.links', params),
     'notes.resolve': (params) => kernel.invoke('notes.resolve', params),
+    'notes.templates': (params) => kernel.invoke('notes.templates', params),
+    'notes.tasks': (params) => kernel.invoke('notes.tasks', params),
     'media.import': (params) => kernel.invoke('media.import', params),
     'media.list': (params) => kernel.invoke('media.list', params),
     'media.search': (params) => kernel.invoke('media.search', params),

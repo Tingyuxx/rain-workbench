@@ -1,6 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './styles.css';
+import './styles-editor.css';
+import './styles-pickers.css';
+import './styles-links.css';
+import './styles-features.css';
 
 const root = document.getElementById('root');
 

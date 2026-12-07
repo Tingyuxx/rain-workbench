@@ -2,10 +2,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  NotesStore,
-  notesStorePlugin,
-} from '../../apps/desktop-host/src/notes-store';
+import { NotesStore } from '../../apps/desktop-host/src/notes-store';
+import { notesStorePlugin } from '../../apps/desktop-host/src/notes-plugin';
 
 let tempDir: string;
 let store: NotesStore;
@@ -356,6 +354,8 @@ describe('notes store', () => {
       'notes.search',
       'notes.links',
       'notes.resolve',
+      'notes.templates',
+      'notes.tasks',
     ]);
 
     const created = (await handlers.get('notes.create')!({

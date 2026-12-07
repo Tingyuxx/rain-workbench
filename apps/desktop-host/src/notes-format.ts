@@ -7,6 +7,7 @@ export interface NoteSummary {
   created: string;
   updated: string;
   excerpt: string;
+  properties: Record<string, string>;
 }
 
 export interface Note extends NoteSummary {
@@ -35,6 +36,43 @@ const noteIdPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const knownMetaKeys = ['title', 'tags', 'created', 'updated'] as const;
+
+export const reservedMetaKeys = knownMetaKeys;
+
+export function isScalarMetaValue(
+  value: unknown,
+): value is string | number | boolean {
+  return (
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  );
+}
+
+const propertyKeyPattern = /^[\p{L}\p{N}_-]{1,40}$/u;
+
+export function isManagedPropertyKey(key: string): boolean {
+  return (
+    propertyKeyPattern.test(key) &&
+    !(reservedMetaKeys as readonly string[]).includes(key)
+  );
+}
+
+// 只暴露可安全编辑的标量属性；异常键、超长值、数组/对象保留在文件里但不进入 UI
+export function extractProperties(
+  meta: Record<string, unknown>,
+): Record<string, string> {
+  const properties: Record<string, string> = {};
+  for (const [key, value] of Object.entries(meta)) {
+    if (Object.keys(properties).length >= 50) break;
+    if (!isScalarMetaValue(value)) continue;
+    if (!isManagedPropertyKey(key)) continue;
+    const text = String(value);
+    if (text.length > 1000) continue;
+    properties[key] = text;
+  }
+  return properties;
+}
 
 export function isNoteId(id: unknown): id is string {
   return typeof id === 'string' && noteIdPattern.test(id);
