@@ -37,6 +37,14 @@ test('media library: import, edit, filter and delete', async () => {
     const cards = plugin.locator('[data-testid^="media-card-"]');
     await expect(cards).toHaveCount(1);
 
+    const cardThumb = cards.first().locator('img.media-thumb');
+    await expect(cardThumb).toHaveAttribute('src', /\/thumbs\/images\//);
+    await expect
+      .poll(() =>
+        cardThumb.evaluate((el) => (el as HTMLImageElement).naturalWidth),
+      )
+      .toBeGreaterThan(0);
+
     await plugin.getByTestId('media-search').fill('不存在');
     await expect(cards).toHaveCount(0);
     await expect(plugin.getByTestId('media-empty')).toBeVisible();

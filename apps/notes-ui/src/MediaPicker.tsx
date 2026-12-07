@@ -110,9 +110,23 @@ export function MediaPicker({ onClose, onInsert }: MediaPickerProps) {
                 onClick={() => onInsert(asset)}
               >
                 {asset.kind === 'video' ? (
-                  <span className="notes-picker-video">▶</span>
+                  <span className="notes-picker-video">
+                    {asset.thumbUrl ? (
+                      <img
+                        src={asset.thumbUrl}
+                        alt={asset.title}
+                        loading="lazy"
+                      />
+                    ) : (
+                      '▶'
+                    )}
+                  </span>
                 ) : (
-                  <img src={asset.url} alt={asset.title} loading="lazy" />
+                  <img
+                    src={asset.thumbUrl ?? asset.url}
+                    alt={asset.title}
+                    loading="lazy"
+                  />
                 )}
                 <strong>{asset.title}</strong>
                 <small>{formatSize(asset.size)}</small>

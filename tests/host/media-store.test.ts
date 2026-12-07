@@ -168,4 +168,128 @@ describe('media store', () => {
     expect(await store.list()).toEqual([]);
     await expect(fs.stat(file)).rejects.toThrow();
   });
+
+  it('stores thumbnail and duration on import', async () => {
+    const thumb = `data:image/jpeg;base64,${Buffer.from('fake-thumb').toString('base64')}`;
+    const asset = await store.import({
+      kind: 'video',
+      name: '片段.mp4',
+      mime: 'video/mp4',
+      data: Buffer.from('fake video').toString('base64'),
+      thumb,
+      duration: 2.5,
+    });
+
+    expect(asset.thumbUrl).toMatch(
+      /^workbench-media:\/\/asset\/thumbs\/videos\/.+\.jpg$/,
+    );
+    expect(asset.duration).toBe(2.5);
+    const relative = decodeURIComponent(asset.thumbUrl!.split('/asset/')[1]);
+    expect(
+      (await fs.stat(path.join(store.dataDir, relative))).size,
+    ).toBeGreaterThan(0);
+
+    const [listed] = await store.list('video');
+    expect(listed.thumbUrl).toBe(asset.thumbUrl);
+    expect(listed.duration).toBe(2.5);
+  });
+
+  it('imports without a thumbnail', async () => {
+    const asset = await store.import({
+      kind: 'image',
+      name: 'a.png',
+      mime: 'image/png',
+      data: pngBase64,
+    });
+    expect(asset.thumbUrl).toBeUndefined();
+    expect(asset.duration).toBeUndefined();
+  });
+
+  it('removes the thumbnail when deleting', async () => {
+    const thumb = `data:image/jpeg;base64,${Buffer.from('fake-thumb').toString('base64')}`;
+    const asset = await store.import({
+      kind: 'image',
+      name: 'a.png',
+      mime: 'image/png',
+      data: pngBase64,
+      thumb,
+    });
+    const relative = decodeURIComponent(asset.thumbUrl!.split('/asset/')[1]);
+    const thumbFile = path.join(store.dataDir, relative);
+    expect((await fs.stat(thumbFile)).isFile()).toBe(true);
+
+    await store.delete(asset.id);
+    await expect(fs.stat(thumbFile)).rejects.toThrow();
+  });
+
+  it('migrates a legacy database without thumbnail columns', async () => {
+    const legacyDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'workbench-media-legacy-'),
+    );
+    const legacy = new MediaStore(legacyDir, path.join(legacyDir, 'notes'));
+    try {
+      const sqlite = process.getBuiltinModule(
+        'node:sqlite',
+      ) as typeof import('node:sqlite');
+      await fs.mkdir(path.join(legacyDir, 'media'), { recursive: true });
+      const db = new sqlite.DatabaseSync(
+        path.join(legacyDir, 'media', 'media.db'),
+      );
+      db.exec(`
+        CREATE TABLE assets (
+          id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL,
+          title TEXT NOT NULL,
+          original_name TEXT NOT NULL,
+          relative_path TEXT NOT NULL UNIQUE,
+          mime TEXT NOT NULL,
+          size INTEGER NOT NULL,
+          sha256 TEXT NOT NULL,
+          created TEXT NOT NULL,
+          tags TEXT NOT NULL DEFAULT '[]',
+          favorite INTEGER NOT NULL DEFAULT 0
+        );
+      `);
+      // 迁移前就存在的旧行，用于验证空列能正确读出
+      db.prepare(
+        `INSERT INTO assets
+          (id, kind, title, original_name, relative_path, mime, size, sha256, created, tags, favorite)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        'legacy-image',
+        'image',
+        '旧图',
+        'old.png',
+        'images/2020/01/old.png',
+        'image/png',
+        1,
+        'legacy-sha',
+        '2020-01-01T00:00:00.000Z',
+        '[]',
+        0,
+      );
+      db.close();
+
+      await legacy.init();
+      const legacyRows = await legacy.list('image');
+      expect(legacyRows).toHaveLength(1);
+      expect(legacyRows[0].thumbUrl).toBeUndefined();
+      expect(legacyRows[0].duration).toBeUndefined();
+
+      const thumb = `data:image/jpeg;base64,${Buffer.from('fake-thumb').toString('base64')}`;
+      const asset = await legacy.import({
+        kind: 'image',
+        name: 'a.png',
+        mime: 'image/png',
+        data: pngBase64,
+        thumb,
+        duration: 1,
+      });
+      expect(asset.thumbUrl).toBeDefined();
+      expect(asset.duration).toBe(1);
+    } finally {
+      legacy.close();
+      await fs.rm(legacyDir, { recursive: true, force: true });
+    }
+  });
 });

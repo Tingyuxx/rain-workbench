@@ -32,6 +32,15 @@ test('video library: import, play, seek, range and delete', async () => {
     const cards = plugin.locator('[data-testid^="media-card-"]');
     await expect(cards).toHaveCount(1);
 
+    const cardThumb = cards.first().locator('img.media-thumb');
+    await expect(cardThumb).toHaveAttribute('src', /\/thumbs\/videos\//);
+    await expect(cards.first().locator('.media-duration')).toBeVisible();
+    await expect
+      .poll(() =>
+        cardThumb.evaluate((el) => (el as HTMLImageElement).naturalWidth),
+      )
+      .toBeGreaterThan(0);
+
     await cards.first().click();
     const video = plugin.getByTestId('media-detail-video');
     await expect(video).toBeVisible();

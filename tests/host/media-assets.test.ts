@@ -34,6 +34,13 @@ describe('media asset resolution', () => {
     );
   });
 
+  it('resolves thumbnail files under the media root', () => {
+    const url = 'workbench-media://asset/thumbs/videos/abc.jpg';
+    expect(resolveMediaFile(root, url)).toBe(
+      path.join(root, 'thumbs/videos/abc.jpg'),
+    );
+  });
+
   it('rejects traversal, wrong host and non-media files', () => {
     expect(
       resolveMediaFile(root, 'workbench-media://asset/%2e%2e%2fsecret.mp4'),

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { MediaDetail } from './MediaDetail';
 import { invoke } from './rpc';
+import { createThumbnail } from './thumbnails';
 import type { MediaAsset, MediaKind } from './types';
 
 const kind: MediaKind =
@@ -36,16 +37,27 @@ function formatDuration(seconds: number): string {
 }
 
 function VideoPreview({ asset }: { asset: MediaAsset }) {
-  const [duration, setDuration] = useState(0);
+  const [duration, setDuration] = useState(asset.duration ?? 0);
   return (
     <span className="media-video-thumb">
-      <video
-        src={asset.url}
-        preload="metadata"
-        muted
-        playsInline
-        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-      />
+      {asset.thumbUrl ? (
+        <img
+          className="media-thumb"
+          src={asset.thumbUrl}
+          alt={asset.title}
+          loading="lazy"
+        />
+      ) : (
+        <video
+          src={asset.url}
+          preload="metadata"
+          muted
+          playsInline
+          onLoadedMetadata={(event) =>
+            setDuration(event.currentTarget.duration)
+          }
+        />
+      )}
       <span className="media-play">▶</span>
       {duration > 0 && (
         <span className="media-duration">{formatDuration(duration)}</span>
@@ -138,11 +150,19 @@ export default function App() {
     for (const file of mediaFiles) {
       setStatus(`正在导入 ${file.name}…`);
       try {
+        const data = await readFile(file);
+        const thumbnail = await createThumbnail(
+          file,
+          kind,
+          kind === 'image' ? data : undefined,
+        );
         await invoke('media.import', {
           kind,
           name: file.name,
           mime: file.type || (isVideo ? 'video/mp4' : 'image/png'),
-          data: await readFile(file),
+          data,
+          thumb: thumbnail.thumb,
+          duration: thumbnail.duration,
         });
         imported += 1;
       } catch (importError) {
@@ -289,7 +309,7 @@ export default function App() {
               ) : (
                 <img
                   className="media-thumb"
-                  src={asset.url}
+                  src={asset.thumbUrl ?? asset.url}
                   alt={asset.title}
                   loading="lazy"
                 />

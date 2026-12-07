@@ -2,29 +2,24 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Context } from 'cordis';
-import { z } from 'zod';
 import type { KernelPluginConfig } from '@workbench/kernel';
-
-export type MediaKind = 'image' | 'video';
-
-export interface MediaAsset {
-  id: string;
-  kind: MediaKind;
-  title: string;
-  originalName: string;
-  mime: string;
-  size: number;
-  sha256: string;
-  created: string;
-  tags: string[];
-  favorite: boolean;
-  url: string;
-}
-
-export interface MediaUsageNote {
-  id: string;
-  title: string;
-}
+import {
+  assetUrl,
+  deleteSchema,
+  importSchema,
+  listSchema,
+  mediaExtensions,
+  normalizeTags,
+  parseTags,
+  rowToAsset,
+  safeFilename,
+  searchSchema,
+  updateSchema,
+  type AssetRow,
+  type MediaAsset,
+  type MediaKind,
+  type MediaUsageNote,
+} from './media-format';
 
 // 通过运行时内置模块加载，避免打包器把 node:sqlite 改写成第三方 sqlite
 const sqlite = process.getBuiltinModule(
@@ -33,129 +28,7 @@ const sqlite = process.getBuiltinModule(
 type SqliteDatabase = InstanceType<typeof sqlite.DatabaseSync>;
 
 const MAX_BYTES = 200 * 1024 * 1024;
-
-const extensions: Record<string, string> = {
-  'image/png': '.png',
-  'image/jpeg': '.jpg',
-  'image/webp': '.webp',
-  'image/gif': '.gif',
-  'image/avif': '.avif',
-  'video/mp4': '.mp4',
-  'video/webm': '.webm',
-  'video/quicktime': '.mov',
-  'video/ogg': '.ogv',
-  'video/x-m4v': '.m4v',
-};
-
-const importSchema = z.object({
-  kind: z.enum(['image', 'video']),
-  name: z.string().min(1).max(200),
-  mime: z.string().min(1).max(100),
-  title: z.string().max(200).optional(),
-  data: z.string().min(1),
-});
-
-const listSchema = z.object({
-  kind: z.enum(['image', 'video']).optional(),
-});
-
-const searchSchema = z.object({
-  kind: z.enum(['image', 'video']).optional(),
-  query: z.string().max(200).optional(),
-  tag: z.string().max(40).optional(),
-  favorite: z.boolean().optional(),
-});
-
-const updateSchema = z.object({
-  id: z.string().min(1).max(64),
-  title: z.string().max(200).optional(),
-  tags: z.array(z.string().max(40)).max(20).optional(),
-  favorite: z.boolean().optional(),
-});
-
-const deleteSchema = z.object({
-  id: z.string().min(1).max(64),
-  force: z.boolean().optional(),
-});
-
-interface AssetRow {
-  id: string;
-  kind: MediaKind;
-  title: string;
-  original_name: string;
-  relative_path: string;
-  mime: string;
-  size: number;
-  sha256: string;
-  created: string;
-  tags: string;
-  favorite: number;
-}
-
-function assetUrl(relativePath: string): string {
-  const segments = relativePath
-    .split(/[\\/]/)
-    .filter(Boolean)
-    .map((segment) => encodeURIComponent(segment));
-  return `workbench-media://asset/${segments.join('/')}`;
-}
-
-function safeFilename(name: string, extension: string): string {
-  const forbidden = '\\/:*?"<>|';
-  const base = path
-    .basename(name, path.extname(name))
-    .split('')
-    .filter((char) => {
-      const code = char.codePointAt(0) ?? 0;
-      return code >= 32 && !forbidden.includes(char);
-    })
-    .join('')
-    .replace(/[. ]+$/g, '')
-    .trim()
-    .slice(0, 60);
-  return `${base || 'media'}${extension}`;
-}
-
-function normalizeTags(tags: string[]): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const tag of tags) {
-    const value = tag.trim().slice(0, 40);
-    const key = value.toLowerCase();
-    if (!value || seen.has(key)) continue;
-    seen.add(key);
-    result.push(value);
-    if (result.length >= 20) break;
-  }
-  return result;
-}
-
-function parseTags(value: string | null | undefined): string[] {
-  if (!value) return [];
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((tag): tag is string => typeof tag === 'string');
-  } catch {
-    return [];
-  }
-}
-
-function rowToAsset(row: AssetRow): MediaAsset {
-  return {
-    id: row.id,
-    kind: row.kind,
-    title: row.title,
-    originalName: row.original_name,
-    mime: row.mime,
-    size: row.size,
-    sha256: row.sha256,
-    created: row.created,
-    tags: parseTags(row.tags),
-    favorite: row.favorite === 1,
-    url: assetUrl(row.relative_path),
-  };
-}
+const MAX_THUMB_BYTES = 5 * 1024 * 1024;
 
 export class MediaStore {
   private readonly root: string;
@@ -177,6 +50,12 @@ export class MediaStore {
     if (this.db) return;
     await fs.mkdir(path.join(this.root, 'images'), { recursive: true });
     await fs.mkdir(path.join(this.root, 'videos'), { recursive: true });
+    await fs.mkdir(path.join(this.root, 'thumbs', 'images'), {
+      recursive: true,
+    });
+    await fs.mkdir(path.join(this.root, 'thumbs', 'videos'), {
+      recursive: true,
+    });
 
     const db = new sqlite.DatabaseSync(path.join(this.root, 'media.db'));
     db.exec(`
@@ -191,7 +70,9 @@ export class MediaStore {
         sha256 TEXT NOT NULL,
         created TEXT NOT NULL,
         tags TEXT NOT NULL DEFAULT '[]',
-        favorite INTEGER NOT NULL DEFAULT 0
+        favorite INTEGER NOT NULL DEFAULT 0,
+        thumb_path TEXT,
+        duration REAL
       );
       CREATE INDEX IF NOT EXISTS idx_assets_sha ON assets(sha256);
       CREATE INDEX IF NOT EXISTS idx_assets_kind ON assets(kind);
@@ -207,6 +88,12 @@ export class MediaStore {
       db.exec(
         'ALTER TABLE assets ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0',
       );
+    }
+    if (!columns.some((column) => column.name === 'thumb_path')) {
+      db.exec('ALTER TABLE assets ADD COLUMN thumb_path TEXT');
+    }
+    if (!columns.some((column) => column.name === 'duration')) {
+      db.exec('ALTER TABLE assets ADD COLUMN duration REAL');
     }
 
     this.db = db;
@@ -228,11 +115,13 @@ export class MediaStore {
     mime: string;
     title?: string;
     data: string;
+    thumb?: string;
+    duration?: number;
   }): Promise<MediaAsset> {
     await this.init();
 
     const mime = input.mime.toLowerCase();
-    const extension = extensions[mime];
+    const extension = mediaExtensions[mime];
     if (!extension) throw new Error(`不支持的媒体类型：${input.mime}`);
     if (!mime.startsWith(`${input.kind}/`)) {
       throw new Error(`媒体类型与分类不匹配：${input.kind} / ${input.mime}`);
@@ -262,6 +151,14 @@ export class MediaStore {
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, bytes);
 
+    const thumbPath = await this.writeThumb(input.kind, id, input.thumb);
+    const duration =
+      typeof input.duration === 'number' &&
+      Number.isFinite(input.duration) &&
+      input.duration > 0
+        ? input.duration
+        : null;
+
     const title =
       input.title?.trim() ||
       path.basename(input.name, path.extname(input.name)).trim() ||
@@ -270,8 +167,8 @@ export class MediaStore {
 
     db.prepare(
       `INSERT INTO assets
-        (id, kind, title, original_name, relative_path, mime, size, sha256, created, tags, favorite)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, kind, title, original_name, relative_path, mime, size, sha256, created, tags, favorite, thumb_path, duration)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.kind,
@@ -284,21 +181,53 @@ export class MediaStore {
       created,
       '[]',
       0,
+      thumbPath,
+      duration,
     );
 
-    return {
+    return rowToAsset({
       id,
       kind: input.kind,
       title,
-      originalName: input.name,
+      original_name: input.name,
+      relative_path: relative,
       mime,
       size: bytes.length,
       sha256,
       created,
-      tags: [],
-      favorite: false,
-      url: assetUrl(relative),
-    };
+      tags: '[]',
+      favorite: 0,
+      thumb_path: thumbPath,
+      duration,
+    });
+  }
+
+  private async writeThumb(
+    kind: MediaKind,
+    id: string,
+    thumb?: string,
+  ): Promise<string | null> {
+    if (!thumb) return null;
+    try {
+      const base64 = thumb.replace(/^data:[^;]+;base64,/, '');
+      const bytes = Buffer.from(base64, 'base64');
+      if (bytes.length === 0 || bytes.length > MAX_THUMB_BYTES) {
+        console.warn('[media-store] 忽略了无效缩略图');
+        return null;
+      }
+      const relative = path.join(
+        'thumbs',
+        kind === 'image' ? 'images' : 'videos',
+        `${id}.jpg`,
+      );
+      const file = path.join(this.root, relative);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, bytes);
+      return relative;
+    } catch (error) {
+      console.warn('[media-store] 缩略图写入失败:', error);
+      return null;
+    }
   }
 
   async list(kind?: MediaKind): Promise<MediaAsset[]> {
@@ -428,7 +357,15 @@ export class MediaStore {
     }
 
     db.prepare('DELETE FROM assets WHERE id = ?').run(id);
-    await fs.rm(path.join(this.root, row.relative_path), { force: true });
+    // 逐个删除文件并各自兜底，单个文件占用不应阻断另一个的清理
+    for (const relative of [row.relative_path, row.thumb_path]) {
+      if (!relative) continue;
+      await fs.rm(path.join(this.root, relative), { force: true }).catch(
+        (error) => {
+          console.warn(`[media-store] 删除文件失败 ${relative}:`, error);
+        },
+      );
+    }
   }
 }
 

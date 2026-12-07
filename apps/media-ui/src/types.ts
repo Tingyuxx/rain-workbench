@@ -12,6 +12,8 @@ export interface MediaAsset {
   tags: string[];
   favorite: boolean;
   url: string;
+  thumbUrl?: string;
+  duration?: number;
 }
 
 export interface MediaUsageNote {

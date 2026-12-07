@@ -15,6 +15,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 - 侧边栏：工作台 / 笔记 / 图片 / 视频 / 插件 / 设置，可收起为图标栏
 - 笔记：本地 Markdown、WYSIWYG（Milkdown Crepe）、标签、搜索、自动保存、`[[双链]]`、反向链接、大纲
 - 图片库 / 视频库：导入、网格、搜索、标签、收藏、详情编辑、视频播放与拖动、删除引用检查
+- 媒体缩略图：导入时生成图片/视频小图，网格与笔记选择器使用；视频卡显示封面与时长
 - 笔记与媒体：从媒体库插入图片/视频、视频卡片预览、粘贴截图自动入库
 - 应用更新：electron-updater，安装版启动自动检查 GitHub Release
 
@@ -48,6 +49,8 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
   data/media-store/media/
     images/YYYY/MM/<uuid>-<原名>.<ext>
     videos/YYYY/MM/<uuid>-<原名>.<ext>
+    thumbs/images/<uuid>.jpg                 # 图片缩略图
+    thumbs/videos/<uuid>.jpg                 # 视频封面
     media.db                                # SQLite 媒体索引
 ```
 
@@ -111,10 +114,10 @@ c7e0427 docs: 调研开源媒体库并给出图片/视频方案
 ### 媒体库
 
 1. **导出笔记时打包引用媒体**（规格 M3 剩余项）——否则离开工作台后媒体断链。
-2. **缩略图**——现在网格直接加载原图，图片/视频多时会慢；可评估 `sharp` 或 Canvas。
-3. **大文件流式导入**——现在 base64 上限 200MB。
-4. **bundle 目录改名**：`bundles/media-poc` → `bundles/media`，并处理旧 profile 的启用状态。
-5. 视频全格式：目前只保证 Chromium 能播放的 MP4/WebM 等；MKV/HEVC 需转码。
+2. **大文件流式导入**——现在 base64 上限 200MB。
+3. **bundle 目录改名**：`bundles/media-poc` → `bundles/media`，并处理旧 profile 的启用状态。
+4. 视频全格式：目前只保证 Chromium 能播放的 MP4/WebM 等；MKV/HEVC 需转码。
+5. 缩略图旧资产回填：现只对新导入生成；以后若有大量旧媒体可加一次性重建。
 
 ### 笔记（Obsidian 调研建议）
 
@@ -139,6 +142,7 @@ c7e0427 docs: 调研开源媒体库并给出图片/视频方案
 9. **自动保存防抖**：Crepe 的 `markdownUpdated` 有约 200ms 防抖；笔记切换/点击链接前通过 `editorRef.flush()` 主动取最新 Markdown。
 10. **发布耗时**：云端约 2 分钟，其中打包约 1 分钟；安装包约 115MB，压缩 Electron 本体是主要成本。
 11. **Playwright 与 pnpm shim**：含中文的路径下，`pnpm` 生成的 `.bin/playwright` shim 会让 Playwright 出现双模块实例，测试加载即报 `No tests found`。`test:e2e` 已改为 `node node_modules/@playwright/test/cli.js test` 绕过，不要改回 `playwright test`。
+12. **视频缩略图依赖 blob**：导入时用 `<video>` 抓帧需要 blob URL，插件页 CSP 的 `media-src` 必须保留 `blob:`，否则视频导入没有封面（图片走 data URL，不需要 `img-src blob:`）。
 
 ## 九、接手检查清单
 

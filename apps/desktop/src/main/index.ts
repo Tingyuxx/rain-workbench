@@ -241,7 +241,7 @@ function registerPluginProtocol(): void {
       const headers = new Headers(response.headers);
       headers.set(
         'Content-Security-Policy',
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: workbench-media:; media-src workbench-media:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'",
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: workbench-media:; media-src workbench-media: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'",
       );
       const contentType =
         pluginContentTypes[path.extname(filePath).toLowerCase()];
