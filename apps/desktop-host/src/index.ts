@@ -24,6 +24,7 @@ import {
   toggleBundle,
   togglePlugin,
 } from './profile-store';
+import { habitsStorePlugin } from './habits-plugin';
 import { mediaStorePlugin } from './media-store';
 import { navigationStorePlugin } from './navigation-plugin';
 import { PluginConfigStore } from './plugin-config';
@@ -36,6 +37,7 @@ const pluginRegistry: Record<string, KernelPlugin> = {
   '@workbench/plugin-notes-ui': notesUiPlugin,
   '@workbench/plugin-media-store': mediaStorePlugin,
   '@workbench/plugin-nav-store': navigationStorePlugin,
+  '@workbench/plugin-habits-store': habitsStorePlugin,
 };
 
 const toggleSchema = z.object({
@@ -198,6 +200,15 @@ async function main(): Promise<void> {
     'nav.checkLinks': (params) => kernel.invoke('nav.checkLinks', params),
     'nav.fetchIconPack': (params) =>
       kernel.invoke('nav.fetchIconPack', params),
+
+    'habits.state': (params) => kernel.invoke('habits.state', params),
+    'habits.saveHabit': (params) => kernel.invoke('habits.saveHabit', params),
+    'habits.deleteHabit': (params) =>
+      kernel.invoke('habits.deleteHabit', params),
+    'habits.setHabitStatus': (params) =>
+      kernel.invoke('habits.setHabitStatus', params),
+    'habits.checkIn': (params) => kernel.invoke('habits.checkIn', params),
+    'habits.uncheck': (params) => kernel.invoke('habits.uncheck', params),
 
     'bundle.list': () => {
       const profile = readProfile(profileDir, bundleIds);

@@ -16,6 +16,8 @@
     "apps/shared-ui/src/**/*.tsx",
     "apps/navigation-ui/src/**/*.ts",
     "apps/navigation-ui/src/**/*.tsx",
+    "apps/habits-ui/src/**/*.ts",
+    "apps/habits-ui/src/**/*.tsx",
     "packages/shared/src/**/*.ts",
     "tests/web/**/*.ts"
   ]

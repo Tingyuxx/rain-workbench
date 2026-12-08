@@ -14,6 +14,7 @@ export default tseslint.config(
       'apps/desktop/resources/plugins/media-images/**',
       'apps/desktop/resources/plugins/media-videos/**',
       'apps/desktop/resources/plugins/navigation-ui/**',
+      'apps/desktop/resources/plugins/habits-ui/**',
     ],
   },
   js.configs.recommended,

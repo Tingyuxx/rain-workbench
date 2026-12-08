@@ -1,0 +1,16 @@
+- insert:
+    - id: habits-store
+      name: "@workbench/plugin-habits-store"
+    - id: habits-ui
+      name: "@workbench/plugin-habits-ui"
+      ui:
+        entry: index.html
+        title: 打卡
+        slot: sidebar
+        methods:
+          - habits.state
+          - habits.saveHabit
+          - habits.deleteHabit
+          - habits.setHabitStatus
+          - habits.checkIn
+          - habits.uncheck

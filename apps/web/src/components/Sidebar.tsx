@@ -1,4 +1,5 @@
 import {
+  CalendarCheck,
   CircleCheck,
   Clapperboard,
   Compass,
@@ -27,6 +28,7 @@ const PLUGIN_NAV_ICONS: Record<string, LucideIcon> = {
   'media-images': ImageIcon,
   'media-videos': Clapperboard,
   'navigation-ui': Compass,
+  'habits-ui': CalendarCheck,
 };
 
 // 侧边栏入口的固定顺序，避免受 bundle 目录名字母序影响
@@ -35,6 +37,7 @@ const PLUGIN_NAV_ORDER = [
   'media-images',
   'media-videos',
   'navigation-ui',
+  'habits-ui',
 ];
 
 function pluginNavRank(id: string): number {

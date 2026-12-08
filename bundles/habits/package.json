@@ -1,0 +1,11 @@
+{
+  "name": "@workbench/bundle-habits",
+  "version": "0.1.0",
+  "private": true,
+  "description": "打卡",
+  "workbench": {
+    "bundle": {
+      "patch": "workbench.patch.yml"
+    }
+  }
+}

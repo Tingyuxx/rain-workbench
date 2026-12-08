@@ -5,6 +5,7 @@ import {
   Clock3,
   Compass,
   Image as ImageIcon,
+  ListChecks,
 } from 'lucide-react';
 import type { RpcResult } from '../types';
 import { Card } from './ui';
@@ -39,6 +40,19 @@ interface MediaAssetView {
   id: string;
   kind: 'image' | 'video';
   title: string;
+}
+
+interface HabitViewItem {
+  id: string;
+  name: string;
+  todayDue: boolean;
+  todayDone: boolean;
+}
+
+interface HabitSummary {
+  due: number;
+  done: number;
+  pending: { id: string; name: string }[];
 }
 
 function relativeTime(value: string): string {
@@ -76,18 +90,30 @@ export function TodayOverview({
   const [notes, setNotes] = useState<NoteSummaryView[]>([]);
   const [links, setLinks] = useState<NavLinkView[]>([]);
   const [media, setMedia] = useState<MediaAssetView[]>([]);
+  const [habitSummary, setHabitSummary] = useState<HabitSummary>({
+    due: 0,
+    done: 0,
+    pending: [],
+  });
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [taskResult, noteResult, navResult, imageResult, videoResult] =
-      await Promise.all([
-        call<{ tasks: NoteTaskView[] }>('notes.tasks', { action: 'list' }),
-        call<{ notes: NoteSummaryView[] }>('notes.list'),
-        call<{ links: NavLinkView[] }>('nav.state'),
-        call<{ assets: MediaAssetView[] }>('media.list', { kind: 'image' }),
-        call<{ assets: MediaAssetView[] }>('media.list', { kind: 'video' }),
-      ]);
+    const [
+      taskResult,
+      noteResult,
+      navResult,
+      imageResult,
+      videoResult,
+      habitResult,
+    ] = await Promise.all([
+      call<{ tasks: NoteTaskView[] }>('notes.tasks', { action: 'list' }),
+      call<{ notes: NoteSummaryView[] }>('notes.list'),
+      call<{ links: NavLinkView[] }>('nav.state'),
+      call<{ assets: MediaAssetView[] }>('media.list', { kind: 'image' }),
+      call<{ assets: MediaAssetView[] }>('media.list', { kind: 'video' }),
+      call<{ habits: HabitViewItem[] }>('habits.state'),
+    ]);
 
     setTasks(
       (taskResult?.tasks ?? []).filter((task) => !task.done).slice(0, 5),
@@ -100,6 +126,18 @@ export function TodayOverview({
         5,
       ),
     );
+
+    const dueHabits = (habitResult?.habits ?? []).filter(
+      (habit) => habit.todayDue,
+    );
+    setHabitSummary({
+      due: dueHabits.length,
+      done: dueHabits.filter((habit) => habit.todayDone).length,
+      pending: dueHabits
+        .filter((habit) => !habit.todayDone)
+        .slice(0, 3)
+        .map((habit) => ({ id: habit.id, name: habit.name })),
+    });
     setLoading(false);
   }, []);
 
@@ -227,6 +265,38 @@ export function TodayOverview({
         >
           <ImageIcon size={13} />
           打开媒体库
+        </button>
+      </Card>
+
+      <Card
+        title="今日打卡"
+        extra={`${habitSummary.done} / ${habitSummary.due} 项`}
+        className="today-card"
+      >
+        {habitSummary.due === 0 ? (
+          <p className="today-empty">今天没有需要打卡的项</p>
+        ) : habitSummary.pending.length === 0 ? (
+          <p className="today-empty">今日打卡已全部完成</p>
+        ) : (
+          <ul className="today-list">
+            {habitSummary.pending.map((habit) => (
+              <li key={habit.id}>
+                <button onClick={() => onOpenPlugin('habits-ui')}>
+                  <span className="today-site">
+                    <ListChecks size={15} />
+                    <span className="today-task-text">{habit.name}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <button
+          className="today-more"
+          onClick={() => onOpenPlugin('habits-ui')}
+        >
+          <ListChecks size={13} />
+          打开打卡
         </button>
       </Card>
     </div>

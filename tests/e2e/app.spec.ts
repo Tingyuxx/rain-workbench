@@ -38,6 +38,7 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
       'nav-plugin-media-images',
       'nav-plugin-media-videos',
       'nav-plugin-navigation-ui',
+      'nav-plugin-habits-ui',
       'nav-settings',
     ]);
     await window.getByTestId('nav-plugin-notes-ui').click();
