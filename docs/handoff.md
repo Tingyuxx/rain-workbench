@@ -1,8 +1,8 @@
 # 项目交接
 
-- 最后更新：2026-12-07
-- 对应版本：`v2026.12.07.3`（package `2026.12.7-3`）
-- 对应提交：`76777bd`
+- 最后更新：2026-12-08
+- 对应版本：`v2026.12.08.1`（package `2026.12.8-1`）
+- 对应提交：`f85a196`
 - 仓库：<https://github.com/Tingyuxx/rain-workbench>（公开）
 
 ## 一、当前状态
@@ -125,6 +125,11 @@ pnpm package:win                                                           # 改
 ## 六、最近提交
 
 ```text
+f85a196 chore(release): v2026.12.08.1
+9c132bf feat(habits): 自定义打卡、热力图与首页今日打卡
+bc75a5a docs: 补今日概览变更记录与后续路线图
+1a2bb12 feat(workbench): 首页今日概览
+0e11c8c feat(navigation): 支持本地程序、文件夹与文件
 80f4e08 chore(release): v2026.12.07.2
 63626bc fix(notes): 看板键盘编辑与失败回写修正
 e3fc6f7 feat(notes): 看板卡片内联改分组值与拖拽换列
