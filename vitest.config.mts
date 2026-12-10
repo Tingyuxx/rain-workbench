@@ -14,5 +14,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
+    // 复用 worker，省掉每文件 ~600ms 的进程启动；测试之间不共享持久状态
+    pool: 'forks',
+    isolate: false,
   },
 });

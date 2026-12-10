@@ -17,6 +17,7 @@
 - 内部整理：拆分导航/媒体 UI 组件、去重宿主调用、Playwright 增加重试与 trace（无行为变化）
 - 安全加固：生产页面与插件页收紧 CSP，自定义协议校验 Origin；宿主按 bundle 校验插件可调用的方法
 - 启动优化：窗口先于宿主创建；按 profile 隔离单实例锁，双开不再互相影响
+- 开发提速：构建与类型检查并行、ESLint/tsc 缓存、Vitest 复用 worker；新增 `pnpm check`/`pnpm gate` 与免构建 E2E 脚本（无产品行为变化）
 - CI：增加 E2E 冒烟；Release 打包前重跑类型、lint 与单测门禁
 
 ### 修复

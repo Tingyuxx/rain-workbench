@@ -32,11 +32,14 @@ Windows 个人自用的「功能聚合型」桌面工作台。技术路线：Ele
 pnpm install
 pnpm dev
 pnpm build
+pnpm check
 pnpm typecheck:host
 pnpm typecheck:web
 pnpm lint
 pnpm test --run
 pnpm test:e2e
+pnpm test:e2e:run
+pnpm gate
 pnpm package:win
 node scripts/next-version.mjs
 pnpm release
@@ -44,9 +47,9 @@ pnpm release
 
 ## 开发约定（oil-dev）
 
-- 快测：`pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run`
-- 重测：`pnpm test:e2e`
-- 门禁：`pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run && pnpm build && pnpm test:e2e`
+- 快测：`pnpm check`（typecheck host/web、lint、test 并行；tsc/eslint 有本地缓存）
+- 重测：`pnpm test:e2e`（含构建）；已构建过可用 `pnpm test:e2e:run` 免构建
+- 门禁：`pnpm gate`（`pnpm check` + `pnpm build` + 全量 E2E）
 - 高风险：`packages/boot/kernel/**`、`packages/boot/app-boot/**`、`packages/host/ipc/**`、`packages/host/storage/**`、`packages/shared/**`、`apps/desktop/**`、`apps/desktop-host/**`、打包配置
 - 禁改：`node_modules/`、`dist/`、`release/`、各包 `dist/`
 - 重构建：`apps/desktop/**`、`apps/desktop-host/**`、`apps/web/**`
