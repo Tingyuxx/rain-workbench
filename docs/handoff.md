@@ -131,6 +131,9 @@ pnpm package:win                                                           # 改
 ## 六、最近提交
 
 ```text
+6ba561d feat(finance): 个人资产管理与记账功能
+c14b60a feat(habits): 重做为清爽卡片今日清单并新增月报
+3cd4ebb docs: 交接更新至 v2026.12.08.1
 f85a196 chore(release): v2026.12.08.1
 9c132bf feat(habits): 自定义打卡、热力图与首页今日打卡
 bc75a5a docs: 补今日概览变更记录与后续路线图
