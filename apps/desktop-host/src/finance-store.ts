@@ -10,6 +10,7 @@ import {
   listAccounts,
   listCategories,
   netWorthAt,
+  netWorthSeries,
   saveAccount,
   saveCategory,
 } from './finance-accounts';
@@ -127,6 +128,10 @@ export class FinanceStore {
 
   netWorthAt(dateKey: string) {
     return netWorthAt(this.database(), dateKey);
+  }
+
+  netWorthSeries(dateKeys: string[]) {
+    return netWorthSeries(this.database(), dateKeys);
   }
 
   createImportBatch(source?: string) {

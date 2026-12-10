@@ -37,7 +37,12 @@ export async function batchMedia(
       ? await store.usageMany(ids)
       : null;
   const blocked: BatchResult['blocked'] = [];
-  let updated = 0;
+  const updates: Array<{
+    id: string;
+    tags: string[];
+    favorite: boolean;
+  }> = [];
+  const deleting: string[] = [];
 
   for (const id of ids) {
     const asset = byId.get(id);
@@ -49,8 +54,7 @@ export async function batchMedia(
         blocked.push({ id, notes: used.length });
         continue;
       }
-      await store.delete(id, input.force ?? false, true);
-      updated += 1;
+      deleting.push(id);
       continue;
     }
 
@@ -72,9 +76,13 @@ export async function batchMedia(
       tags.some((item, index) => item !== asset.tags[index]);
     if (!tagsChanged && favorite === asset.favorite) continue;
 
-    await store.update({ id, tags, favorite });
-    updated += 1;
+    updates.push({ id, tags, favorite });
   }
 
-  return { updated, blocked };
+  // 标签/收藏整批更新一次事务，删除的数据库行也在同一事务内清理
+  const updated =
+    updates.length > 0 ? await store.updateMany(updates) : 0;
+  const removed = deleting.length > 0 ? await store.deleteMany(deleting) : 0;
+
+  return { updated: updated + removed, blocked };
 }

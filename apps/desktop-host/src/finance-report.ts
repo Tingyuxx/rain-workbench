@@ -124,15 +124,31 @@ export function buildNetWorthTrend(
   todayKey: string,
   months = 6,
 ): NetWorthPoint[] {
-  const points: NetWorthPoint[] = [];
+  return buildNetWorthTrendWith(
+    (dateKeys) => dateKeys.map(netWorthAt),
+    todayKey,
+    months,
+  );
+}
+
+/**
+ * 批量版本：一次拿到所有月初/月末的净资产，适合用单条 SQL 聚合。
+ */
+export function buildNetWorthTrendWith(
+  netWorthSeries: (dateKeys: string[]) => number[],
+  todayKey: string,
+  months = 6,
+): NetWorthPoint[] {
   const current = currentMonthKey(todayKey);
+  const points: Array<{ month: string; end: string }> = [];
   for (let offset = months - 1; offset >= 0; offset -= 1) {
     const month = shiftMonthKey(current, -offset);
     const end = monthEndDate(month);
-    points.push({
-      month,
-      netWorthMinor: netWorthAt(end > todayKey ? todayKey : end),
-    });
+    points.push({ month, end: end > todayKey ? todayKey : end });
   }
-  return points;
+  const values = netWorthSeries(points.map((point) => point.end));
+  return points.map((point, index) => ({
+    month: point.month,
+    netWorthMinor: values[index] ?? 0,
+  }));
 }

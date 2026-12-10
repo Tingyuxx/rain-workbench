@@ -30,6 +30,7 @@ import { habitsStorePlugin } from './habits-plugin';
 import { mediaStorePlugin } from './media-store';
 import { navigationStorePlugin } from './navigation-plugin';
 import { PluginConfigStore } from './plugin-config';
+import { filterUiMethods } from './plugin-auth';
 import { notesStorePlugin } from './notes-plugin';
 import { notesUiPlugin } from './notes-ui-plugin';
 import { WorkerSupervisor } from './worker-supervisor';
@@ -138,6 +139,7 @@ async function main(): Promise<void> {
 
         await kernel.load(adapter, {
           ...row.config,
+          owner: row.id,
           logger,
           configService,
         });
@@ -152,12 +154,15 @@ async function main(): Promise<void> {
 
       await kernel.load(plugin, {
         ...row.config,
+        owner: row.id,
         logger,
         configService,
         dataDir: pluginDataDir(profileDir, row.id),
       });
     },
   });
+
+  const pluginReferences = composition.references;
 
   for (const diagnostic of composition.diagnostics) {
     const log = diagnostic.level === 'error' ? console.error : console.warn;
@@ -255,13 +260,32 @@ async function main(): Promise<void> {
     'plugin.list': () => {
       const { layers } = currentLayers();
       return {
-        plugins: resolveCompositionLayers(layers).rows.map((row) => ({
-          id: row.id,
-          name: row.name,
-          enabled: !row.disabled,
-          config: row.config,
-          ...(row.ui ? { ui: row.ui } : {}),
-        })),
+        plugins: resolveCompositionLayers(layers).rows.map((row) => {
+          if (!row.ui) {
+            return {
+              id: row.id,
+              name: row.name,
+              enabled: !row.disabled,
+              config: row.config,
+            };
+          }
+          const ui = {
+            ...row.ui,
+            methods: filterUiMethods({
+              uiId: row.id,
+              methods: row.ui.methods ?? [],
+              references: pluginReferences,
+              methodOwner: (method) => kernel.methodOwner(method),
+            }),
+          };
+          return {
+            id: row.id,
+            name: row.name,
+            enabled: !row.disabled,
+            config: row.config,
+            ui,
+          };
+        }),
       };
     },
 

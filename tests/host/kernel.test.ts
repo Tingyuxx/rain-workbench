@@ -27,6 +27,24 @@ describe('WorkbenchKernel', () => {
     await kernel.dispose();
   });
 
+  it('tracks which plugin registered each method', async () => {
+    const kernel = await createKernel();
+
+    await kernel.load(
+      {
+        name: 'owner-demo',
+        apply(_ctx: Context, config: KernelPluginConfig) {
+          config.register('demo.owned', () => 1);
+        },
+      },
+      { owner: 'demo-plugin' },
+    );
+
+    expect(kernel.methodOwner('demo.owned')).toBe('demo-plugin');
+    expect(kernel.methodOwner('demo.missing')).toBeUndefined();
+    await kernel.dispose();
+  });
+
   it('rejects unknown methods', async () => {
     const kernel = await createKernel();
     await expect(kernel.invoke('missing')).rejects.toThrow(

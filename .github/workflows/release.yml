@@ -45,6 +45,18 @@ jobs:
             pnpm install --no-frozen-lockfile
           }
 
+      - name: Typecheck host
+        run: pnpm typecheck:host
+
+      - name: Typecheck web
+        run: pnpm typecheck:web
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Unit and integration tests
+        run: pnpm test --run
+
       - name: Package for Windows
         run: pnpm package:win
 

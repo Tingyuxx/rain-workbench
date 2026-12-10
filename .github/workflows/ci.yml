@@ -53,3 +53,8 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: E2E smoke (shell)
+        env:
+          ELECTRON_DISABLE_GPU: "1"
+        run: node node_modules/@playwright/test/cli.js test tests/e2e/app.spec.ts

@@ -60,7 +60,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `apps/desktop/src/main/ai/` | AI 主进程：`safeStorage` 密钥、连通测试、流式对话（`llm-stream`/`chat-service`/`session-store`）、`LOCAL_AI*_METHODS` |
 | `apps/web/src/pages/AiPage.tsx` | 内置 AI 对话页（流式渲染、会话列表、停止生成） |
 | `apps/navigation-ui/src/` | 网址导航 UI（分组区块、卡片、跨组拖拽、编辑弹窗） |
-| `tests/host/` | 宿主/纯逻辑单测（Vitest，48 个文件 315 例） |
+| `tests/host/` | 宿主/纯逻辑单测（Vitest，49 个文件 330 例） |
 | `tests/e2e/` | Playwright Electron 端到端（16 个 spec） |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |
 | `docs/specs/` | 架构与功能规格；笔记分批 `2026-12-07-notes-batch1..4.md`、图片库 `2026-12-07-image-library-batch1.md`、打卡重做 `2026-12-10-habits-redesign.md`、财务 `2026-12-10-finance.md` |

@@ -32,25 +32,31 @@ export function normalizeProperties(
 
 /**
  * 以文件现有 frontmatter 为底合并属性：
- * - 进入 UI 的标量属性由传入值整体替换（删除的键会消失）
+ * - baseline 是本次编辑开始时的属性快照；只有快照里存在、输入里被删掉的键才会删除，
+ *   这样外部进程在编辑期间新增的属性不会被旧快照覆盖丢弃
+ * - 进入 UI 的标量属性由传入值整体替换
  * - 数组/对象等复杂值原样保留
  */
 export function mergeMeta(
   existingMeta: Record<string, unknown>,
   properties: Record<string, string> | undefined,
+  baseline?: Record<string, string>,
 ): Record<string, unknown> {
   if (properties === undefined) return existingMeta;
 
   const merged: Record<string, unknown> = { ...existingMeta };
-  const previous = new Map<string, unknown>();
-  // 与读取时暴露的属性完全一致：只接管这部分键，其余异常键原样保留
-  for (const key of Object.keys(extractProperties(existingMeta))) {
-    previous.set(key, existingMeta[key]);
-    delete merged[key];
+  const exposed = extractProperties(existingMeta);
+  const next = normalizeProperties(properties);
+  // 未提供基线时按“当前文件暴露的全部属性”处理，保持旧行为
+  const baselineKeys = new Set(Object.keys(baseline ?? exposed));
+
+  for (const key of Object.keys(exposed)) {
+    if (!baselineKeys.has(key)) continue;
+    if (!Object.prototype.hasOwnProperty.call(next, key)) delete merged[key];
   }
 
-  for (const [key, value] of Object.entries(normalizeProperties(properties))) {
-    const old = previous.get(key);
+  for (const [key, value] of Object.entries(next)) {
+    const old = existingMeta[key];
     // 值未改动时保留原始 YAML 类型（数字/布尔不被悄悄改成字符串）
     merged[key] =
       old !== undefined &&

@@ -278,6 +278,49 @@ export function getAccountBalance(db: SqliteDatabase, id: string): number {
   return getAccountBalanceAt(db, id, '9999-12-31');
 }
 
+/**
+ * 一次查询算出多个日期的净资产，供趋势图使用，避免逐月重复全表聚合。
+ */
+export function netWorthSeries(
+  db: SqliteDatabase,
+  dateKeys: string[],
+): number[] {
+  if (dateKeys.length === 0) return [];
+  const sorted = [...new Set(dateKeys)].sort();
+  const latest = sorted[sorted.length - 1];
+  const opening = Number(
+    (
+      db
+        .prepare(
+          'SELECT COALESCE(SUM(opening_balance_minor), 0) AS total FROM accounts',
+        )
+        .get() as { total: number }
+    ).total,
+  );
+  const rows = db
+    .prepare(
+      `SELECT t.date AS date, SUM(p.amount_minor) AS amount
+       FROM postings p
+       JOIN transactions t ON t.id = p.transaction_id
+       WHERE p.account_id IS NOT NULL
+         AND t.deleted_at IS NULL AND t.date <= ?
+       GROUP BY t.date ORDER BY t.date`,
+    )
+    .all(latest) as unknown as Array<{ date: string; amount: number }>;
+
+  const totals = new Map<string, number>();
+  let cursor = 0;
+  let running = 0;
+  for (const key of sorted) {
+    while (cursor < rows.length && rows[cursor].date <= key) {
+      running += Number(rows[cursor].amount);
+      cursor += 1;
+    }
+    totals.set(key, opening + running);
+  }
+  return dateKeys.map((key) => totals.get(key) ?? opening);
+}
+
 export function netWorthAt(db: SqliteDatabase, dateKey: string): number {
   const row = db
     .prepare(

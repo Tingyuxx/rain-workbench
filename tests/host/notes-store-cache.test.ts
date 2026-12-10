@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotesStore } from '../../apps/desktop-host/src/notes-store';
 
 let tempDir: string;
@@ -85,6 +85,20 @@ describe('notes store cache', () => {
 
     const list = await store.list();
     expect(list[0].title).toBe('缓存新值');
+  });
+
+  it('shares one directory scan across concurrent readers', async () => {
+    await store.create('甲');
+    await store.create('乙');
+    const statSpy = vi.spyOn(fs, 'stat');
+
+    try {
+      await Promise.all([store.list(), store.all(), store.search('')]);
+      // 两个文件各一次目录 stat + 各一次读取 stat；重复扫描会成倍增长
+      expect(statSpy).toHaveBeenCalledTimes(4);
+    } finally {
+      statSpy.mockRestore();
+    }
   });
 
   it('drops externally deleted files from cache', async () => {

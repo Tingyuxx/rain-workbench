@@ -160,6 +160,46 @@ describe('notes properties', () => {
     ).rejects.toThrow('不能超过 50 个');
   });
 
+  it('keeps properties added externally after the editor loaded the note', async () => {
+    const note = await store.create('外部新增');
+    await store.save({
+      id: note.id,
+      title: '外部新增',
+      tags: [],
+      body: '',
+      properties: { 我: '在' },
+    });
+
+    const loaded = await store.read(note.id);
+    // 模拟另一个进程在编辑器打开期间新增属性
+    await store.setProperty(note.id, '外部', '新增');
+
+    await store.save({
+      id: note.id,
+      title: '外部新增',
+      tags: [],
+      body: '',
+      properties: { ...loaded.properties },
+      baselineProperties: { ...loaded.properties },
+    });
+
+    expect((await store.read(note.id)).properties).toEqual({
+      我: '在',
+      外部: '新增',
+    });
+
+    // 用户基于新基线显式清空时仍能删除
+    await store.save({
+      id: note.id,
+      title: '外部新增',
+      tags: [],
+      body: '',
+      properties: {},
+      baselineProperties: { 我: '在', 外部: '新增' },
+    });
+    expect((await store.read(note.id)).properties).toEqual({});
+  });
+
   it('filters search results by property key and value', async () => {
     const first = await store.create('甲');
     const second = await store.create('乙');

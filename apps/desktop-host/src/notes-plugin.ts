@@ -21,6 +21,7 @@ const saveSchema = z.object({
   tags: z.array(z.string().max(40)).max(50),
   body: z.string(),
   properties: propertiesSchema,
+  baselineProperties: propertiesSchema,
 });
 const searchSchema = z.object({
   query: z.string().optional(),

@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import {
   BrowserWindow,
   dialog,
@@ -12,6 +11,7 @@ import {
   ok,
   type RpcResponse,
 } from '@workbench/shared/protocol/envelope';
+import { isAllowedLocalPath } from './protocol/path-guard';
 
 export const LOCAL_NAV_METHODS = new Set([
   'nav.open',
@@ -45,7 +45,7 @@ async function handleOpenUrl(params: unknown): Promise<RpcResponse> {
 
 async function handleOpenPath(params: unknown): Promise<RpcResponse> {
   const target = (params as { path?: unknown } | undefined)?.path;
-  if (typeof target !== 'string' || !path.isAbsolute(target)) {
+  if (!isAllowedLocalPath(target)) {
     return fail('main', ErrorCodes.InvalidParams, 'invalid path');
   }
   // E2E 只验证调用链，不要求路径真实存在

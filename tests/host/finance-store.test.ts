@@ -84,6 +84,11 @@ describe('finance store', () => {
     expect(balances.get(cash.id)).toBe(105000);
     expect(balances.get(bank.id)).toBe(190000);
     expect(store.netWorthNow()).toBe(295000);
+
+    const keys = ['2026-01-31', today, '2099-12-31'];
+    expect(store.netWorthSeries(keys)).toEqual(
+      keys.map((key) => store.netWorthAt(key)),
+    );
   });
 
   it('rejects unbalanced, future and invalid transactions', () => {

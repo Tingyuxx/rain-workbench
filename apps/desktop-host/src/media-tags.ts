@@ -45,29 +45,30 @@ export async function manageTags(
     if (!from || !to) throw new Error('缺少标签');
     if (from === to) return { updated: 0 };
 
-    let updated = 0;
+    const updates: Array<{ id: string; tags: string[] }> = [];
     for (const asset of assets) {
       if (!asset.tags.includes(from)) continue;
-      const next = normalizeTags(
-        asset.tags.map((tag) => (tag === from ? to : tag)),
-      );
-      await store.update({ id: asset.id, tags: next });
-      updated += 1;
+      updates.push({
+        id: asset.id,
+        tags: normalizeTags(
+          asset.tags.map((tag) => (tag === from ? to : tag)),
+        ),
+      });
     }
-    return { updated };
+    // 整批标签修改放在一个事务里，避免中途失败留下半更新
+    await store.updateMany(updates);
+    return { updated: updates.length };
   }
 
   const tag = input.tag?.trim();
   if (!tag) throw new Error('缺少标签');
 
-  let updated = 0;
-  for (const asset of assets) {
-    if (!asset.tags.includes(tag)) continue;
-    await store.update({
+  const updates = assets
+    .filter((asset) => asset.tags.includes(tag))
+    .map((asset) => ({
       id: asset.id,
       tags: asset.tags.filter((item) => item !== tag),
-    });
-    updated += 1;
-  }
-  return { updated };
+    }));
+  await store.updateMany(updates);
+  return { updated: updates.length };
 }

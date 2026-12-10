@@ -15,6 +15,8 @@ export interface WorkbenchKernel {
   readonly ctx: Context;
   load(plugin: KernelPlugin, config?: Record<string, unknown>): Promise<void>;
   invoke(method: string, params?: unknown): Promise<unknown>;
+  /** 返回注册该方法的插件 id（load 时由 config.owner 指定） */
+  methodOwner(method: string): string | undefined;
   dispose(): Promise<void>;
 }
 
@@ -22,6 +24,7 @@ export async function createKernel(): Promise<WorkbenchKernel> {
   const ctx = new Context();
   const handlers = new Map<string, KernelHandler>();
   const services = new Map<string, unknown>();
+  const owners = new Map<string, string>();
   const disposers = new Set<() => void>();
 
   const register = (
@@ -35,6 +38,7 @@ export async function createKernel(): Promise<WorkbenchKernel> {
     handlers.set(method, handler);
     const dispose = () => {
       handlers.delete(method);
+      owners.delete(method);
       disposers.delete(dispose);
     };
     disposers.add(dispose);
@@ -67,11 +71,25 @@ export async function createKernel(): Promise<WorkbenchKernel> {
     // 只回滚本次加载的注册；任一插件失败不应清空此前已加载的插件
     const handlerSnapshot = new Map(handlers);
     const serviceSnapshot = new Map(services);
+    const ownerSnapshot = new Map(owners);
     const disposerSnapshot = new Set(disposers);
+    const owner = typeof config.owner === 'string' ? config.owner : undefined;
+    // 包装 register 记录方法归属，供宿主校验插件 UI 的调用权限
+    const registerWithOwner = (
+      method: string,
+      handler: KernelHandler,
+    ): (() => void) => {
+      const dispose = register(method, handler);
+      if (owner) owners.set(method, owner);
+      return () => {
+        owners.delete(method);
+        dispose();
+      };
+    };
     try {
       await ctx.use(plugin, {
         ...config,
-        register,
+        register: registerWithOwner,
         provideService,
         getService,
       } as never);
@@ -83,6 +101,10 @@ export async function createKernel(): Promise<WorkbenchKernel> {
       services.clear();
       for (const [name, service] of serviceSnapshot) {
         services.set(name, service);
+      }
+      owners.clear();
+      for (const [name, value] of ownerSnapshot) {
+        owners.set(name, value);
       }
       disposers.clear();
       for (const disposer of disposerSnapshot) {
@@ -103,15 +125,19 @@ export async function createKernel(): Promise<WorkbenchKernel> {
     return handler(params);
   };
 
+  const methodOwner = (method: string): string | undefined =>
+    owners.get(method);
+
   const dispose = async (): Promise<void> => {
     for (const disposer of disposers) {
       disposer();
     }
     disposers.clear();
     handlers.clear();
+    owners.clear();
     services.clear();
     await ctx.fiber.dispose();
   };
 
-  return { ctx, load, invoke, dispose };
+  return { ctx, load, invoke, methodOwner, dispose };
 }

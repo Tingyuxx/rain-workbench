@@ -27,7 +27,22 @@ export default defineConfig({
   renderer: {
     root: path.resolve('apps/web'),
     resolve: { alias },
-    plugins: [react()],
+    plugins: [
+      react(),
+      {
+        // 生产 CSP 保持严格；仅开发服务器为 React HMR 放开 inline 与 localhost
+        name: 'dev-csp-relax',
+        apply: 'serve',
+        transformIndexHtml(html: string) {
+          return html
+            .replace("script-src 'self';", "script-src 'self' 'unsafe-inline';")
+            .replace(
+              "connect-src 'self';",
+              "connect-src 'self' ws://localhost:* http://localhost:*;",
+            );
+        },
+      },
+    ],
     build: {
       rollupOptions: {
         input: path.resolve('apps/web/index.html'),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildNetWorthTrend,
+  buildNetWorthTrendWith,
   categoryTotals,
   dailyTotals,
   summarizeTransactions,
@@ -141,6 +142,28 @@ describe('finance report', () => {
       '2026-12-10',
       3,
     );
+    expect(points).toEqual([
+      { month: '2026-10', netWorthMinor: 300 },
+      { month: '2026-11', netWorthMinor: 100 },
+      { month: '2026-12', netWorthMinor: 200 },
+    ]);
+  });
+
+  it('fetches the whole net worth trend in one batch call', () => {
+    const calls: string[][] = [];
+    const points = buildNetWorthTrendWith(
+      (dateKeys) => {
+        calls.push(dateKeys);
+        return dateKeys.map((key) =>
+          key === '2026-11-30' ? 100 : key === '2026-12-10' ? 200 : 300,
+        );
+      },
+      '2026-12-10',
+      3,
+    );
+    expect(calls).toEqual([
+      ['2026-10-31', '2026-11-30', '2026-12-10'],
+    ]);
     expect(points).toEqual([
       { month: '2026-10', netWorthMinor: 300 },
       { month: '2026-11', netWorthMinor: 100 },

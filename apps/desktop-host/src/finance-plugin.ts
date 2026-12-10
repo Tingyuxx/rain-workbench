@@ -8,7 +8,7 @@ import {
   localTodayKey,
 } from './finance-format';
 import {
-  buildNetWorthTrend,
+  buildNetWorthTrendWith,
   categoryTotals,
   dailyTotals,
   summarizeTransactions,
@@ -122,8 +122,8 @@ export async function financeStorePlugin(
       netWorthMinor: store.netWorthNow(),
       monthSummary: summarizeTransactions(transactions),
       recentTransactions: store.listRecentTransactions(5),
-      netWorthTrend: buildNetWorthTrend(
-        (dateKey) => store.netWorthAt(dateKey),
+      netWorthTrend: buildNetWorthTrendWith(
+        (dateKeys) => store.netWorthSeries(dateKeys),
         today,
       ),
     };
@@ -143,8 +143,8 @@ export async function financeStorePlugin(
       expenseCategories: categoryTotals(transactions, 'expense'),
       incomeCategories: categoryTotals(transactions, 'income'),
       daily: dailyTotals(transactions, key, today),
-      netWorthTrend: buildNetWorthTrend(
-        (dateKey) => store.netWorthAt(dateKey),
+      netWorthTrend: buildNetWorthTrendWith(
+        (dateKeys) => store.netWorthSeries(dateKeys),
         today,
       ),
     };

@@ -33,6 +33,31 @@ import { collectUsage, collectUsageForAsset } from './media-usage';
 
 const MAX_BYTES = 200 * 1024 * 1024;
 const MAX_THUMB_BYTES = 5 * 1024 * 1024;
+const MANAGED_FILE_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+export interface MediaUpdateInput {
+  id: string;
+  title?: string;
+  tags?: string[];
+  favorite?: boolean;
+}
+
+function runInTransaction<T>(db: SqliteDatabase, work: () => T): T {
+  db.exec('BEGIN');
+  try {
+    const result = work();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // 保留原始错误
+    }
+    throw error;
+  }
+}
 
 export class MediaStore {
   private readonly root: string;
@@ -65,6 +90,10 @@ export class MediaStore {
       path.join(this.root, 'media.db'),
       mediaMigrations,
     );
+    // 上次异常退出可能留下孤儿文件或无主行，启动时对账清理
+    await this.reconcile().catch((error) => {
+      console.warn('[media-store] 磁盘对账失败:', error);
+    });
   }
 
   close(): void {
@@ -136,25 +165,36 @@ export class MediaStore {
       '媒体';
     const created = now.toISOString();
 
-    db.prepare(
-      `INSERT INTO assets
-        (id, kind, title, original_name, relative_path, mime, size, sha256, created, tags, favorite, thumb_path, duration)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      id,
-      input.kind,
-      title,
-      input.name,
-      relative,
-      mime,
-      bytes.length,
-      sha256,
-      created,
-      '[]',
-      0,
-      thumbPath,
-      duration,
-    );
+    try {
+      db.prepare(
+        `INSERT INTO assets
+          (id, kind, title, original_name, relative_path, mime, size, sha256, created, tags, favorite, thumb_path, duration)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        id,
+        input.kind,
+        title,
+        input.name,
+        relative,
+        mime,
+        bytes.length,
+        sha256,
+        created,
+        '[]',
+        0,
+        thumbPath,
+        duration,
+      );
+    } catch (error) {
+      // 入库失败时清掉刚写入的文件，避免留下孤儿
+      await fs.rm(file, { force: true }).catch(() => {});
+      if (thumbPath) {
+        await fs
+          .rm(path.join(this.root, thumbPath), { force: true })
+          .catch(() => {});
+      }
+      throw error;
+    }
 
     return rowToAsset({
       id,
@@ -236,13 +276,22 @@ export class MediaStore {
     });
   }
 
-  async update(input: {
-    id: string;
-    title?: string;
-    tags?: string[];
-    favorite?: boolean;
-  }): Promise<MediaAsset> {
+  async update(input: MediaUpdateInput): Promise<MediaAsset> {
     await this.init();
+    return this.updateRow(input);
+  }
+
+  /** 批量更新在同一事务内提交，避免中途失败留下部分更新。 */
+  async updateMany(inputs: MediaUpdateInput[]): Promise<number> {
+    if (inputs.length === 0) return 0;
+    await this.init();
+    runInTransaction(this.database(), () => {
+      for (const input of inputs) this.updateRow(input);
+    });
+    return inputs.length;
+  }
+
+  private updateRow(input: MediaUpdateInput): MediaAsset {
     const db = this.database();
     const row = db
       .prepare('SELECT * FROM assets WHERE id = ? LIMIT 1')
@@ -303,7 +352,42 @@ export class MediaStore {
       }
     }
 
-    db.prepare('DELETE FROM assets WHERE id = ?').run(id);
+    this.deleteRows([id]);
+    await this.removeAssetFile(row);
+  }
+
+  /**
+   * 批量删除：数据库行在一个事务里删除，文件随后并行清理。
+   * 调用方负责先完成引用检查。
+   */
+  async deleteMany(ids: string[]): Promise<number> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return 0;
+    await this.init();
+    const db = this.database();
+    const rows: AssetRow[] = [];
+    for (const id of unique) {
+      const row = db
+        .prepare('SELECT * FROM assets WHERE id = ? LIMIT 1')
+        .get(id) as AssetRow | undefined;
+      if (row) rows.push(row);
+    }
+    if (rows.length === 0) return 0;
+
+    this.deleteRows(rows.map((row) => row.id));
+    await Promise.all(rows.map((row) => this.removeAssetFile(row)));
+    return rows.length;
+  }
+
+  private deleteRows(ids: string[]): void {
+    const db = this.database();
+    runInTransaction(db, () => {
+      const remove = db.prepare('DELETE FROM assets WHERE id = ?');
+      for (const id of ids) remove.run(id);
+    });
+  }
+
+  private async removeAssetFile(row: AssetRow): Promise<void> {
     // 逐个删除文件并各自兜底，单个文件占用不应阻断另一个的清理
     for (const relative of [row.relative_path, row.thumb_path]) {
       if (!relative) continue;
@@ -316,6 +400,88 @@ export class MediaStore {
         console.warn(`[media-store] 删除文件失败 ${relative}:`, error);
       });
     }
+  }
+
+  /**
+   * 磁盘与数据库对账：删除文件已丢失的行、清掉不再被引用的托管文件。
+   * 只处理本应用生成的 UUID 命名文件，避免误删用户手工放入的内容。
+   */
+  async reconcile(): Promise<{ removedRows: number; removedFiles: number }> {
+    await this.init();
+    const db = this.database();
+    const rows = db
+      .prepare('SELECT * FROM assets')
+      .all() as unknown as AssetRow[];
+    const alive: AssetRow[] = [];
+    const missing: AssetRow[] = [];
+
+    for (const row of rows) {
+      const file = resolveWithin(this.root, row.relative_path);
+      if (!file) {
+        missing.push(row);
+        continue;
+      }
+      try {
+        const stat = await fs.stat(file);
+        if (stat.isFile()) alive.push(row);
+        else missing.push(row);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          missing.push(row);
+        } else {
+          alive.push(row);
+        }
+      }
+    }
+
+    if (missing.length > 0) {
+      this.deleteRows(missing.map((row) => row.id));
+    }
+
+    const known = new Set<string>();
+    for (const row of alive) {
+      known.add(row.relative_path);
+      if (row.thumb_path) known.add(row.thumb_path);
+    }
+    let removedFiles = 0;
+    for (const folder of ['images', 'videos', 'thumbs']) {
+      removedFiles += await this.pruneFolder(
+        path.join(this.root, folder),
+        known,
+      );
+    }
+    return { removedRows: missing.length, removedFiles };
+  }
+
+  private async pruneFolder(
+    folder: string,
+    known: Set<string>,
+  ): Promise<number> {
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = await fs.readdir(folder, { withFileTypes: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.warn(`[media-store] 读取目录失败 ${folder}:`, error);
+      }
+      return 0;
+    }
+
+    let removed = 0;
+    for (const entry of entries) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) {
+        removed += await this.pruneFolder(full, known);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const relative = path.relative(this.root, full);
+      if (known.has(relative)) continue;
+      if (!MANAGED_FILE_PATTERN.test(entry.name)) continue;
+      await fs.rm(full, { force: true }).catch(() => {});
+      removed += 1;
+    }
+    return removed;
   }
 }
 

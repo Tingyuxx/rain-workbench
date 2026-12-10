@@ -190,6 +190,73 @@ describe('media store', () => {
     expect((await store.list()).map((item) => item.id)).toEqual([second.id]);
   });
 
+  it('rolls back the whole batch when one update fails', async () => {
+    const asset = await store.import({
+      kind: 'image',
+      name: 'a.png',
+      mime: 'image/png',
+      data: pngBase64,
+    });
+
+    await expect(
+      store.updateMany([
+        { id: asset.id, tags: ['旅行'] },
+        { id: 'missing-id', tags: ['风景'] },
+      ]),
+    ).rejects.toThrow('媒体不存在');
+
+    expect((await store.list())[0].tags).toEqual([]);
+  });
+
+  it('drops rows whose file disappeared and prunes orphan files', async () => {
+    const asset = await store.import({
+      kind: 'image',
+      name: 'a.png',
+      mime: 'image/png',
+      data: pngBase64,
+    });
+    const file = path.join(
+      store.dataDir,
+      decodeURIComponent(asset.url.split('/asset/')[1]),
+    );
+    await fs.rm(file, { force: true });
+
+    const orphanDir = path.join(store.dataDir, 'images', '2026', '01');
+    await fs.mkdir(orphanDir, { recursive: true });
+    const orphan = path.join(
+      orphanDir,
+      '00000000-0000-4000-8000-000000000001-stray.png',
+    );
+    await fs.writeFile(orphan, pngBase64, 'utf8');
+    const keep = path.join(store.dataDir, 'images', 'readme.txt');
+    await fs.writeFile(keep, '手动放入', 'utf8');
+
+    const result = await store.reconcile();
+    expect(result.removedRows).toBe(1);
+    expect(result.removedFiles).toBe(1);
+    expect(await store.list()).toEqual([]);
+    await expect(fs.stat(orphan)).rejects.toThrow();
+    expect((await fs.stat(keep)).isFile()).toBe(true);
+  });
+
+  it('deletes many rows and files at once', async () => {
+    const first = await store.import({
+      kind: 'image',
+      name: 'a.png',
+      mime: 'image/png',
+      data: pngBase64,
+    });
+    const second = await store.import({
+      kind: 'image',
+      name: 'b.png',
+      mime: 'image/png',
+      data: pngData('second'),
+    });
+
+    expect(await store.deleteMany([first.id, second.id, 'missing-id'])).toBe(2);
+    expect(await store.list()).toEqual([]);
+  });
+
   it('deletes the row and file', async () => {
     const asset = await store.import({
       kind: 'image',
@@ -305,6 +372,16 @@ describe('media store', () => {
         0,
       );
       db.close();
+
+      // 旧数据库行对应的文件应存在，否则启动对账会把它当作无主行清理
+      await fs.mkdir(path.join(legacyDir, 'media', 'images', '2020', '01'), {
+        recursive: true,
+      });
+      await fs.writeFile(
+        path.join(legacyDir, 'media', 'images', '2020', '01', 'old.png'),
+        pngBase64,
+        'utf8',
+      );
 
       await legacy.init();
       const legacyRows = await legacy.list('image');

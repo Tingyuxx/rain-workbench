@@ -28,6 +28,13 @@ import { UpdateService, type UpdaterLike } from './update/update-service';
 const isDev = !app.isPackaged;
 const projectRoot = app.getAppPath();
 
+// 单实例锁按 profile 隔离：E2E 会并行启动多个实例，不能互相抢占。
+// userData 只在显式指定 profile 时改到该目录，生产默认路径不变。
+if (process.env.WORKBENCH_PROFILE_DIR) {
+  app.setPath('userData', path.resolve(process.env.WORKBENCH_PROFILE_DIR));
+}
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'workbench-plugin',
@@ -259,7 +266,19 @@ function createWindow(): BrowserWindow {
   return window;
 }
 
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+}
+
 app.whenReady().then(async () => {
+  if (!hasSingleInstanceLock) return;
   Menu.setApplicationMenu(null);
   registerPluginProtocol(pluginsRoot());
   registerMediaProtocol(mediaRootPath());
@@ -358,13 +377,15 @@ app.whenReady().then(async () => {
     },
   );
 
+  // 先显示窗口，宿主在后台启动；渲染层调用会通过 callHost 等待就绪，
+  // 避免最坏 15s 的白屏/假死。
+  mainWindow = createWindow();
+
   try {
     await startHost();
   } catch (error) {
     console.error('[main] desktop-host 启动失败：', error);
   }
-
-  mainWindow = createWindow();
 
   if (app.isPackaged) {
     setTimeout(() => {

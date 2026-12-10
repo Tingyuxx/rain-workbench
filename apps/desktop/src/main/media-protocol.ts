@@ -1,15 +1,23 @@
 import fs from 'node:fs';
 import { Readable } from 'node:stream';
-import { protocol } from 'electron';
+import { app, protocol } from 'electron';
 import {
   MEDIA_SCHEME,
   mediaContentType,
   parseRange,
   resolveMediaFile,
 } from './media-assets';
+import { isAllowedRequestOrigin } from './protocol/request-origin';
 
 export function registerMediaProtocol(mediaRoot: string): void {
   protocol.handle(MEDIA_SCHEME, async (request) => {
+    if (
+      !isAllowedRequestOrigin(request.headers.get('Origin'), {
+        isPackaged: app.isPackaged,
+      })
+    ) {
+      return new Response('Forbidden', { status: 403 });
+    }
     const filePath = resolveMediaFile(mediaRoot, request.url);
     if (!filePath) return new Response('Not found', { status: 404 });
 

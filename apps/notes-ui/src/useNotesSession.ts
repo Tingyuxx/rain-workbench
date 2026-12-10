@@ -58,6 +58,7 @@ export function useNotesSession({
     tags: [] as string[],
     body: '',
     properties: {} as Record<string, string>,
+    baselineProperties: {} as Record<string, string>,
   });
   const editorRef: MutableRefObject<NoteEditorHandle | null> = useRef(null);
   const linksTokenRef = useRef(0);
@@ -114,6 +115,7 @@ export function useNotesSession({
         tags: [...draftRef.current.tags],
         body: draftRef.current.body,
         properties: { ...draftRef.current.properties },
+        baselineProperties: { ...draftRef.current.baselineProperties },
       };
 
       setStatus('saving');
@@ -123,6 +125,8 @@ export function useNotesSession({
       const task = (async (): Promise<boolean> => {
         try {
           const saved = await invoke<Note>('notes.save', snapshot);
+          // 保存成功后以磁盘最新属性作为下一轮编辑的基线
+          draftRef.current.baselineProperties = saved.properties ?? {};
           setActiveNote((current) =>
             current && current.id === saved.id
               ? {
@@ -188,6 +192,7 @@ export function useNotesSession({
         tags: note.tags,
         body: note.body,
         properties: note.properties ?? {},
+        baselineProperties: note.properties ?? {},
       };
       outlineStore.set(parseOutline(note.body));
       setEditorEpoch((current) => current + 1);
@@ -212,6 +217,7 @@ export function useNotesSession({
         tags: note.tags,
         body: note.body,
         properties: note.properties ?? {},
+        baselineProperties: note.properties ?? {},
       };
       setTitle(note.title);
       setTags(note.tags);
@@ -294,6 +300,7 @@ export function useNotesSession({
         tags: [],
         body: '',
         properties: {},
+        baselineProperties: {},
       };
       const list = await optionsRef.current.refreshList();
       if (list[0]) await selectNote(list[0].id);

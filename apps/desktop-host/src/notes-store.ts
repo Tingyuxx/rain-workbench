@@ -30,6 +30,7 @@ export class NotesStore {
   private initialized = false;
   private readonly saveChains = new Map<string, Promise<unknown>>();
   private readonly cache = new NoteCache();
+  private readAllPromise: Promise<Note[]> | null = null;
 
   constructor(dataDir: string) {
     this.dir = path.join(dataDir, 'notes');
@@ -114,7 +115,19 @@ export class NotesStore {
     return (await this.readNoteFile(id)).note;
   }
 
-  private async readAll(): Promise<Note[]> {
+  /**
+   * 多个读取方（list/search/tasks/links）在同一轮 UI 刷新里会并发调用；
+   * 共享一次扫描结果，避免同一次保存触发多次全库 stat/read。
+   */
+  private readAll(): Promise<Note[]> {
+    if (this.readAllPromise) return this.readAllPromise;
+    this.readAllPromise = this.readAllNow().finally(() => {
+      this.readAllPromise = null;
+    });
+    return this.readAllPromise;
+  }
+
+  private async readAllNow(): Promise<Note[]> {
     const entries = await fs.readdir(this.dir, { withFileTypes: true });
     const present = new Set<string>();
     const ids: string[] = [];
@@ -209,6 +222,8 @@ export class NotesStore {
     tags: string[];
     body: string;
     properties?: Record<string, string>;
+    /** 编辑开始时的属性快照，用于区分“用户删除”和“外部新增” */
+    baselineProperties?: Record<string, string>;
   }): Promise<Note> {
     await this.init();
     // 同一笔记的保存串行执行，避免并发写同一文件时互相覆盖
@@ -231,10 +246,15 @@ export class NotesStore {
     tags: string[];
     body: string;
     properties?: Record<string, string>;
+    baselineProperties?: Record<string, string>;
   }): Promise<Note> {
     const { note: existing, meta: existingMeta } =
       await this.readNoteFile(input.id);
-    const meta = mergeMeta(existingMeta, input.properties);
+    const meta = mergeMeta(
+      existingMeta,
+      input.properties,
+      input.baselineProperties,
+    );
     const note: Note = {
       id: input.id,
       title: input.title.trim() || titleFromBody(input.body, '未命名笔记'),
@@ -293,6 +313,8 @@ export class NotesStore {
         tags: note.tags,
         body: note.body,
         properties,
+        // 刚读取的文件属性即基线：允许删除其中任意键，外部新增键仍保留
+        baselineProperties: note.properties,
       });
     });
   }
