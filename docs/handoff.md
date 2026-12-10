@@ -13,7 +13,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 
 - 工作台首页：今日概览（未完成任务 / 最近笔记 / 常用站点 / 最近媒体 / 今日打卡）、运行状态、插件概览
 - 打卡：清爽卡片的今日清单（整体进度环、完成项置底、按项一键/数量/时长/备注）；打卡项由代码内置并带生效日期；保留 12 周热力图与补卡，新增月报（完成率、日均、趋势、月历）
-- 财务：现金/银行卡/信用卡/贷款/投资账户与净资产；支出/收入/转账快速记账；月度收支、分类占比、每日趋势、净资产趋势、账单日历；CSV 导入（UTF-8/GBK/UTF-16、列映射、去重、批次撤销）
+- 财务：现金/银行卡/信用卡/贷款/投资账户与净资产；支出/收入/转账快速记账；月度收支、分类占比、每日趋势、净资产趋势、账单日历；CSV 导入（UTF-8/GBK/UTF-16、列映射、去重、批次撤销）；首页暂未加财务卡片
 - 侧边栏：工作台 / 笔记 / 图片 / 视频 / 导航 / 打卡 / 财务 / 设置，可收起为图标栏；插件入口顺序固定，不受目录名影响
 - 笔记：本地 Markdown、WYSIWYG（Milkdown Crepe）、标签、搜索、自动保存、`[[双链]]`、反向链接、大纲
 - 笔记数据管理：自定义属性（frontmatter 编辑与筛选）、模板与日记（`{{date}}/{{time}}/{{title}}`）、任务清单（侧边栏聚合、勾选同步改写正文）
@@ -58,8 +58,8 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `tests/host/` | 宿主/纯逻辑单测（Vitest，40 个文件 258 例） |
 | `tests/e2e/` | Playwright Electron 端到端（15 个 spec） |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |
-| `docs/specs/` | 架构与功能规格；笔记分批规格 `2026-12-07-notes-batch1..4.md`、图片库 `2026-12-07-image-library-batch1.md` |
-| `docs/research/` | 外部调研报告（Obsidian/Notion 全景、媒体库同类工具等） |
+| `docs/specs/` | 架构与功能规格；笔记分批 `2026-12-07-notes-batch1..4.md`、图片库 `2026-12-07-image-library-batch1.md`、打卡重做 `2026-12-10-habits-redesign.md`、财务 `2026-12-10-finance.md` |
+| `docs/research/` | 外部调研报告（Obsidian/Notion 全景、媒体库同类工具、习惯打卡、个人财务等） |
 
 ## 三、数据位置
 
@@ -83,7 +83,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
     media.db                                # SQLite 媒体索引
 ```
 
-- 备份整个 `profile/` 即可包含笔记、模板、历史与媒体。
+- 备份整个 `profile/` 即可包含笔记、模板、历史、媒体、导航、打卡与财务数据；复制前先关闭应用（财务库为 WAL 模式）。
 - 媒体删除前会扫描笔记正文中的媒体 URL，被引用时要求二次确认；批量删除沿用同一检查，被引用项跳过并提示。
 - 媒体文件不复制进笔记；笔记只保存 `workbench-media://asset/...` 引用。
 
@@ -91,7 +91,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 
 ```sh
 pnpm install
-pnpm dev                 # 构建宿主/笔记 UI/媒体 UI，然后启动 Electron
+pnpm dev                 # 构建宿主/笔记/媒体/导航/打卡/财务 UI，然后启动 Electron
 pnpm typecheck:host
 pnpm typecheck:web
 pnpm lint
@@ -110,7 +110,7 @@ pnpm test:e2e                                                              # 发
 pnpm package:win                                                           # 改动打包/依赖/协议时必做
 ```
 
-日常提交按 `AGENTS.md` 的「测试范围选择」：快测 + 最相关 1 条 E2E；全量 E2E 在发版前跑（3 workers 并行，约 40 秒）。E2E 可后台运行，期间不要改源码或重新构建。
+日常提交按 `AGENTS.md` 的「测试范围选择」：快测 + 最相关 1 条 E2E；全量 E2E 在发版前跑（3 workers 并行，约 1 分钟）。E2E 可后台运行，期间不要改源码或重新构建。
 
 ## 五、发版流程
 
@@ -131,6 +131,7 @@ pnpm package:win                                                           # 改
 ## 六、最近提交
 
 ```text
+71912d9 docs: 交接更新至 v2026.12.10.1
 8ea33f4 chore(release): v2026.12.10.1
 6ba561d feat(finance): 个人资产管理与记账功能
 c14b60a feat(habits): 重做为清爽卡片今日清单并新增月报
@@ -212,10 +213,12 @@ e0404c4 feat(media): 图片库第一批——灯箱/文件操作/排序/批量/�
 ## 九、接手检查清单
 
 - [ ] `pnpm install` 成功
-- [ ] `pnpm dev` 能打开窗口，侧边栏有笔记/图片/视频
+- [ ] `pnpm dev` 能打开窗口，侧边栏有笔记/图片/视频/导航/打卡/财务
 - [ ] `pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run` 通过
 - [ ] `pnpm build` 后跑相关 E2E 通过（发版前全量）
-- [ ] 阅读 `docs/specs/2026-12-06-workbench-architecture.md`、`2026-12-06-notes-plugin.md`、`2026-12-06-media-library.md`、`2026-12-07-storage.md`
+- [ ] 阅读 `docs/specs/2026-12-06-workbench-architecture.md`、`2026-12-06-notes-plugin.md`、`2026-12-06-media-library.md`、`2026-12-07-storage.md`、`2026-12-10-habits-redesign.md`、`2026-12-10-finance.md`
 - [ ] 笔记功能看 `docs/specs/2026-12-07-notes-batch1..4.md` 与 `docs/research/2026-12-07-obsidian-notion-features.md`
+- [ ] 打卡与财务看 `docs/research/2026-12-07-habit-checkin.md`、`docs/research/2026-12-10-personal-finance-bookkeeping.md`
+- [ ] 旧 profile 升级后，在设置页启用 `habits` 与 `finance` 功能包并重启
 - [ ] 确认 `CHANGELOG.md` 的 `## [Unreleased]` 状态
 - [ ] 修改高风险目录前先看 `AGENTS.md` 的红线与禁改目录
