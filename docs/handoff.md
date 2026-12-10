@@ -14,8 +14,8 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 - 工作台首页：今日概览（未完成任务 / 最近笔记 / 常用站点 / 最近媒体 / 今日打卡）、运行状态、插件概览
 - 打卡：清爽卡片的今日清单（整体进度环、完成项置底、按项一键/数量/时长/备注）；打卡项由代码内置并带生效日期；保留 12 周热力图与补卡，新增月报（完成率、日均、趋势、月历）
 - 财务：现金/银行卡/信用卡/贷款/投资账户与净资产；支出/收入/转账快速记账；月度收支、分类占比、每日趋势、净资产趋势、账单日历；CSV 导入（UTF-8/GBK/UTF-16、列映射、去重、批次撤销）；首页暂未加财务卡片
-- AI：设置页「AI 模型」配置（Base URL / 模型 / API Key / 超时）+ 一键连通测试；API Key 用系统安全存储加密；首期不含业务功能（笔记助手等后续接）
-- 侧边栏：工作台 / 笔记 / 图片 / 视频 / 导航 / 打卡 / 财务 / 设置，可收起为图标栏；插件入口顺序固定，不受目录名影响
+- AI：设置页「AI 模型」配置（Base URL / 模型 / API Key / 超时）+ 一键连通测试；侧边栏「AI」页支持流式多轮对话、停止、会话列表与本地保存；API Key 用系统安全存储加密；工具调用（读写笔记/财务）留到下一阶段
+- 侧边栏：工作台 / AI / 笔记 / 图片 / 视频 / 导航 / 打卡 / 财务 / 设置，可收起为图标栏；插件入口顺序固定，不受目录名影响
 - 笔记：本地 Markdown、WYSIWYG（Milkdown Crepe）、标签、搜索、自动保存、`[[双链]]`、反向链接、大纲
 - 笔记数据管理：自定义属性（frontmatter 编辑与筛选）、模板与日记（`{{date}}/{{time}}/{{title}}`）、任务清单（侧边栏聚合、勾选同步改写正文）
 - 笔记搜索与历史：搜索语法（短语/排除/`tag:`/`title:`/`path:`/`[属性:值]`/`/正则/`）、未链接提及、历史快照（5 分钟/7 天/200 份，整份恢复）
@@ -57,10 +57,11 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `apps/finance-ui/src/` | 财务 UI：概览、流水、资产、报表、记一笔、账户/分类管理、CSV 导入、账单日历 |
 | `bundles/ai/` | AI 功能包：`ai-core`（非敏感模型配置） |
 | `apps/desktop-host/src/ai-plugin.ts` | AI 宿主插件：模型配置读写（`ai.config.get/set`） |
-| `apps/desktop/src/main/ai/` | AI 主进程：`safeStorage` 密钥、OpenAI 兼容连通测试、`LOCAL_AI_METHODS` |
+| `apps/desktop/src/main/ai/` | AI 主进程：`safeStorage` 密钥、连通测试、流式对话（`llm-stream`/`chat-service`/`session-store`）、`LOCAL_AI*_METHODS` |
+| `apps/web/src/pages/AiPage.tsx` | 内置 AI 对话页（流式渲染、会话列表、停止生成） |
 | `apps/navigation-ui/src/` | 网址导航 UI（分组区块、卡片、跨组拖拽、编辑弹窗） |
-| `tests/host/` | 宿主/纯逻辑单测（Vitest，40 个文件 258 例） |
-| `tests/e2e/` | Playwright Electron 端到端（15 个 spec） |
+| `tests/host/` | 宿主/纯逻辑单测（Vitest，46 个文件 288 例） |
+| `tests/e2e/` | Playwright Electron 端到端（16 个 spec） |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |
 | `docs/specs/` | 架构与功能规格；笔记分批 `2026-12-07-notes-batch1..4.md`、图片库 `2026-12-07-image-library-batch1.md`、打卡重做 `2026-12-10-habits-redesign.md`、财务 `2026-12-10-finance.md` |
 | `docs/research/` | 外部调研报告（Obsidian/Notion 全景、媒体库同类工具、习惯打卡、个人财务等） |
@@ -80,6 +81,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
   data/habits-store/data.json              # 打卡记录（打卡项定义在代码中）
   data/finance-store/finance.db            # 财务 SQLite（账户/分类/交易/分录，WAL 模式）
   data/ai-core/config.json                 # AI 模型配置（Base URL/模型/超时，不含 Key）
+  data/ai-core/sessions/<id>.jsonl         # AI 对话会话（一行一条消息）
   data/media-store/media/
     images/YYYY/MM/<uuid>-<原名>.<ext>
     videos/YYYY/MM/<uuid>-<原名>.<ext>
@@ -215,7 +217,7 @@ e0404c4 feat(media): 图片库第一批——灯箱/文件操作/排序/批量/�
 17. **看板拖拽**：`dataTransfer` 优先于组件状态，避免 dragstart 状态尚未提交时丢事件；编辑中卡片禁用拖拽。
 18. **打卡项内置**：新增/修改打卡项改 `apps/desktop-host/src/habits-presets.ts`，`since` 设为上线日；界面没有自助新增。月报总览只统计每日/指定星期项，周频率按项单独计算；`WORKBENCH_HABITS_E2E=1` 仅用于 E2E 注入测试项。
 19. **财务 SQLite**：数据在 `data/finance-store/finance.db`，迁移在 `finance-schema.ts`；打开后启用 WAL 与 `foreign_keys`。金额一律整数「分」，信用卡/贷款在宿主统一存负数。运行中不要直接复制 WAL 库备份，关闭应用后复制 `profile/`，或后续用 `VACUUM INTO`。
-20. **AI 密钥与网络**：API Key 用主进程 `safeStorage` 加密存 `userData/ai/key.bin`（宿主子进程用不了 safeStorage）；模型配置存 `data/ai-core/config.json`。连通测试走主进程（`LOCAL_AI_METHODS`），不改 CSP。新增的 `ai` bundle 不会自动进入旧 profile，需在设置页启用并重启。
+20. **AI 密钥、网络与对话**：API Key 用主进程 `safeStorage` 加密存 `userData/ai/key.bin`（宿主子进程用不了 safeStorage）；模型配置存 `data/ai-core/config.json`；会话存 `data/ai-core/sessions/<id>.jsonl`。连通测试与对话都走主进程（`LOCAL_AI_METHODS` / `LOCAL_AI_CHAT_METHODS`），流式事件经 `workbench:ai:stream` 推送，不改 CSP。新增的 `ai` bundle 不会自动进入旧 profile，需在设置页启用并重启。
 
 ## 九、接手检查清单
 

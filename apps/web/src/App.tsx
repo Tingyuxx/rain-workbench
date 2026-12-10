@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { UpdateState } from '@workbench/shared/update/update';
 import { Sidebar } from './components/Sidebar';
 import { WindowControls } from './components/WindowControls';
+import { AiPage } from './pages/AiPage';
 import { PluginsPage } from './pages/PluginsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorkbenchPage } from './pages/WorkbenchPage';
@@ -24,6 +25,7 @@ export default function App() {
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   const [activePluginId, setActivePluginId] = useState<string | null>(null);
   const [pluginsVisited, setPluginsVisited] = useState(false);
+  const [aiVisited, setAiVisited] = useState(false);
   const [settingsNotice, setSettingsNotice] = useState('');
   const [aiConfig, setAiConfig] = useState<AiConfig | null>(null);
   const [aiNotice, setAiNotice] = useState('');
@@ -218,6 +220,10 @@ export default function App() {
     if (tab === 'plugins') setPluginsVisited(true);
   }, [tab]);
 
+  useEffect(() => {
+    if (tab === 'ai') setAiVisited(true);
+  }, [tab]);
+
   const showPlugins = pluginsVisited || tab === 'plugins';
 
   const openPlugin = (id: string): void => {
@@ -273,6 +279,17 @@ export default function App() {
                 uiPlugins={uiPlugins}
                 activePlugin={activePlugin}
                 onSelectPlugin={openPlugin}
+                onOpenSettings={() => setTab('settings')}
+              />
+            )}
+          </div>
+
+          <div style={{ display: tab === 'ai' ? 'contents' : 'none' }}>
+            {aiVisited && (
+              <AiPage
+                aiEnabled={bundles.some(
+                  (bundle) => bundle.id === 'ai' && bundle.enabled,
+                )}
                 onOpenSettings={() => setTab('settings')}
               />
             )}

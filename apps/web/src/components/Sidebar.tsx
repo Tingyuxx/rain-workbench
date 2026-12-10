@@ -1,4 +1,5 @@
 import {
+  Bot,
   CalendarCheck,
   CircleCheck,
   Clapperboard,
@@ -123,6 +124,15 @@ export function Sidebar({
         >
           <Home size={18} />
           <span className="nav-label">工作台</span>
+        </button>
+        <button
+          className={`nav-item${tab === 'ai' ? ' active' : ''}`}
+          data-testid="nav-ai"
+          title="AI"
+          onClick={() => onTabChange('ai')}
+        >
+          <Bot size={18} />
+          <span className="nav-label">AI</span>
         </button>
         {sidebarPlugins.map((plugin) => {
           const Icon = PLUGIN_NAV_ICONS[plugin.id] ?? Puzzle;

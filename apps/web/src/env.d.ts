@@ -1,4 +1,5 @@
 import type { UpdateState } from '@workbench/shared/update/update';
+import type { AiStreamEvent } from '@workbench/shared/ai/chat';
 
 export {};
 
@@ -21,6 +22,9 @@ declare global {
         onMaximizedChange: (
           listener: (maximized: boolean) => void,
         ) => () => void;
+      };
+      ai?: {
+        onEvent: (listener: (event: AiStreamEvent) => void) => () => void;
       };
     };
   }

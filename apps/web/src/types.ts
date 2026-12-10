@@ -38,4 +38,10 @@ export interface AiConfigPatch {
   apiKey?: string;
 }
 
-export type Tab = 'workbench' | 'plugins' | 'settings';
+export type Tab = 'workbench' | 'ai' | 'plugins' | 'settings';
+
+export type {
+  AiChatMessage,
+  AiSessionSummary,
+  AiStreamEvent,
+} from '@workbench/shared/ai/chat';

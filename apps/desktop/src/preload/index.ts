@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { UpdateState } from '@workbench/shared/update/update';
+import type { AiStreamEvent } from '@workbench/shared/ai/chat';
 
 const update = {
   getState: (): Promise<UpdateState> =>
@@ -49,9 +50,25 @@ const windowControls = {
   },
 };
 
+const ai = {
+  onEvent: (listener: (event: AiStreamEvent) => void): (() => void) => {
+    const handler = (
+      _event: IpcRendererEvent,
+      event: AiStreamEvent,
+    ): void => {
+      listener(event);
+    };
+    ipcRenderer.on('workbench:ai:stream', handler);
+    return () => {
+      ipcRenderer.removeListener('workbench:ai:stream', handler);
+    };
+  },
+};
+
 contextBridge.exposeInMainWorld('workbench', {
   invoke: (method: string, params?: unknown): Promise<unknown> =>
     ipcRenderer.invoke('workbench:invoke', method, params),
   update,
   window: windowControls,
+  ai,
 });

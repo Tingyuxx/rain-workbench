@@ -7,7 +7,8 @@
 ### 新增
 
 - AI 基础插件：设置页「AI 模型」可配置 OpenAI 兼容的 Base URL、模型、API Key 与超时，并一键测试连接；新增 `ai` 功能包
-- API Key 用 Electron `safeStorage` 加密保存，连通测试在主进程发起；首期不含笔记助手等业务功能
+- AI 对话：侧边栏新增 AI 页，支持流式多轮对话、停止生成、会话列表与本地 JSONL 保存
+- API Key 用 Electron `safeStorage` 加密保存；AI 请求与流式输出均走主进程
 
 ### 变更
 

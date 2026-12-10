@@ -21,6 +21,12 @@ import { handleLocalMedia, LOCAL_MEDIA_METHODS } from './media-local';
 import { handleLocalNav, LOCAL_NAV_METHODS } from './navigation-local';
 import { handleLocalAi, LOCAL_AI_METHODS } from './ai/ai-local';
 import { SecretStore } from './ai/ai-secret';
+import {
+  createChatService,
+  LOCAL_AI_CHAT_METHODS,
+  type ChatService,
+} from './ai/chat-service';
+import { AiSessionStore } from './ai/session-store';
 import { registerMediaProtocol } from './media-protocol';
 import { registerPluginProtocol } from './plugin-protocol';
 import { registerUpdateIpc } from './update/update-ipc';
@@ -56,6 +62,7 @@ let hostReady: Promise<void> | null = null;
 let mainWindow: BrowserWindow | null = null;
 let nextRequestId = 0;
 let quitting = false;
+let chatService: ChatService | null = null;
 
 const pending = new Map<
   string,
@@ -275,6 +282,22 @@ app.whenReady().then(async () => {
     getWindow: () => mainWindow,
   });
 
+  chatService = createChatService({
+    callHost,
+    secret: new SecretStore(safeStorage, aiSecretDir()),
+    sessions: new AiSessionStore(
+      path.join(profileDirPath(), 'data', 'ai-core', 'sessions'),
+    ),
+    emit: (event) => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      try {
+        mainWindow.webContents.send('workbench:ai:stream', event);
+      } catch (error) {
+        console.error('[ai] 推送事件失败：', error);
+      }
+    },
+  });
+
   const isTrustedWindowSender = (
     event: IpcMainEvent | IpcMainInvokeEvent,
   ): boolean =>
@@ -323,6 +346,12 @@ app.whenReady().then(async () => {
             callHost,
             secret: new SecretStore(safeStorage, aiSecretDir()),
           });
+        }
+        if (LOCAL_AI_CHAT_METHODS.has(method)) {
+          if (!chatService) {
+            return fail('main', ErrorCodes.Internal, 'AI 服务不可用');
+          }
+          return await chatService.handle(method, params);
         }
         return await callHost(method, params);
       } catch (error) {

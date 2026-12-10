@@ -30,7 +30,7 @@ function truncate(text: string, max = 300): string {
 }
 
 /** 上游错误体可能回显 Key，返回前先抹掉（过短的不处理，避免误伤普通文本）。 */
-function redact(text: string, secret: string): string {
+export function redact(text: string, secret: string): string {
   return secret.length >= 8 ? text.split(secret).join('***') : text;
 }
 

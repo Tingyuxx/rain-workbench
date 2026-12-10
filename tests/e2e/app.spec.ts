@@ -34,6 +34,7 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
       );
     expect(navOrder).toEqual([
       'nav-workbench',
+      'nav-ai',
       'nav-plugin-notes-ui',
       'nav-plugin-media-images',
       'nav-plugin-media-videos',
