@@ -1,32 +1,34 @@
 # 听雨工作台
 
-Windows 个人自用的「功能聚合型」桌面工作台。薄内核 + 插件 + 功能包（bundle），功能按需添加；大型功能可以是一个由多个插件组成的 bundle。
+Windows 个人自用的「功能聚合型」桌面工作台。薄内核 + 插件 + 功能包（bundle），功能按需添加；大型功能可以是由多个插件组成的 bundle。
 
-## 当前状态
+## 已有功能
 
-- 架构与工作流已确定，详见 `docs/specs/2026-12-06-workbench-architecture.md`。
-- **M0 脚手架与 M0.5 垂直切片已完成**：界面 → Electron main → desktop-host（Cordis）→ 插件，以及 `workbench-plugin://` 下的 iframe 插件通信。
-- **M1 bundle/patch 加载器已接入**：功能包位于 `bundles/`，支持显式 `insert`、按 id 覆盖配置/禁用、重复与未知 id 诊断。
-- **M2 配置分层已接入**：profile 的 bundle 选择持久化到用户目录，插件开关写回 `workbench.patch.yml`，设置页可查看并切换功能包/插件（重启后生效）。
-- **M2.5 多插件 bundle 已接入**：`notes`（存储 + 界面）与 `media`（媒体存储 + 图片/视频界面）均是多插件 bundle，跨 bundle 同 id 只加载一次。
-- **M3 插件 UI 已接入**：界面分为「工作台 / 插件 / 设置」三页，bundle 可通过 `ui.entry` / `ui.title` 声明独立源 iframe 插件页面。
-- **M4 worker 插件已接入**：`kind: worker` 的插件在独立 Node 进程中运行，JSON-RPC 调用，崩溃后自动重启。
-- 首版技术路线：Electron + Cordis（`cordis@4.0.0-rc.14`），pnpm workspace，TypeScript，React。
+- **工作台首页**：今日概览（未完成任务 / 最近笔记 / 常用站点 / 最近媒体 / 今日打卡）、运行状态、插件概览
+- **笔记**：本地 Markdown、所见即所得编辑、标签、搜索语法、双链与反向链接、大纲、模板与日记、任务清单、历史快照、属性表格与看板
+- **图片库 / 视频库**：导入、缩略图、搜索、标签、收藏、批量操作、灯箱、视频播放
+- **网址导航**：分组与站点管理、favicon 缓存、跨组拖拽、在线状态、本地程序/文件夹启动
+- **打卡**：清爽卡片今日清单、12 周热力图补卡、月报
+- **财务**：账户与净资产、快速记账、月报与趋势、账单日历、CSV 导入
+- **AI**：OpenAI 兼容模型配置、一键连通测试、流式多轮对话与会话保存（工具调用尚未接入）
+- **设置与更新**：功能包/插件启停、electron-updater 自动更新
 
 ## 技术路线
 
-- **Electron 主进程**：窗口、托盘、菜单、本地协议、间通信、大型插件的独立进程。
-- **desktop-host（纯 Node 子进程）**：Cordis 内核、插件、配置分层（profile / bundle / patch）。
-- **Web 界面**：React，只做 UI，通过 preload → main → host 调用功能。
-- **插件形态**：`host`（进程内）、`worker`（独立进程，后置）、`client`（独立源 iframe）。
+- **Electron 主进程**：窗口、IPC、本地协议、更新、AI 请求与会话
+- **desktop-host（纯 Node 子进程）**：Cordis 内核、插件、配置分层（profile / bundle / patch）
+- **Web 界面**：React，只做 UI，通过 preload → main → host 调用功能
+- **插件形态**：`host`（进程内）、`worker`（独立进程）、`ui`（独立源 iframe）
+- 技术选型：Electron + Cordis（`cordis@4.0.0-rc.14`）、TypeScript、React、pnpm workspace
 
 ## 文档
 
+- 接手与现状：`docs/handoff.md`
 - 架构规格：`docs/specs/2026-12-06-workbench-architecture.md`
-- 技术调研：`docs/research/2026-12-06-windows-workbench-architecture.md`
-- 方案对比：`docs/research/2026-12-06-cordis-vs-dotnet-electron.md`
-- 发版指南：`docs/release-guide.md`
-- 发版检查清单：`docs/release-checklist.md`
+- 功能规格：`docs/specs/`（笔记、媒体、导航、打卡、财务、AI）
+- 技术调研：`docs/research/`
+- 发版指南与检查清单：`docs/release-guide.md`、`docs/release-checklist.md`
+- 变更日志：`CHANGELOG.md`
 - 第三方许可：`THIRD_PARTY_NOTICES.md`
 - 协作入口：`AGENTS.md`
 
@@ -35,12 +37,13 @@ Windows 个人自用的「功能聚合型」桌面工作台。薄内核 + 插件
 ```sh
 corepack enable
 pnpm install
-pnpm dev          # 构建 desktop-host 并启动 Electron
-pnpm test         # Vitest 单元/集成测试
-pnpm test:e2e     # 构建后运行 Playwright Electron E2E
+pnpm dev          # 构建宿主与各 UI 插件，然后启动 Electron
+
 pnpm typecheck:host
 pnpm typecheck:web
 pnpm lint
+pnpm test --run   # Vitest 单元/集成测试
+pnpm test:e2e     # 构建后运行 Playwright Electron E2E
 pnpm build
 pnpm package:win  # 构建 Windows NSIS 安装包到 release/
 ```

@@ -12,6 +12,7 @@ Windows 个人自用的「功能聚合型」桌面工作台。技术路线：Ele
 | 理解进程边界、插件/bundle 契约 | `docs/specs/2026-12-06-workbench-architecture.md` |
 | 笔记 / 媒体库功能 | `docs/specs/2026-12-06-notes-plugin.md`、`docs/specs/2026-12-06-media-library.md` |
 | 数据存储、插件持久化 | `docs/specs/2026-12-07-storage.md` |
+| AI 能力与实现 | `docs/specs/2026-12-10-ai-foundation.md`、`docs/research/2026-12-10-dsh-reuse-plan.md` |
 | 技术选型与外部调研 | `docs/research/` |
 | 发版、版本号、Release 说明 | `docs/release-guide.md` |
 | 历史变更 | `CHANGELOG.md` |
@@ -27,12 +28,14 @@ Windows 个人自用的「功能聚合型」桌面工作台。技术路线：Ele
 
 ## 常用命令
 
-M0 完成后补充应用命令；当前工作流命令：
-
 ```sh
 pnpm install
 pnpm dev
-pnpm test
+pnpm build
+pnpm typecheck:host
+pnpm typecheck:web
+pnpm lint
+pnpm test --run
 pnpm test:e2e
 pnpm package:win
 node scripts/next-version.mjs
@@ -44,7 +47,7 @@ pnpm release
 - 快测：`pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run`
 - 重测：`pnpm test:e2e`
 - 门禁：`pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run && pnpm build && pnpm test:e2e`
-- 高风险：`packages/boot/kernel/**`、`packages/boot/app-boot/**`、`packages/host/ipc/**`、`packages/host/workers/**`、`packages/shared/**`、`apps/desktop/**`、`apps/desktop-host/**`、`src/preload/**`、打包配置
+- 高风险：`packages/boot/kernel/**`、`packages/boot/app-boot/**`、`packages/host/ipc/**`、`packages/host/storage/**`、`packages/shared/**`、`apps/desktop/**`、`apps/desktop-host/**`、打包配置
 - 禁改：`node_modules/`、`dist/`、`release/`、各包 `dist/`
 - 重构建：`apps/desktop/**`、`apps/desktop-host/**`、`apps/web/**`
 - 文件上限：`400`

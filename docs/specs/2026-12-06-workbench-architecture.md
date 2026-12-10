@@ -293,7 +293,7 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
 
 - BrowserWindow：`contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`、`webSecurity: true`。
 - preload 白名单、CJS；不暴露 `ipcRenderer/require/process`。
-- CSP（宿主）：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src workbench-plugin:; object-src 'none'; base-uri 'none'; form-action 'none'`。
+- CSP（宿主，以 `apps/web/index.html` 为准）：`default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://localhost:* http://localhost:*; frame-src workbench-plugin:; object-src 'none'; base-uri 'none'; form-action 'none'`。
 - CSP（插件 UI）：每插件独立注入，禁止远程脚本。
 - 插件 Node 代码只在 host/worker；Web 永不加载。
 - 不可信插件强制 `worker`；`host` 仅内置/确认可信。
@@ -365,7 +365,7 @@ Host 崩溃策略（首版）：main 监听 exit；非正常退出时提示并�
 - **快测**：`pnpm typecheck:host`、`pnpm typecheck:web`、`pnpm lint`、`pnpm test --run`、`pnpm dev`。
 - **合并门禁**：`pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run && pnpm build`。
 - **禁改目录**：`node_modules/`、`dist/`、`release/`、`.git/`、各包 `dist/`。
-- **高风险目录**：`packages/boot/kernel/`、`packages/boot/app-boot/`、`packages/host/ipc/`、`packages/host/workers/`、`packages/shared/`、`apps/desktop/`、preload、打包配置。
+- **高风险目录**：`packages/boot/kernel/`、`packages/boot/app-boot/`、`packages/host/ipc/`、`packages/host/storage/`、`packages/shared/`、`apps/desktop/`、`apps/desktop-host/`、打包配置。
 - **文件规模**：单文件 ≤ 400 行，React 组件 ≤ 250 行。
 - **插件/bundle**：独立包、独立 `package.json`、独立版本；业务逻辑不进内核。
 

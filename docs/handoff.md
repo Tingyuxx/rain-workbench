@@ -1,8 +1,8 @@
 # 项目交接
 
 - 最后更新：2026-12-10
-- 对应版本：`v2026.12.10.1`（package `2026.12.10-1`）
-- 对应提交：`8ea33f4`
+- 当前开发：`1d09035`（AI 流式对话，未发版）
+- 上次发布：`v2026.12.10.1`（package `2026.12.10-1`，提交 `8ea33f4`）
 - 仓库：<https://github.com/Tingyuxx/rain-workbench>（公开）
 
 ## 一、当前状态
@@ -14,7 +14,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 - 工作台首页：今日概览（未完成任务 / 最近笔记 / 常用站点 / 最近媒体 / 今日打卡）、运行状态、插件概览
 - 打卡：清爽卡片的今日清单（整体进度环、完成项置底、按项一键/数量/时长/备注）；打卡项由代码内置并带生效日期；保留 12 周热力图与补卡，新增月报（完成率、日均、趋势、月历）
 - 财务：现金/银行卡/信用卡/贷款/投资账户与净资产；支出/收入/转账快速记账；月度收支、分类占比、每日趋势、净资产趋势、账单日历；CSV 导入（UTF-8/GBK/UTF-16、列映射、去重、批次撤销）；首页暂未加财务卡片
-- AI：设置页「AI 模型」配置（Base URL / 模型 / API Key / 超时）+ 一键连通测试；侧边栏「AI」页支持流式多轮对话、停止、会话列表与本地保存；API Key 用系统安全存储加密；工具调用（读写笔记/财务）留到下一阶段
+- AI（未发版）：设置页「AI 模型」配置（Base URL / 模型 / API Key / 超时）+ 一键连通测试；侧边栏「AI」页支持流式多轮对话、停止、会话列表与本地保存；API Key 用系统安全存储加密；工具调用（读写笔记/财务）留到下一阶段
 - 侧边栏：工作台 / AI / 笔记 / 图片 / 视频 / 导航 / 打卡 / 财务 / 设置，可收起为图标栏；插件入口顺序固定，不受目录名影响
 - 笔记：本地 Markdown、WYSIWYG（Milkdown Crepe）、标签、搜索、自动保存、`[[双链]]`、反向链接、大纲
 - 笔记数据管理：自定义属性（frontmatter 编辑与筛选）、模板与日记（`{{date}}/{{time}}/{{title}}`）、任务清单（侧边栏聚合、勾选同步改写正文）
@@ -60,7 +60,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `apps/desktop/src/main/ai/` | AI 主进程：`safeStorage` 密钥、连通测试、流式对话（`llm-stream`/`chat-service`/`session-store`）、`LOCAL_AI*_METHODS` |
 | `apps/web/src/pages/AiPage.tsx` | 内置 AI 对话页（流式渲染、会话列表、停止生成） |
 | `apps/navigation-ui/src/` | 网址导航 UI（分组区块、卡片、跨组拖拽、编辑弹窗） |
-| `tests/host/` | 宿主/纯逻辑单测（Vitest，46 个文件 288 例） |
+| `tests/host/` | 宿主/纯逻辑单测（Vitest，47 个文件 294 例） |
 | `tests/e2e/` | Playwright Electron 端到端（16 个 spec） |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |
 | `docs/specs/` | 架构与功能规格；笔记分批 `2026-12-07-notes-batch1..4.md`、图片库 `2026-12-07-image-library-batch1.md`、打卡重做 `2026-12-10-habits-redesign.md`、财务 `2026-12-10-finance.md` |
@@ -139,6 +139,8 @@ pnpm package:win                                                           # 改
 ## 六、最近提交
 
 ```text
+1d09035 feat(ai): 流式对话、会话保存与内置 AI 页
+e70809e feat(ai): 新增 AI 基础插件（模型配置与连通测试）
 71912d9 docs: 交接更新至 v2026.12.10.1
 8ea33f4 chore(release): v2026.12.10.1
 6ba561d feat(finance): 个人资产管理与记账功能

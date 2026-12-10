@@ -19,14 +19,7 @@ import {
 import { MEDIA_SCHEME } from './media-assets';
 import { handleLocalMedia, LOCAL_MEDIA_METHODS } from './media-local';
 import { handleLocalNav, LOCAL_NAV_METHODS } from './navigation-local';
-import { handleLocalAi, LOCAL_AI_METHODS } from './ai/ai-local';
-import { SecretStore } from './ai/ai-secret';
-import {
-  createChatService,
-  LOCAL_AI_CHAT_METHODS,
-  type ChatService,
-} from './ai/chat-service';
-import { AiSessionStore } from './ai/session-store';
+import { createAiIpc, type AiIpc } from './ai/ai-ipc';
 import { registerMediaProtocol } from './media-protocol';
 import { registerPluginProtocol } from './plugin-protocol';
 import { registerUpdateIpc } from './update/update-ipc';
@@ -62,7 +55,7 @@ let hostReady: Promise<void> | null = null;
 let mainWindow: BrowserWindow | null = null;
 let nextRequestId = 0;
 let quitting = false;
-let chatService: ChatService | null = null;
+let aiIpc: AiIpc | null = null;
 
 const pending = new Map<
   string,
@@ -282,12 +275,11 @@ app.whenReady().then(async () => {
     getWindow: () => mainWindow,
   });
 
-  chatService = createChatService({
+  aiIpc = createAiIpc({
     callHost,
-    secret: new SecretStore(safeStorage, aiSecretDir()),
-    sessions: new AiSessionStore(
-      path.join(profileDirPath(), 'data', 'ai-core', 'sessions'),
-    ),
+    safeStorage,
+    secretDir: aiSecretDir(),
+    sessionsDir: path.join(profileDirPath(), 'data', 'ai-core', 'sessions'),
     emit: (event) => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       try {
@@ -341,17 +333,19 @@ app.whenReady().then(async () => {
         if (LOCAL_NAV_METHODS.has(method)) {
           return await handleLocalNav(method, params);
         }
-        if (LOCAL_AI_METHODS.has(method)) {
-          return await handleLocalAi(method, params, {
-            callHost,
-            secret: new SecretStore(safeStorage, aiSecretDir()),
-          });
-        }
-        if (LOCAL_AI_CHAT_METHODS.has(method)) {
-          if (!chatService) {
+        if (method.startsWith('ai.')) {
+          if (!aiIpc) {
             return fail('main', ErrorCodes.Internal, 'AI 服务不可用');
           }
-          return await chatService.handle(method, params);
+          const aiResponse = await aiIpc.handle(method, params);
+          return (
+            aiResponse ??
+            fail(
+              'main',
+              ErrorCodes.MethodNotFound,
+              `unknown method: ${method}`,
+            )
+          );
         }
         return await callHost(method, params);
       } catch (error) {
