@@ -229,9 +229,7 @@ export async function financeStorePlugin(
       };
     }
 
-    const batchId = store.createImportBatch('csv');
-    const imported = store.insertImportedRows(batchId, rows);
-    store.finishImportBatch(batchId, imported, skipped);
+    const { batchId, imported } = store.importBatch(rows, skipped);
     return {
       imported,
       skipped,

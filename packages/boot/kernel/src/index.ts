@@ -64,6 +64,10 @@ export async function createKernel(): Promise<WorkbenchKernel> {
     plugin: KernelPlugin,
     config: Record<string, unknown> = {},
   ): Promise<void> => {
+    // 只回滚本次加载的注册；任一插件失败不应清空此前已加载的插件
+    const handlerSnapshot = new Map(handlers);
+    const serviceSnapshot = new Map(services);
+    const disposerSnapshot = new Set(disposers);
     try {
       await ctx.use(plugin, {
         ...config,
@@ -73,8 +77,17 @@ export async function createKernel(): Promise<WorkbenchKernel> {
       } as never);
     } catch (error) {
       handlers.clear();
+      for (const [name, handler] of handlerSnapshot) {
+        handlers.set(name, handler);
+      }
       services.clear();
+      for (const [name, service] of serviceSnapshot) {
+        services.set(name, service);
+      }
       disposers.clear();
+      for (const disposer of disposerSnapshot) {
+        disposers.add(disposer);
+      }
       throw error;
     }
   };

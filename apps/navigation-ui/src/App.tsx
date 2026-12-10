@@ -38,20 +38,24 @@ export default function App() {
   const dragLinkRef = useRef<string | null>(null);
   const dragGroupRef = useRef<string | null>(null);
   const checkedOnceRef = useRef(false);
+  const loadSeqRef = useRef(0);
   const searching = query.trim().length > 0;
 
   const reload = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     try {
       const next = await invoke<NavData>('nav.state');
+      // 快速连拖/删时只采纳最后一次请求，避免旧排序回滚
+      if (seq !== loadSeqRef.current) return;
       setData({
         groups: next?.groups ?? [],
         links: next?.links ?? [],
       });
       setError('');
     } catch (loadError) {
-      setError(errorMessage(loadError));
+      if (seq === loadSeqRef.current) setError(errorMessage(loadError));
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, []);
 

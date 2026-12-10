@@ -112,4 +112,27 @@ describe('WorkbenchKernel', () => {
       'unknown method: demo.get',
     );
   });
+
+  it('keeps earlier handlers when a later plugin fails to load', async () => {
+    const kernel = await createKernel();
+
+    await kernel.load({
+      name: 'ok',
+      apply(_ctx: Context, config: KernelPluginConfig) {
+        config.register('app.ok', () => 'ok');
+      },
+    });
+
+    await expect(
+      kernel.load({
+        name: 'broken',
+        apply() {
+          throw new Error('boom');
+        },
+      }),
+    ).rejects.toThrow('boom');
+
+    await expect(kernel.invoke('app.ok')).resolves.toBe('ok');
+    await kernel.dispose();
+  });
 });

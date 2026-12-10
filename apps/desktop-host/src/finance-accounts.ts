@@ -254,19 +254,28 @@ export function archiveCategory(
   return getCategory(db, id)!;
 }
 
-export function getAccountBalance(db: SqliteDatabase, id: string): number {
+export function getAccountBalanceAt(
+  db: SqliteDatabase,
+  id: string,
+  dateKey: string,
+): number {
   const row = db
     .prepare(
       `SELECT a.opening_balance_minor + COALESCE(
-         SUM(CASE WHEN t.deleted_at IS NULL THEN p.amount_minor ELSE 0 END), 0
+         SUM(CASE WHEN t.deleted_at IS NULL AND t.date <= ?
+           THEN p.amount_minor ELSE 0 END), 0
        ) AS balance
        FROM accounts a
        LEFT JOIN postings p ON p.account_id = a.id
        LEFT JOIN transactions t ON t.id = p.transaction_id
        WHERE a.id = ? GROUP BY a.id`,
     )
-    .get(id) as unknown as { balance: number } | undefined;
+    .get(dateKey, id) as unknown as { balance: number } | undefined;
   return Number(row?.balance ?? 0);
+}
+
+export function getAccountBalance(db: SqliteDatabase, id: string): number {
+  return getAccountBalanceAt(db, id, '9999-12-31');
 }
 
 export function netWorthAt(db: SqliteDatabase, dateKey: string): number {

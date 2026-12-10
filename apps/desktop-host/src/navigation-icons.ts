@@ -11,6 +11,61 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
+/** 拒绝本机、内网、链路本地与元数据地址，避免抓取图标时 SSRF。 */
+export function isPrivateHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host.endsWith('.localhost')) return true;
+  if (host === '::1' || host === '::' || host === '0.0.0.0') return true;
+  if (/^f[cd][0-9a-f]{2}:/.test(host)) return true;
+  if (/^fe[89ab][0-9a-f]:/.test(host)) return true;
+
+  const parts = host.split('.');
+  if (parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part))) {
+    const [a, b] = parts.map(Number);
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 198 && (b === 18 || b === 19))
+    );
+  }
+  return false;
+}
+
+/** 手动处理跳转；每一跳都重新校验协议与主机，最多 3 次。 */
+async function safeFetch(
+  rawUrl: string,
+  signal: AbortSignal,
+): Promise<Response | null> {
+  let current = rawUrl;
+  for (let hop = 0; hop <= 3; hop += 1) {
+    let parsed: URL;
+    try {
+      parsed = new URL(current);
+    } catch {
+      return null;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    if (isPrivateHostname(parsed.hostname)) return null;
+
+    const response = await fetch(current, { signal, redirect: 'manual' });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) return null;
+      current = new URL(location, current).toString();
+      continue;
+    }
+    return response;
+  }
+  return null;
+}
+
 /**
  * 从首页 HTML 中挑出最合适的图标链接（apple-touch-icon 优先于普通 icon）。
  */
@@ -85,8 +140,8 @@ async function readLimited(
 
 async function fetchText(url: string): Promise<string | null> {
   return withTimeout(async (signal) => {
-    const response = await fetch(url, { signal, redirect: 'follow' });
-    if (!response.ok) return null;
+    const response = await safeFetch(url, signal);
+    if (!response || !response.ok) return null;
     const type = response.headers.get('content-type') ?? '';
     if (!type.includes('text/html')) return null;
     const buffer = await readLimited(response, MAX_HTML_BYTES);
@@ -96,8 +151,8 @@ async function fetchText(url: string): Promise<string | null> {
 
 async function fetchImage(url: string): Promise<string | null> {
   return withTimeout(async (signal) => {
-    const response = await fetch(url, { signal, redirect: 'follow' });
-    if (!response.ok) return null;
+    const response = await safeFetch(url, signal);
+    if (!response || !response.ok) return null;
     const type = (response.headers.get('content-type') ?? '').split(';')[0];
     if (!type.startsWith('image/')) return null;
     const buffer = await readLimited(response, MAX_ICON_BYTES);

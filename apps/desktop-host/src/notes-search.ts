@@ -43,7 +43,16 @@ function readRegexEnd(input: string, start: number): number {
   return -1;
 }
 
+function hasNestedQuantifier(pattern: string): boolean {
+  // 粗略拦截 (a+)+、(a*)* 、(a{1,}){2,} 这类可导致灾难回溯的写法
+  return (
+    /\([^()]*[+*][^()]*\)[+*{]/.test(pattern) ||
+    /\([^()]*\{[^}]*\}[^()]*\)[+*{]/.test(pattern)
+  );
+}
+
 function compileRegex(pattern: string, flags: string): RegExp | null {
+  if (hasNestedQuantifier(pattern)) return null;
   try {
     return new RegExp(pattern, flags);
   } catch {

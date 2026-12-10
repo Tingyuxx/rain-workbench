@@ -186,14 +186,19 @@ export default function App() {
     setBatchBusy(true);
     setError('');
     try {
-      // 宿主单次上限 500，超出时按块提交并汇总被引用项
+      // 宿主单次上限 500，超出时按块提交；单块失败不放弃其余块
       let blockedCount = 0;
+      let failedCount = 0;
       for (const chunk of splitIntoChunks(ids, 500)) {
-        const result = await invoke<{
-          updated: number;
-          blocked: Array<{ id: string; notes: number }>;
-        }>('media.batch', { ids: chunk, action, tag });
-        blockedCount += result?.blocked?.length ?? 0;
+        try {
+          const result = await invoke<{
+            updated: number;
+            blocked: Array<{ id: string; notes: number }>;
+          }>('media.batch', { ids: chunk, action, tag });
+          blockedCount += result?.blocked?.length ?? 0;
+        } catch {
+          failedCount += chunk.length;
+        }
       }
       if (action === 'delete') {
         setSelected((current) =>
@@ -201,12 +206,18 @@ export default function App() {
         );
       }
       setSelectedIds(new Set());
-      await Promise.all([loadAssets(), loadTags()]);
+      await Promise.all([loadAssets(), loadTags()]).catch(() => {});
+      const messages: string[] = [];
       if (blockedCount > 0) {
-        setError(`有 ${blockedCount} 项被笔记引用，未删除`);
+        messages.push(`有 ${blockedCount} 项被笔记引用，未删除`);
       }
+      if (failedCount > 0) {
+        messages.push(`${failedCount} 项操作失败，请重试`);
+      }
+      if (messages.length > 0) setError(messages.join('；'));
     } catch (batchError) {
       setError(errorMessage(batchError));
+      await Promise.all([loadAssets(), loadTags()]).catch(() => {});
     } finally {
       setBatchBusy(false);
     }

@@ -53,13 +53,16 @@ export function discoverBundles(
         }
       }
 
-      return [
-        {
-          id: entry.name,
-          name,
-          patch: parsePatch(fs.readFileSync(patchPath, 'utf8')),
-        },
-      ];
+      let patch: PatchEntry[] = [];
+      try {
+        patch = parsePatch(fs.readFileSync(patchPath, 'utf8'));
+      } catch (error) {
+        console.error(
+          `[bundle] ${entry.name} workbench.patch.yml 解析失败:`,
+          error,
+        );
+      }
+      return [{ id: entry.name, name, patch }];
     });
 }
 
@@ -100,15 +103,30 @@ export async function writeProfile(
   );
 }
 
-export function readUserPatch(profileDir: string): PatchEntry[] {
+export interface UserPatchResult {
+  entries: PatchEntry[];
+  corrupted: boolean;
+}
+
+export function readUserPatchResult(profileDir: string): UserPatchResult {
   const { userPatch } = profilePaths(profileDir);
-  if (!fs.existsSync(userPatch)) return [];
+  if (!fs.existsSync(userPatch)) {
+    return { entries: [], corrupted: false };
+  }
 
   try {
-    return parsePatch(fs.readFileSync(userPatch, 'utf8'));
-  } catch {
-    return [];
+    return {
+      entries: parsePatch(fs.readFileSync(userPatch, 'utf8')),
+      corrupted: false,
+    };
+  } catch (error) {
+    console.error('[profile] 用户 patch 解析失败:', error);
+    return { entries: [], corrupted: true };
   }
+}
+
+export function readUserPatch(profileDir: string): PatchEntry[] {
+  return readUserPatchResult(profileDir).entries;
 }
 
 export async function writeUserPatch(
@@ -141,9 +159,12 @@ export async function togglePlugin(
   pluginId: string,
   enabled: boolean,
 ): Promise<void> {
-  const entries = readUserPatch(profileDir);
+  const current = readUserPatchResult(profileDir);
+  if (current.corrupted) {
+    throw new Error('用户 patch 文件损坏，已拒绝写入以免覆盖');
+  }
   await writeUserPatch(
     profileDir,
-    upsertOverride(entries, pluginId, { disabled: !enabled }),
+    upsertOverride(current.entries, pluginId, { disabled: !enabled }),
   );
 }

@@ -75,7 +75,7 @@ export class NotesStore {
       fs.readFile(file, 'utf8'),
       fs.stat(file),
     ]);
-    const { meta, body } = splitFrontmatter(content);
+    const { meta, body, unparsedFrontmatter } = splitFrontmatter(content);
     const created = normalizeDate(meta.created, stat.birthtime.toISOString());
     const metaUpdated = normalizeDate(meta.updated, '');
     const updated =
@@ -97,6 +97,7 @@ export class NotesStore {
         excerpt: excerptFromBody(body),
         body,
         properties: extractProperties(meta as Record<string, unknown>),
+        ...(unparsedFrontmatter ? { unparsedFrontmatter: true } : {}),
       },
       meta: meta as Record<string, unknown>,
     };
@@ -234,6 +235,9 @@ export class NotesStore {
       excerpt: excerptFromBody(input.body),
       body: input.body,
       properties: extractProperties(meta),
+      ...(existing.unparsedFrontmatter
+        ? { unparsedFrontmatter: true }
+        : {}),
     };
     const content = await this.writeNote(note, meta);
     await this.history
@@ -358,7 +362,7 @@ export class NotesStore {
       const current = await fs.readFile(this.filePath(id), 'utf8');
       await this.history.forceSnapshot(id, current);
 
-      const { meta, body } = splitFrontmatter(raw);
+      const { meta, body, unparsedFrontmatter } = splitFrontmatter(raw);
       const title =
         typeof meta.title === 'string' && meta.title.trim()
           ? meta.title.trim()
@@ -372,6 +376,7 @@ export class NotesStore {
         excerpt: excerptFromBody(body),
         body,
         properties: extractProperties(meta as Record<string, unknown>),
+        ...(unparsedFrontmatter ? { unparsedFrontmatter: true } : {}),
       };
       await this.writeNote(note, meta as Record<string, unknown>);
       return note;

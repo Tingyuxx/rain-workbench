@@ -83,4 +83,9 @@ describe('notes search syntax', () => {
     const note = makeNote({ body: 'foo:bar 是普通文本' });
     expect(matches(note, 'foo:bar')).toBe(true);
   });
+
+  it('rejects nested quantifier regex to avoid catastrophic backtracking', () => {
+    const terms = parseQuery('/(a+)+/');
+    expect(terms.some((term) => term.kind === 'regex')).toBe(false);
+  });
 });

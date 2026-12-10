@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   iconPackUrl,
+  isPrivateHostname,
   parseIconHref,
 } from '../../apps/desktop-host/src/navigation-icons';
 
@@ -56,5 +57,39 @@ describe('navigation icon parsing fallback', () => {
     const html = '<link rel="stylesheet" href="/app.css"><title>x</title>';
 
     expect(parseIconHref(html, 'https://example.com/')).toBeNull();
+  });
+});
+
+describe('navigation icon SSRF guard', () => {
+  it('rejects loopback, private, link-local and metadata hosts', () => {
+    for (const host of [
+      'localhost',
+      'app.localhost',
+      '127.0.0.1',
+      '10.1.2.3',
+      '172.16.0.1',
+      '172.31.255.1',
+      '192.168.1.1',
+      '169.254.169.254',
+      '100.64.0.1',
+      '0.0.0.0',
+      '::1',
+      'fd00::1',
+      'fe80::1',
+    ]) {
+      expect(isPrivateHostname(host), host).toBe(true);
+    }
+  });
+
+  it('allows public hosts', () => {
+    for (const host of [
+      'example.com',
+      'cdn.simpleicons.org',
+      '8.8.8.8',
+      '172.32.0.1',
+      '198.51.100.10',
+    ]) {
+      expect(isPrivateHostname(host), host).toBe(false);
+    }
   });
 });

@@ -51,7 +51,9 @@ describe('AI 连通测试', () => {
 
   it('非 2xx 带状态码与响应体', async () => {
     const fetchImpl = (async () =>
-      new Response('invalid key', { status: 401 })) as unknown as typeof fetch;
+      new Response('invalid credentials', {
+        status: 401,
+      })) as unknown as typeof fetch;
 
     await expect(
       testAiConnection(fetchImpl, {
@@ -60,7 +62,7 @@ describe('AI 连通测试', () => {
         timeoutMs: 1000,
         apiKey: 'k',
       }),
-    ).rejects.toThrow('HTTP 401：invalid key');
+    ).rejects.toThrow('HTTP 401：invalid credentials');
   });
 
   it('错误响应体中的 Key 会被脱敏', async () => {

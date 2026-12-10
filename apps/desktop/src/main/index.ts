@@ -318,7 +318,7 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     'workbench:invoke',
     async (event, method: string, params?: unknown) => {
-      if (!mainWindow || event.senderFrame !== mainWindow.webContents.mainFrame) {
+      if (!isTrustedWindowSender(event)) {
         return fail('unknown', ErrorCodes.InvalidRequest, 'unauthorized sender');
       }
 

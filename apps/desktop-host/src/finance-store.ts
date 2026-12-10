@@ -17,6 +17,7 @@ import {
   createImportBatch,
   findExistingHashes,
   finishImportBatch,
+  importBatch as importBatchRows,
   insertImportedRows,
   undoImport,
 } from './finance-import';
@@ -145,6 +146,13 @@ export class FinanceStore {
     rows: Parameters<typeof insertImportedRows>[2],
   ) {
     return insertImportedRows(this.database(), batchId, rows);
+  }
+
+  importBatch(
+    rows: Parameters<typeof insertImportedRows>[2],
+    skipped: number,
+  ) {
+    return importBatchRows(this.database(), rows, skipped);
   }
 
   undoImport(batchId: string) {

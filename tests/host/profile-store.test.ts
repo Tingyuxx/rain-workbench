@@ -4,6 +4,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   readProfile,
+  readUserPatchResult,
+  togglePlugin,
   writeProfile,
 } from '../../apps/desktop-host/src/profile-store';
 
@@ -61,5 +63,18 @@ describe('readProfile legacy bundle ids', () => {
     expect(readProfile(dir, ['notes', 'media'])).toEqual({
       bundles: ['notes', 'media'],
     });
+  });
+
+  it('拒绝覆盖损坏的用户 patch', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-profile-'));
+    tempDirs.push(dir);
+    const patchPath = path.join(dir, 'workbench.patch.yml');
+    fs.writeFileSync(patchPath, 'not: [valid', 'utf8');
+
+    expect(readUserPatchResult(dir).corrupted).toBe(true);
+    await expect(togglePlugin(dir, 'notes-store', false)).rejects.toThrow(
+      '损坏',
+    );
+    expect(fs.readFileSync(patchPath, 'utf8')).toBe('not: [valid');
   });
 });

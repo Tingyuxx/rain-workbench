@@ -372,4 +372,43 @@ describe('notes store', () => {
       { title: '插件创建' },
     );
   });
+
+  it('把仅含自定义属性的 frontmatter 当元数据，而不是正文', async () => {
+    const created = await store.create();
+    const file = path.join(store.dataDir, `${created.id}.md`);
+    await fs.writeFile(file, '---\n项目: 工作台\n---\n\n正文', 'utf8');
+
+    const read = await store.read(created.id);
+    expect(read.properties).toEqual({ 项目: '工作台' });
+
+    await store.save({
+      id: created.id,
+      title: read.title,
+      tags: read.tags,
+      body: read.body,
+      properties: read.properties,
+    });
+    const content = await fs.readFile(file, 'utf8');
+    expect(content.match(/^---$/gm)).toHaveLength(2);
+  });
+
+  it('frontmatter 解析失败时保存不再叠加旧块', async () => {
+    const created = await store.create();
+    const file = path.join(store.dataDir, `${created.id}.md`);
+    await fs.writeFile(file, '---\nfoo: [unclosed\n---\n\n正文', 'utf8');
+
+    const read = await store.read(created.id);
+    expect(read.unparsedFrontmatter).toBe(true);
+
+    await store.save({
+      id: created.id,
+      title: read.title,
+      tags: read.tags,
+      body: `${read.body}\n补充`,
+      properties: read.properties,
+    });
+    const content = await fs.readFile(file, 'utf8');
+    expect(content.match(/^---$/gm)).toHaveLength(2);
+    expect(content).toContain('补充');
+  });
 });

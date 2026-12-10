@@ -29,9 +29,9 @@ function truncate(text: string, max = 300): string {
   return compact.length > max ? `${compact.slice(0, max)}…` : compact;
 }
 
-/** 上游错误体可能回显 Key，返回前先抹掉（过短的不处理，避免误伤普通文本）。 */
+/** 上游错误体可能回显 Key，返回前先抹掉。 */
 export function redact(text: string, secret: string): string {
-  return secret.length >= 8 ? text.split(secret).join('***') : text;
+  return secret.length > 0 ? text.split(secret).join('***') : text;
 }
 
 /** 用一次最小 chat 请求验证 Base URL / 模型 / Key 是否可用。 */

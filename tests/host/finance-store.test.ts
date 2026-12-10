@@ -268,4 +268,51 @@ describe('finance store', () => {
     expect(store.undoImport(batchId)).toBe(1);
     expect(store.getAccountBalance(cash.id)).toBe(0);
   });
+
+  it('importBatch 在一个事务内创建、写入并收尾批次', () => {
+    const cash = createAccount('批量导入', 'cash', '0.00');
+    const row = {
+      date: localTodayKey(),
+      payee: '早餐',
+      note: '',
+      direction: 'expense' as const,
+      amountMinor: 2050,
+      categoryId: 'cat-food',
+      accountId: cash.id,
+      dedupeHash: 'hash-bulk',
+    };
+
+    const result = store.importBatch([row], 2);
+    expect(result.imported).toBe(1);
+    expect(store.getAccountBalance(cash.id)).toBe(-2050);
+  });
+
+  it('补记调整余额按指定日期计算差额', () => {
+    const bank = createAccount('历史账户', 'bank', '0.00');
+    const today = localTodayKey();
+    const yesterday = (() => {
+      const date = new Date();
+      date.setDate(date.getDate() - 1);
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${date.getFullYear()}-${month}-${day}`;
+    })();
+
+    store.saveTransaction({
+      date: today,
+      payee: '工资',
+      postings: [
+        { accountId: bank.id, amount: '100.00' },
+        { categoryId: 'cat-salary', amount: '-100.00' },
+      ],
+    });
+    expect(store.getAccountBalance(bank.id)).toBe(10000);
+
+    store.adjustBalance({
+      accountId: bank.id,
+      targetBalance: '50.00',
+      date: yesterday,
+    });
+    expect(store.getAccountBalance(bank.id)).toBe(15000);
+  });
 });

@@ -47,6 +47,7 @@ function localTodayKey(): string {
 export class HabitsStore {
   private readonly json: JsonStore<HabitData>;
   private data: HabitData | null = null;
+  private writeChain: Promise<void> = Promise.resolve();
 
   constructor(dataDir: string) {
     this.json = new JsonStore(path.join(dataDir, 'data.json'), parseData);
@@ -69,8 +70,13 @@ export class HabitsStore {
     return this.data;
   }
 
-  private async persist(): Promise<void> {
-    await this.json.write(this.load());
+  private persist(): Promise<void> {
+    // 串行写盘：并发打卡时避免旧快照的 rename 排在后面覆盖新快照
+    const next = this.writeChain
+      .catch(() => {})
+      .then(() => this.json.write(this.load()));
+    this.writeChain = next;
+    return next;
   }
 
   async state(): Promise<HabitData> {

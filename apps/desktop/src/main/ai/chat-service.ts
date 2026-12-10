@@ -53,6 +53,27 @@ const SYSTEM_PROMPT = [
   '当前还没有接入工作台数据工具，不要声称读取了笔记或财务数据。',
 ].join('\n');
 
+// 历史按字符预算从末尾截取，避免长会话把上下文撑爆
+const MAX_HISTORY_CHARS = 24000;
+
+function buildHistoryMessages(
+  history: StoredMessage[],
+): StreamChatMessage[] {
+  const selected: StoredMessage[] = [];
+  let used = 0;
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const message = history[index];
+    const length = message.text.length;
+    if (used + length > MAX_HISTORY_CHARS && selected.length > 0) break;
+    selected.unshift(message);
+    used += length;
+  }
+  return selected.map((message) => ({
+    role: message.role,
+    content: message.text,
+  }));
+}
+
 function parseOrThrow<T>(schema: z.ZodType<T>, input: unknown): T {
   try {
     return schema.parse(input);
@@ -84,10 +105,7 @@ export function createChatService(deps: ChatServiceDeps): ChatService {
       if (controller.signal.aborted) throw new Error('已停止');
       const messages: StreamChatMessage[] = [
         { role: 'system', content: SYSTEM_PROMPT },
-        ...history.map((message) => ({
-          role: message.role,
-          content: message.text,
-        })),
+        ...buildHistoryMessages(history),
       ];
 
       const result = await streamChat(

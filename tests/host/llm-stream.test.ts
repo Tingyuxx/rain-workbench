@@ -49,6 +49,7 @@ describe('streamChat', () => {
         'data: {"choices":[{"delta":{"content":"你"}}]}\r\n',
         '\r\n',
         'data: {"choices":[{"delta":{"content":"好"}}]}\n\n',
+        'data: [DONE]\n\n',
       ])) as unknown as typeof fetch;
 
     const result = await streamChat(
@@ -126,5 +127,69 @@ describe('streamChat', () => {
     controller.abort();
 
     await expect(running).rejects.toThrow('已停止');
+  });
+
+  it('body 中途挂起会按空闲超时中止', async () => {
+    const fetchImpl = ((_input: unknown, init?: RequestInit) => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          // 故意不发数据；中止信号到来时让 read 抛 AbortError
+          init?.signal?.addEventListener('abort', () => {
+            const error = new Error('aborted');
+            error.name = 'AbortError';
+            controller.error(error);
+          });
+        },
+      });
+      return Promise.resolve(new Response(stream));
+    }) as unknown as typeof fetch;
+
+    await expect(
+      streamChat(
+        fetchImpl,
+        { ...baseConfig, timeoutMs: 20 },
+        [{ role: 'user', content: 'hi' }],
+        { onDelta: () => {} },
+      ),
+    ).rejects.toThrow('请求超时');
+  });
+
+  it('缺少 [DONE]/finish_reason 时判定为不完整', async () => {
+    const fetchImpl = (async () =>
+      sseResponse([
+        'data: {"choices":[{"delta":{"content":"半截"}}]}\n\n',
+      ])) as unknown as typeof fetch;
+
+    await expect(
+      streamChat(
+        fetchImpl,
+        baseConfig,
+        [{ role: 'user', content: 'hi' }],
+        { onDelta: () => {} },
+      ),
+    ).rejects.toThrow('连接提前结束');
+  });
+
+  it('服务端 error 块会被当作失败并脱敏', async () => {
+    const fetchImpl = (async () =>
+      sseResponse([
+        'data: {"error":{"message":"boom sk-SECRET-KEY"}}\n\n',
+      ])) as unknown as typeof fetch;
+
+    let message = '';
+    try {
+      await streamChat(
+        fetchImpl,
+        { ...baseConfig, apiKey: 'sk-SECRET-KEY' },
+        [{ role: 'user', content: 'hi' }],
+        { onDelta: () => {} },
+      );
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+
+    expect(message).toContain('服务端错误');
+    expect(message).toContain('***');
+    expect(message).not.toContain('sk-SECRET-KEY');
   });
 });

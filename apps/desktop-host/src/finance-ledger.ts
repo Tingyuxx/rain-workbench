@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { SqliteDatabase } from '@workbench/storage';
 import {
   getAccount,
-  getAccountBalance,
+  getAccountBalanceAt,
   getCategory,
 } from './finance-accounts';
 import { ADJUST_CATEGORY_ID } from './finance-schema';
@@ -318,7 +318,7 @@ export function adjustBalance(
   const account = getAccount(db, input.accountId);
   if (!account) throw new Error('账户不存在');
   const target = parseMoneyToCents(input.targetBalance);
-  const current = getAccountBalance(db, input.accountId);
+  const current = getAccountBalanceAt(db, input.accountId, input.date);
   const delta = target - current;
   if (delta === 0) return { id: null, deltaMinor: 0 };
   if (!getCategory(db, ADJUST_CATEGORY_ID)) throw new Error('余额调整分类缺失');

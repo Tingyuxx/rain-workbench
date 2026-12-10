@@ -199,6 +199,8 @@ export function useNotesSession({
 
   // 重新读取当前笔记正文（任务面板勾选后同步编辑器）
   const reloadActive = useCallback(async () => {
+    // 有未保存/正在保存的编辑时不覆盖用户输入
+    if (pendingSaveRef.current || savingRef.current) return;
     const id = draftRef.current.id;
     if (!id) return;
     try {

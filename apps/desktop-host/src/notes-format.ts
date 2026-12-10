@@ -12,6 +12,8 @@ export interface NoteSummary {
 
 export interface Note extends NoteSummary {
   body: string;
+  /** 文件以 `---` 开头但 YAML 无法解析时，保存时保持原文，避免 frontmatter 叠加。 */
+  unparsedFrontmatter?: boolean;
 }
 
 export interface NoteLink {
@@ -85,12 +87,17 @@ export function isNoteId(id: unknown): id is string {
 export function splitFrontmatter(content: string): {
   meta: Frontmatter;
   body: string;
+  unparsedFrontmatter: boolean;
 } {
   // 去掉 UTF-8 BOM，否则首行 `---` 匹配失败
   const normalized =
     content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
   const lines = normalized.split(/\r?\n/);
-  const asBody = { meta: {}, body: normalized };
+  const asBody = {
+    meta: {},
+    body: normalized,
+    unparsedFrontmatter: false,
+  };
 
   if (lines[0] !== '---') return asBody;
 
@@ -101,20 +108,18 @@ export function splitFrontmatter(content: string): {
   try {
     parsed = parseYaml(lines.slice(1, end).join('\n'));
   } catch {
-    // 解析失败时整体保留为正文，绝不吞掉中间内容
-    return asBody;
+    // 解析失败时整体保留为正文，并标记原文，保存时不再叠加新 frontmatter
+    return { ...asBody, unparsedFrontmatter: true };
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return asBody;
-  }
-  // 只有包含已知笔记字段才认定为 frontmatter，避免把正文误当元数据
-  if (!knownMetaKeys.some((key) => key in (parsed as Frontmatter))) {
-    return asBody;
+    return { ...asBody, unparsedFrontmatter: true };
   }
 
   return {
+    // 自定义属性也属于 frontmatter；不再要求必须含已知字段
     meta: parsed as Frontmatter,
     body: lines.slice(end + 1).join('\n').replace(/^\n/, ''),
+    unparsedFrontmatter: false,
   };
 }
 
@@ -187,6 +192,11 @@ export function serializeNote(
   note: Note,
   extraMeta: Record<string, unknown> = {},
 ): string {
+  // frontmatter 无法解析时保持原文，避免每次保存都把旧块复制进正文
+  if (note.unparsedFrontmatter) {
+    return `${note.body.trimEnd()}\n`;
+  }
+
   const meta = {
     ...extraMeta,
     title: note.title,
