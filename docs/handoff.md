@@ -1,8 +1,8 @@
 # 项目交接
 
 - 最后更新：2026-12-10
-- 对应版本：`v2026.12.08.1`（package `2026.12.8-1`）
-- 对应提交：`f85a196`
+- 对应版本：`v2026.12.10.1`（package `2026.12.10-1`）
+- 对应提交：`8ea33f4`
 - 仓库：<https://github.com/Tingyuxx/rain-workbench>（公开）
 
 ## 一、当前状态
@@ -131,6 +131,7 @@ pnpm package:win                                                           # 改
 ## 六、最近提交
 
 ```text
+8ea33f4 chore(release): v2026.12.10.1
 6ba561d feat(finance): 个人资产管理与记账功能
 c14b60a feat(habits): 重做为清爽卡片今日清单并新增月报
 3cd4ebb docs: 交接更新至 v2026.12.08.1
