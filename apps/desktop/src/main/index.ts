@@ -4,6 +4,7 @@ import {
   ipcMain,
   Menu,
   protocol,
+  safeStorage,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
@@ -18,6 +19,8 @@ import {
 import { MEDIA_SCHEME } from './media-assets';
 import { handleLocalMedia, LOCAL_MEDIA_METHODS } from './media-local';
 import { handleLocalNav, LOCAL_NAV_METHODS } from './navigation-local';
+import { handleLocalAi, LOCAL_AI_METHODS } from './ai/ai-local';
+import { SecretStore } from './ai/ai-secret';
 import { registerMediaProtocol } from './media-protocol';
 import { registerPluginProtocol } from './plugin-protocol';
 import { registerUpdateIpc } from './update/update-ipc';
@@ -92,6 +95,10 @@ function profileDirPath(): string {
 
 function mediaRootPath(): string {
   return path.join(profileDirPath(), 'data', 'media-store', 'media');
+}
+
+function aiSecretDir(): string {
+  return path.join(app.getPath('userData'), 'ai');
 }
 
 function startHost(): Promise<void> {
@@ -310,6 +317,12 @@ app.whenReady().then(async () => {
         }
         if (LOCAL_NAV_METHODS.has(method)) {
           return await handleLocalNav(method, params);
+        }
+        if (LOCAL_AI_METHODS.has(method)) {
+          return await handleLocalAi(method, params, {
+            callHost,
+            secret: new SecretStore(safeStorage, aiSecretDir()),
+          });
         }
         return await callHost(method, params);
       } catch (error) {

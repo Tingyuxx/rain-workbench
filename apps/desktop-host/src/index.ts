@@ -24,6 +24,7 @@ import {
   toggleBundle,
   togglePlugin,
 } from './profile-store';
+import { aiCorePlugin } from './ai-plugin';
 import { financeStorePlugin } from './finance-plugin';
 import { habitsStorePlugin } from './habits-plugin';
 import { mediaStorePlugin } from './media-store';
@@ -40,6 +41,7 @@ const pluginRegistry: Record<string, KernelPlugin> = {
   '@workbench/plugin-nav-store': navigationStorePlugin,
   '@workbench/plugin-habits-store': habitsStorePlugin,
   '@workbench/plugin-finance-store': financeStorePlugin,
+  '@workbench/plugin-ai-core': aiCorePlugin,
 };
 
 const toggleSchema = z.object({
@@ -230,6 +232,9 @@ async function main(): Promise<void> {
       kernel.invoke('finance.importCsv', params),
     'finance.undoImport': (params) =>
       kernel.invoke('finance.undoImport', params),
+
+    'ai.config.get': (params) => kernel.invoke('ai.config.get', params),
+    'ai.config.set': (params) => kernel.invoke('ai.config.set', params),
 
     'bundle.list': () => {
       const profile = readProfile(profileDir, bundleIds);

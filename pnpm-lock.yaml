@@ -90,6 +90,8 @@ importers:
 
   apps/shared-ui: {}
 
+  bundles/ai: {}
+
   bundles/finance: {}
 
   bundles/habits: {}

@@ -68,6 +68,15 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
     await expect(window.getByTestId('plugin-media-store')).toBeVisible();
     await expect(window.getByTestId('plugin-finance-store')).toBeVisible();
 
+    await expect(window.getByTestId('bundle-ai')).toBeVisible();
+    await expect(window.getByTestId('plugin-ai-core')).toBeVisible();
+    await expect(window.getByTestId('ai-base-url')).toBeVisible();
+    await window
+      .getByTestId('ai-base-url')
+      .fill('https://api.example.com/v1');
+    await window.getByTestId('ai-save').click();
+    await expect(window.getByTestId('ai-notice')).toHaveText('已保存');
+
     await window
       .getByTestId('plugin-media-store')
       .getByRole('checkbox')

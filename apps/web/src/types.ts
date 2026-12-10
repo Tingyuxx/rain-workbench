@@ -24,4 +24,18 @@ export interface RpcResult<T> {
   error?: { message?: string };
 }
 
+export interface AiConfig {
+  baseUrl: string;
+  model: string;
+  timeoutMs: number;
+  hasKey: boolean;
+}
+
+export interface AiConfigPatch {
+  baseUrl: string;
+  model: string;
+  timeoutMs: number;
+  apiKey?: string;
+}
+
 export type Tab = 'workbench' | 'plugins' | 'settings';

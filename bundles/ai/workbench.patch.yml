@@ -1,0 +1,3 @@
+- insert:
+    - id: ai-core
+      name: "@workbench/plugin-ai-core"

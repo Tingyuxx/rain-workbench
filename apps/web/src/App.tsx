@@ -6,6 +6,8 @@ import { PluginsPage } from './pages/PluginsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorkbenchPage } from './pages/WorkbenchPage';
 import type {
+  AiConfig,
+  AiConfigPatch,
   BundleInfo,
   PluginInfo,
   RpcResult,
@@ -23,6 +25,8 @@ export default function App() {
   const [activePluginId, setActivePluginId] = useState<string | null>(null);
   const [pluginsVisited, setPluginsVisited] = useState(false);
   const [settingsNotice, setSettingsNotice] = useState('');
+  const [aiConfig, setAiConfig] = useState<AiConfig | null>(null);
+  const [aiNotice, setAiNotice] = useState('');
   const [update, setUpdate] = useState<UpdateState | null>(null);
   const [updateError, setUpdateError] = useState('');
 
@@ -50,10 +54,66 @@ export default function App() {
 
   async function refreshSettings(): Promise<void> {
     const bundleResult = await invoke<{ bundles: BundleInfo[] }>('bundle.list');
-    if (bundleResult) setBundles(bundleResult.bundles);
+    if (bundleResult) {
+      setBundles(bundleResult.bundles);
+      if (bundleResult.bundles.some((bundle) => bundle.id === 'ai' && bundle.enabled)) {
+        await loadAi();
+      }
+    }
 
     const pluginResult = await invoke<{ plugins: PluginInfo[] }>('plugin.list');
     if (pluginResult) setPlugins(pluginResult.plugins);
+  }
+
+  async function callAi<T>(
+    method: string,
+    params?: unknown,
+  ): Promise<T | undefined> {
+    if (!window.workbench) {
+      setAiNotice('preload 未加载');
+      return undefined;
+    }
+    const response = (await window.workbench.invoke(
+      method,
+      params,
+    )) as RpcResult<T>;
+    if (response.error) {
+      setAiNotice(response.error.message ?? '调用失败');
+      return undefined;
+    }
+    return response.result;
+  }
+
+  async function loadAi(): Promise<void> {
+    if (!window.workbench) return;
+    const response = (await window.workbench.invoke(
+      'ai.getConfig',
+    )) as RpcResult<AiConfig>;
+    if (response.result) {
+      setAiConfig(response.result);
+      setAiNotice('');
+    }
+  }
+
+  async function saveAi(patch: AiConfigPatch): Promise<void> {
+    setAiNotice('');
+    const result = await callAi<AiConfig>('ai.setConfig', patch);
+    if (result) {
+      setAiConfig(result);
+      setAiNotice('已保存');
+    }
+  }
+
+  async function testAi(): Promise<void> {
+    setAiNotice('测试中…');
+    const result = await callAi<{
+      ok: true;
+      latencyMs: number;
+      model: string;
+    }>('ai.testConnection', {});
+    if (result) {
+      setAiNotice(`连接成功：${result.model}，${result.latencyMs}ms`);
+    }
   }
 
   async function toggleBundle(id: string, enabled: boolean): Promise<void> {
@@ -230,6 +290,13 @@ export default function App() {
               onTogglePlugin={(id, enabled) => void togglePlugin(id, enabled)}
               onUpdateAction={(action) => void runUpdate(action)}
               onRefresh={() => void refreshSettings()}
+              aiConfig={aiConfig}
+              aiNotice={aiNotice}
+              aiEnabled={bundles.some(
+                (bundle) => bundle.id === 'ai' && bundle.enabled,
+              )}
+              onSaveAi={(patch) => void saveAi(patch)}
+              onTestAi={() => void testAi()}
             />
           )}
         </main>

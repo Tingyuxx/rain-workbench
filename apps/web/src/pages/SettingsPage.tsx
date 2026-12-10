@@ -1,19 +1,29 @@
+import { useEffect, useState } from 'react';
 import {
   Package,
   Plug,
   RefreshCw,
+  Save,
   Server,
+  Sparkles,
+  Zap,
 } from 'lucide-react';
 import type { UpdateState } from '@workbench/shared/update/update';
 import { pluginColor } from '../lib/plugin-color';
 import { updateStatusText, updateTone } from '../lib/update';
-import type { BundleInfo, PluginInfo } from '../types';
+import type {
+  AiConfig,
+  AiConfigPatch,
+  BundleInfo,
+  PluginInfo,
+} from '../types';
 import {
   Card,
   EmptyState,
   PageHeader,
   StatusPill,
   Switch,
+  TextField,
 } from '../components/ui';
 
 interface SettingsPageProps {
@@ -27,6 +37,11 @@ interface SettingsPageProps {
   onTogglePlugin: (id: string, enabled: boolean) => void;
   onUpdateAction: (action: 'check' | 'download' | 'install') => void;
   onRefresh: () => void;
+  aiConfig: AiConfig | null;
+  aiNotice: string;
+  aiEnabled: boolean;
+  onSaveAi: (patch: AiConfigPatch) => void;
+  onTestAi: () => void;
 }
 
 export function SettingsPage({
@@ -40,8 +55,36 @@ export function SettingsPage({
   onTogglePlugin,
   onUpdateAction,
   onRefresh,
+  aiConfig,
+  aiNotice,
+  aiEnabled,
+  onSaveAi,
+  onTestAi,
 }: SettingsPageProps) {
   const hostOnline = hostStatus.includes('已连接');
+
+  const [aiBaseUrl, setAiBaseUrl] = useState('');
+  const [aiModel, setAiModel] = useState('');
+  const [aiKey, setAiKey] = useState('');
+  const [aiTimeout, setAiTimeout] = useState('30000');
+
+  useEffect(() => {
+    if (!aiConfig) return;
+    setAiBaseUrl(aiConfig.baseUrl);
+    setAiModel(aiConfig.model);
+    setAiTimeout(String(aiConfig.timeoutMs));
+    setAiKey('');
+  }, [aiConfig]);
+
+  const submitAi = (): void => {
+    const timeout = Number(aiTimeout);
+    onSaveAi({
+      baseUrl: aiBaseUrl.trim(),
+      model: aiModel.trim(),
+      timeoutMs: Number.isFinite(timeout) && timeout >= 5000 ? timeout : 30000,
+      ...(aiKey.trim() ? { apiKey: aiKey.trim() } : {}),
+    });
+  };
 
   return (
     <div className="page settings-page">
@@ -203,6 +246,76 @@ export function SettingsPage({
           )}
         </Card>
       </div>
+
+      <Card
+        title="AI 模型"
+        extra={aiEnabled ? 'OpenAI 兼容' : '未启用'}
+        className="ai-card"
+      >
+        {!aiEnabled ? (
+          <EmptyState
+            icon={<Sparkles size={20} />}
+            title="AI 功能包未启用"
+            description="在上方「功能包」中启用 AI 并重启后即可配置。"
+          />
+        ) : (
+          <div className="ai-form">
+            <TextField
+              label="Base URL"
+              value={aiBaseUrl}
+              onChange={setAiBaseUrl}
+              placeholder="https://api.deepseek.com/v1"
+              testId="ai-base-url"
+              hint="填到 /v1 级别，兼容 OpenAI 接口"
+            />
+            <TextField
+              label="模型"
+              value={aiModel}
+              onChange={setAiModel}
+              placeholder="deepseek-chat"
+              testId="ai-model"
+            />
+            <TextField
+              label="API Key"
+              value={aiKey}
+              onChange={setAiKey}
+              type="password"
+              placeholder={aiConfig?.hasKey ? '已配置，留空则不修改' : 'sk-...'}
+              testId="ai-api-key"
+            />
+            <TextField
+              label="超时（毫秒）"
+              value={aiTimeout}
+              onChange={setAiTimeout}
+              placeholder="30000"
+              testId="ai-timeout"
+            />
+            <div className="button-row">
+              <button
+                className="btn primary"
+                data-testid="ai-save"
+                onClick={submitAi}
+              >
+                <Save size={15} />
+                保存
+              </button>
+              <button
+                className="btn secondary"
+                data-testid="ai-test"
+                onClick={onTestAi}
+              >
+                <Zap size={15} />
+                测试连接
+              </button>
+            </div>
+            {aiNotice && (
+              <p className="notice" data-testid="ai-notice">
+                {aiNotice}
+              </p>
+            )}
+          </div>
+        )}
+      </Card>
 
       <Card title="运行状态" extra="宿主与插件">
         <div className="status-list">
