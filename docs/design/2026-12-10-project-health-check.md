@@ -24,14 +24,16 @@
 2. 代码整理（无行为变化）
    - `apps/web/src/styles/components.css` 604 → 296；AI 样式拆到 `ai.css`（228），首页卡片拆到 `today.css`（79）。
    - AI 注册从 `apps/desktop/src/main/index.ts` 抽到 `ai/ai-ipc.ts`；`main/index.ts` 402 → 396，补 `ai-ipc` 单测。
+   - `navigation-ui/App.tsx` 525 → 369 + `NavSection.tsx` 222；`media-ui/App.tsx` 406 → 329 + `MediaToolbar.tsx` 145。
+   - `ai-local.ts` 与 `chat-service.ts` 的宿主调用去重为 `host-call.ts`。
+   - Playwright 增加 CI 重试 1 次与 `trace: on-first-retry`。
 
 ## 三、剩余建议（未做）
 
-1. `apps/navigation-ui/src/App.tsx`（525）与 `apps/media-ui/src/App.tsx`（406）超 400 行；属历史遗留，建议随下次功能改动顺带拆。
-2. `ai-local.ts` 与 `chat-service.ts` 的 `callHostResult` 重复，可抽约 20 行 helper。
-3. Playwright 无 `retries` / `trace`，E2E 有少量固定等待；CI 仅快测 + build，无 E2E 冒烟（与 2026-12-07 建议一致，未纳入本轮）。
-4. `docs/design/ui-options.html` 481 行，属设计稿，可保留。
+1. CI 增加 E2E 冒烟（涉及流水线，需单独确认）。
+2. E2E 仍有少量固定等待（AI 用例），可后续改为轮询。
+3. `docs/design/ui-options.html` 481 行，属设计稿，可保留。
 
 ## 四、结论
 
-当前项目整体健康：测试与构建门禁完整、无 TODO 积压、工作树干净。超 400 行仅剩两个历史 UI 文件，建议随改动处理，不做单独重构。
+当前项目整体健康：测试与构建门禁完整、无 TODO 积压、工作树干净。超 400 行代码文件已清零（`docs/design/ui-options.html` 为设计稿，不计入）。

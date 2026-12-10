@@ -7,19 +7,11 @@ import {
   type ChangeEvent,
   type DragEvent,
 } from 'react';
-import {
-  Clapperboard,
-  Image as ImageIcon,
-  ListChecks,
-  RefreshCw,
-  Star,
-  Tags,
-  Upload,
-} from 'lucide-react';
 import { BatchBar } from './BatchBar';
 import { Lightbox } from './Lightbox';
 import { MediaDetail } from './MediaDetail';
 import { MediaGrid } from './MediaGrid';
+import { MediaToolbar } from './MediaToolbar';
 import { invoke } from './rpc';
 import { TagManager } from './TagManager';
 import { importMediaFiles } from './media-import';
@@ -235,98 +227,29 @@ export default function App() {
       onDragLeave={() => setDragging(false)}
       onDrop={onDrop}
     >
-      <header className="media-header">
-        <div className="media-heading">
-          {isVideo ? <Clapperboard size={18} /> : <ImageIcon size={18} />}
-          <h1>{isVideo ? '视频库' : '图片库'}</h1>
-          <span className="media-status" data-testid="media-status">
-            {status}
-          </span>
-        </div>
-        <div className="media-actions">
-          <input
-            className="media-search"
-            data-testid="media-search"
-            placeholder="搜索标题、文件名、标签…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <select
-            className="media-filter"
-            data-testid="media-sort"
-            title="排序"
-            value={sort}
-            onChange={(event) => setSort(event.target.value as SortKey)}
-          >
-            <option value="created-desc">最新导入</option>
-            <option value="created-asc">最早导入</option>
-            <option value="title-asc">名称 A→Z</option>
-            <option value="title-desc">名称 Z→A</option>
-            <option value="size-desc">大小从大到小</option>
-            <option value="size-asc">大小从小到大</option>
-          </select>
-          <select
-            className="media-filter"
-            data-testid="media-tag-filter"
-            value={tagFilter}
-            onChange={(event) => setTagFilter(event.target.value)}
-          >
-            <option value="">全部标签</option>
-            {tagOptions.map((tag) => (
-              <option key={tag} value={tag}>
-                {tag}
-              </option>
-            ))}
-          </select>
-          <button
-            className={`media-favorite-filter${favoriteOnly ? ' active' : ''}`}
-            data-testid="media-favorite-filter"
-            title="只看收藏"
-            onClick={() => setFavoriteOnly((current) => !current)}
-          >
-            <Star size={15} />
-          </button>
-          <button
-            className={`media-favorite-filter${selectionMode ? ' active' : ''}`}
-            data-testid="media-select-toggle"
-            title="批量选择"
-            onClick={toggleSelectionMode}
-          >
-            <ListChecks size={15} />
-          </button>
-          <button
-            className="media-refresh"
-            data-testid="media-tags-manage"
-            title="标签管理"
-            onClick={() => setTagManagerOpen(true)}
-          >
-            <Tags size={15} />
-          </button>
-          <button
-            className="media-refresh"
-            data-testid="media-refresh"
-            title="刷新"
-            onClick={() => {
-              void loadAssets();
-              void loadTags();
-            }}
-          >
-            <RefreshCw size={15} />
-          </button>
-          <label className={`media-import${importing ? ' busy' : ''}`}>
-            <Upload size={14} />
-            {importing ? '导入中…' : isVideo ? '导入视频' : '导入图片'}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept={isVideo ? 'video/*' : 'image/*'}
-              multiple
-              data-testid="media-import"
-              onChange={onFilesChosen}
-            />
-          </label>
-        </div>
-      </header>
+      <MediaToolbar
+        isVideo={isVideo}
+        status={status}
+        query={query}
+        onQueryChange={setQuery}
+        sort={sort}
+        onSortChange={setSort}
+        tagOptions={tagOptions}
+        tagFilter={tagFilter}
+        onTagFilterChange={setTagFilter}
+        favoriteOnly={favoriteOnly}
+        onToggleFavorite={() => setFavoriteOnly((current) => !current)}
+        selectionMode={selectionMode}
+        onToggleSelection={toggleSelectionMode}
+        onManageTags={() => setTagManagerOpen(true)}
+        onRefresh={() => {
+          void loadAssets();
+          void loadTags();
+        }}
+        importing={importing}
+        onFilesChosen={onFilesChosen}
+        fileInputRef={fileInputRef}
+      />
 
       {error && <p className="media-error">{error}</p>}
 

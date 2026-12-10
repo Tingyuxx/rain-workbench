@@ -7,6 +7,7 @@ import {
 } from '@workbench/shared/protocol/envelope';
 import type { AiStreamEvent } from '@workbench/shared/ai/chat';
 import type { SecretStore } from './ai-secret';
+import { callHostResult } from './host-call';
 import {
   streamChat,
   type StreamChatMessage,
@@ -71,17 +72,6 @@ export interface ChatService {
 
 export function createChatService(deps: ChatServiceDeps): ChatService {
   const active = new Map<string, AbortController>();
-
-  async function hostResult<T>(
-    method: string,
-    params?: unknown,
-  ): Promise<T> {
-    const response = await deps.callHost(method, params);
-    if ('error' in response && response.error) {
-      throw new Error(response.error.message);
-    }
-    return (response as { id: string; result: T }).result;
-  }
 
   async function runTurn(
     sessionId: string,
@@ -155,7 +145,11 @@ export function createChatService(deps: ChatServiceDeps): ChatService {
       try {
         if (method === 'ai.chat') {
           const input = parseOrThrow(chatSchema, params ?? {});
-          const base = await hostResult<BaseConfig>('ai.config.get', {});
+          const base = await callHostResult<BaseConfig>(
+            deps.callHost,
+            'ai.config.get',
+            {},
+          );
           if (!base.baseUrl) {
             return fail(
               'main',

@@ -9,15 +9,10 @@ import {
 import { GroupDialog } from './GroupDialog';
 import { GroupLayoutDialog } from './GroupLayoutDialog';
 import { LinkDialog } from './LinkDialog';
+import { NavSection, type Section } from './NavSection';
 import { invoke } from './rpc';
 import type { NavData, NavGroup, NavLink } from './types';
-import { displayTarget, errorMessage } from './utils';
-
-interface Section {
-  id: string | null;
-  name: string;
-  links: NavLink[];
-}
+import { errorMessage } from './utils';
 
 interface LinkDialogState {
   link: NavLink | null;
@@ -256,6 +251,20 @@ export default function App() {
     }
   }
 
+  function onSectionDrop(
+    event: DragEvent<HTMLElement>,
+    sectionId: string | null,
+    sectionLinks: NavLink[],
+  ): void {
+    const raw = event.dataTransfer.getData('text/plain');
+    const isLink = raw.startsWith('link:') || dragLinkRef.current !== null;
+    if (isLink) {
+      void dropLink(event, sectionId, sectionLinks.length, sectionLinks);
+    } else {
+      void dropGroup(event, sectionId);
+    }
+  }
+
   return (
     <div className={`nav-app${dragging ? ' dragging' : ''}`} data-testid="nav-app">
       <header className="nav-toolbar">
@@ -299,197 +308,32 @@ export default function App() {
             const group = section.id
               ? data.groups.find((item) => item.id === section.id) ?? null
               : null;
-            // 搜索时临时展开折叠分组，避免命中结果被藏起来
-            const collapsed = !searching && group?.collapsed === true;
-            const compact = group?.display === 'compact';
             return (
-              <section
+              <NavSection
                 key={section.id ?? 'ungrouped'}
-                className={`nav-section${compact ? ' compact' : ''}${
-                  collapsed ? ' collapsed' : ''
-                }`}
-                data-testid={`nav-section-${section.id ?? 'ungrouped'}`}
-              >
-                <header
-                  className="nav-section-head"
-                  draggable={Boolean(group) && !searching}
-                  onDragStart={(event) =>
-                    group && startGroupDrag(event, group.id)
-                  }
-                  onDragEnd={clearDrag}
-                  onDragOver={allowDrop}
-                  onDrop={(event) => {
-                    const raw = event.dataTransfer.getData('text/plain');
-                    const isLink =
-                      raw.startsWith('link:') || dragLinkRef.current !== null;
-                    if (isLink) {
-                      void dropLink(
-                        event,
-                        section.id,
-                        section.links.length,
-                        section.links,
-                      );
-                    } else {
-                      void dropGroup(event, section.id);
-                    }
-                  }}
-                >
-                  {group && (
-                    <button
-                      className="nav-collapse"
-                      data-testid={`nav-collapse-${group.id}`}
-                      aria-label={collapsed ? '展开分组' : '折叠分组'}
-                      title={collapsed ? '展开分组' : '折叠分组'}
-                      onClick={() => void toggleGroupCollapsed(group)}
-                    >
-                      {collapsed ? '▸' : '▾'}
-                    </button>
-                  )}
-                  <h2>{section.name}</h2>
-                  <span className="nav-count">{section.links.length}</span>
-                  {group && (
-                    <span
-                      className="nav-section-actions"
-                      draggable={false}
-                      onDragStart={(event) => event.stopPropagation()}
-                    >
-                      <button
-                        onClick={() =>
-                          setLinkDialog({ link: null, groupId: group.id })
-                        }
-                      >
-                        加站点
-                      </button>
-                      <button onClick={() => setGroupDialog({ group })}>
-                        改名
-                      </button>
-                      <button
-                        data-testid={`nav-group-layout-${group.id}`}
-                        aria-label="分组设置"
-                        title="分组设置"
-                        onClick={() => setLayoutDialog(group)}
-                      >
-                        ⚙
-                      </button>
-                      <button
-                        className="nav-danger"
-                        onClick={() => void removeGroup(group)}
-                      >
-                        {confirmGroupId === group.id ? '确认删除' : '删除'}
-                      </button>
-                    </span>
-                  )}
-                </header>
-
-                {!collapsed && (
-                <div
-                  className="nav-grid"
-                  style={
-                    group && group.columns > 0
-                      ? {
-                          gridTemplateColumns: `repeat(${group.columns}, minmax(0, 1fr))`,
-                        }
-                      : undefined
-                  }
-                  onDragOver={allowDrop}
-                  onDrop={(event) =>
-                    void dropLink(
-                      event,
-                      section.id,
-                      section.links.length,
-                      section.links,
-                    )
-                  }
-                >
-                  {section.links.map((link, index) => (
-                    <article
-                      key={link.id}
-                      className="nav-card"
-                      data-testid={`nav-card-${link.id}`}
-                      draggable={!searching}
-                      onDragStart={(event) => startLinkDrag(event, link)}
-                      onDragEnd={clearDrag}
-                      onDragOver={allowDrop}
-                      onDrop={(event) =>
-                        void dropLink(event, section.id, index, section.links)
-                      }
-                      onClick={() => void openLink(link)}
-                      title={link.description || link.url}
-                    >
-                      <span className="nav-card-icon-wrap">
-                        {link.icon ? (
-                          <img
-                            className="nav-card-icon"
-                            src={link.icon}
-                            alt=""
-                          />
-                        ) : (
-                          <span className="nav-card-icon nav-icon-fallback">
-                            {(link.title.trim()[0] ?? '?').toUpperCase()}
-                          </span>
-                        )}
-                        {(statuses[link.id] || checking) && (
-                          <span
-                            className={`nav-status ${
-                              statuses[link.id]
-                                ? statuses[link.id]?.ok
-                                  ? 'online'
-                                  : 'offline'
-                                : 'unknown'
-                            }`}
-                            title={
-                              statuses[link.id]
-                                ? link.kind === 'web'
-                                  ? statuses[link.id]?.ok
-                                    ? `在线 · ${statuses[link.id]?.latencyMs}ms`
-                                    : '离线或不可达'
-                                  : statuses[link.id]?.ok
-                                    ? '路径存在'
-                                    : '路径不存在'
-                                : '检查中…'
-                            }
-                          />
-                        )}
-                      </span>
-                      <span className="nav-card-body">
-                        <strong>{link.title}</strong>
-                        <small>
-                          {link.description || displayTarget(link)}
-                        </small>
-                      </span>
-                      <span className="nav-card-actions">
-                        <button
-                          aria-label="编辑"
-                          title="编辑"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setLinkDialog({ link, groupId: link.groupId });
-                          }}
-                        >
-                          ✎
-                        </button>
-                        <button
-                          aria-label="删除"
-                          title="删除"
-                          className="nav-danger"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void removeLink(link);
-                          }}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    </article>
-                  ))}
-                  {section.links.length === 0 && (
-                    <p className="nav-section-empty">
-                      {searching ? '没有匹配的站点' : '拖动站点到这里'}
-                    </p>
-                  )}
-                </div>
-                )}
-              </section>
+                section={section}
+                group={group}
+                searching={searching}
+                statuses={statuses}
+                checking={checking}
+                confirmGroupId={confirmGroupId}
+                onToggleCollapse={(target) => void toggleGroupCollapsed(target)}
+                onAddLink={(groupId) => setLinkDialog({ link: null, groupId })}
+                onEditLink={(link) =>
+                  setLinkDialog({ link, groupId: link.groupId })
+                }
+                onEditGroup={(target) => setGroupDialog({ group: target })}
+                onOpenLayout={(target) => setLayoutDialog(target)}
+                onRemoveGroup={(target) => void removeGroup(target)}
+                onOpenLink={(link) => void openLink(link)}
+                onRemoveLink={(link) => void removeLink(link)}
+                onGroupDragStart={startGroupDrag}
+                onLinkDragStart={startLinkDrag}
+                onDragEnd={clearDrag}
+                onDragOver={allowDrop}
+                onSectionDrop={onSectionDrop}
+                onLinkDrop={dropLink}
+              />
             );
           })}
         </div>

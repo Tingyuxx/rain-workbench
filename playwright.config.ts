@@ -6,4 +6,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 3,
   reporter: 'list',
+  retries: process.env.CI ? 1 : 0,
+  use: {
+    trace: 'on-first-retry',
+  },
 });

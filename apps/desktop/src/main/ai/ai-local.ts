@@ -7,6 +7,7 @@ import {
 } from '@workbench/shared/protocol/envelope';
 import { testAiConnection } from './ai-client';
 import type { SecretStore } from './ai-secret';
+import { callHostResult } from './host-call';
 
 export const LOCAL_AI_METHODS = new Set([
   'ai.getConfig',
@@ -57,20 +58,12 @@ const setConfigSchema = z.object({
   apiKey: z.string().max(500).optional(),
 });
 
-async function callHostResult<T>(
-  deps: LocalAiDeps,
-  method: string,
-  params?: unknown,
-): Promise<T> {
-  const response = await deps.callHost(method, params);
-  if ('error' in response && response.error) {
-    throw new Error(response.error.message);
-  }
-  return (response as { id: string; result: T }).result;
-}
-
 async function readConfig(deps: LocalAiDeps): Promise<AiConfigView> {
-  const base = await callHostResult<AiBaseConfig>(deps, 'ai.config.get', {});
+  const base = await callHostResult<AiBaseConfig>(
+    deps.callHost,
+    'ai.config.get',
+    {},
+  );
   return { ...base, hasKey: deps.secret.has() };
 }
 
@@ -100,7 +93,7 @@ export async function handleLocalAi(
     if (input.model !== undefined) patch.model = input.model;
     if (input.timeoutMs !== undefined) patch.timeoutMs = input.timeoutMs;
     if (Object.keys(patch).length > 0) {
-      await callHostResult(deps, 'ai.config.set', patch);
+      await callHostResult(deps.callHost, 'ai.config.set', patch);
     }
     if (typeof input.apiKey === 'string' && input.apiKey.length > 0) {
       deps.secret.set(input.apiKey);
@@ -109,7 +102,11 @@ export async function handleLocalAi(
   }
 
   if (method === 'ai.testConnection') {
-    const base = await callHostResult<AiBaseConfig>(deps, 'ai.config.get', {});
+    const base = await callHostResult<AiBaseConfig>(
+      deps.callHost,
+      'ai.config.get',
+      {},
+    );
     if (!base.baseUrl) {
       return fail('main', ErrorCodes.InvalidParams, '请先填写 Base URL');
     }
