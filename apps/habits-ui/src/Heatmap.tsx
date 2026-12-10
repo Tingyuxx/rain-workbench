@@ -1,8 +1,9 @@
-import type { HabitRecord, HabitView } from './types';
-import { addDays, mondayOf, recordKey } from './utils';
+import type { CSSProperties } from 'react';
+import type { HabitRecord, HabitSummary } from './types';
+import { addDays, mondayOf, recordKey, targetValue } from './utils';
 
 interface HeatmapProps {
-  habit: HabitView;
+  habit: HabitSummary;
   records: Map<string, HabitRecord>;
   today: string;
   onPick: (date: string) => void;
@@ -12,12 +13,7 @@ const WEEKS = 12;
 
 export function Heatmap({ habit, records, today, onPick }: HeatmapProps) {
   const start = addDays(mondayOf(today), -7 * (WEEKS - 1));
-  const target =
-    habit.target.type === 'check'
-      ? 1
-      : habit.target.type === 'count'
-        ? habit.target.amount
-        : habit.target.minutes;
+  const target = targetValue(habit);
 
   const levelOf = (value: number): number => {
     if (value <= 0) return 0;
@@ -37,7 +33,11 @@ export function Heatmap({ habit, records, today, onPick }: HeatmapProps) {
   });
 
   return (
-    <div className="habits-heatmap" data-testid={`habits-heatmap-${habit.id}`}>
+    <div
+      className="habits-heatmap"
+      data-testid={`habits-heatmap-${habit.id}`}
+      style={{ '--habit-accent': habit.accent } as CSSProperties}
+    >
       <div className="habits-heatmap-grid">
         {cells.map((cell) => (
           <button

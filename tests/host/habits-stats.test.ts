@@ -1,24 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildViews,
   computeStreak,
   isCompleted,
   isDue,
-  buildViews,
 } from '../../apps/desktop-host/src/habits-stats';
 import type {
-  Habit,
+  HabitPreset,
   HabitRecord,
-} from '../../apps/desktop-host/src/habits-store';
+} from '../../apps/desktop-host/src/habits-types';
 
-function habit(overrides: Partial<Habit> = {}): Habit {
+function habit(overrides: Partial<HabitPreset> = {}): HabitPreset {
   return {
     id: 'h1',
     name: '运动',
+    since: '2026-01-01',
     frequency: { type: 'daily' },
     target: { type: 'check' },
-    created: '2026-12-01T00:00:00.000Z',
-    archived: false,
-    paused: false,
+    icon: 'circle',
+    accent: '#3f9f63',
+    note: false,
     sort: 0,
     ...overrides,
   };
@@ -39,13 +40,12 @@ function mapOf(records: HabitRecord[]): Map<string, HabitRecord> {
 }
 
 describe('habit stats', () => {
-  it('checks due rules for daily, days and paused habits', () => {
+  it('checks due rules for daily, days and since', () => {
     expect(isDue(habit(), '2026-12-07')).toBe(true);
     const mondays = habit({ frequency: { type: 'days', days: [1] } });
     expect(isDue(mondays, '2026-12-07')).toBe(true); // 周一
     expect(isDue(mondays, '2026-12-08')).toBe(false);
-    expect(isDue(habit({ paused: true }), '2026-12-07')).toBe(false);
-    expect(isDue(habit({ archived: true }), '2026-12-07')).toBe(false);
+    expect(isDue(habit({ since: '2026-12-08' }), '2026-12-07')).toBe(false);
   });
 
   it('checks completion by target type', () => {
@@ -80,6 +80,17 @@ describe('habit stats', () => {
       streak: 2,
       unit: 'day',
     });
+  });
+
+  it('stops a daily streak at the habit since date', () => {
+    const records = mapOf([
+      record('2026-12-07'),
+      record('2026-12-06'),
+      record('2026-12-05'),
+    ]);
+    expect(
+      computeStreak(habit({ since: '2026-12-06' }), records, '2026-12-07'),
+    ).toEqual({ streak: 2, unit: 'day' });
   });
 
   it('counts a streak for selected weekdays', () => {
@@ -134,49 +145,5 @@ describe('habit stats', () => {
       '2026-12-08',
     );
     expect(views[0]).toMatchObject({ todayDone: false, weekValue: 1 });
-  });
-
-  it('freezes streaks while a habit is paused', () => {
-    const dailyRecords = mapOf([
-      record('2026-12-07'),
-      record('2026-12-06'),
-      record('2026-12-05'),
-    ]);
-    expect(
-      computeStreak(habit({ paused: true }), dailyRecords, '2026-12-10'),
-    ).toEqual({ streak: 3, unit: 'day' });
-
-    const weekly = habit({
-      frequency: { type: 'weekly', times: 2 },
-      paused: true,
-    });
-    const weeklyRecords = mapOf([
-      record('2026-12-07'),
-      record('2026-12-08'),
-      record('2026-11-30'),
-      record('2026-12-01'),
-    ]);
-    expect(computeStreak(weekly, weeklyRecords, '2026-12-20')).toEqual({
-      streak: 2,
-      unit: 'week',
-    });
-  });
-
-  it('builds views with today value and completion', () => {
-    const views = buildViews(
-      [habit(), habit({ id: 'h2', name: '喝水', target: { type: 'count', amount: 8, unit: '杯' } })],
-      [record('2026-12-07'), { ...record('2026-12-07'), habitId: 'h2', value: 5 }],
-      '2026-12-07',
-    );
-    expect(views[0]).toMatchObject({
-      todayDue: true,
-      todayValue: 1,
-      todayDone: true,
-      streak: 1,
-    });
-    expect(views[1]).toMatchObject({
-      todayValue: 5,
-      todayDone: false,
-    });
   });
 });

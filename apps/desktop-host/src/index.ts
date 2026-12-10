@@ -202,11 +202,7 @@ async function main(): Promise<void> {
       kernel.invoke('nav.fetchIconPack', params),
 
     'habits.state': (params) => kernel.invoke('habits.state', params),
-    'habits.saveHabit': (params) => kernel.invoke('habits.saveHabit', params),
-    'habits.deleteHabit': (params) =>
-      kernel.invoke('habits.deleteHabit', params),
-    'habits.setHabitStatus': (params) =>
-      kernel.invoke('habits.setHabitStatus', params),
+    'habits.month': (params) => kernel.invoke('habits.month', params),
     'habits.checkIn': (params) => kernel.invoke('habits.checkIn', params),
     'habits.uncheck': (params) => kernel.invoke('habits.uncheck', params),
 

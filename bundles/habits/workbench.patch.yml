@@ -9,8 +9,6 @@
         slot: sidebar
         methods:
           - habits.state
-          - habits.saveHabit
-          - habits.deleteHabit
-          - habits.setHabitStatus
+          - habits.month
           - habits.checkIn
           - habits.uncheck

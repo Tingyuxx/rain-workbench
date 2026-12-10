@@ -12,7 +12,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 已上线可用：
 
 - 工作台首页：今日概览（未完成任务 / 最近笔记 / 常用站点 / 最近媒体 / 今日打卡）、运行状态、插件概览
-- 打卡：自定义打卡项与频率（每日/每周次数/指定星期）、数量或时长目标、连续天数与 12 周热力图、补卡备注、归档暂停
+- 打卡：清爽卡片的今日清单（整体进度环、完成项置底、按项一键/数量/时长/备注）；打卡项由代码内置并带生效日期；保留 12 周热力图与补卡，新增月报（完成率、日均、趋势、月历）
 - 侧边栏：工作台 / 笔记 / 图片 / 视频 / 导航 / 打卡 / 设置，可收起为图标栏；插件入口顺序固定，不受目录名影响
 - 笔记：本地 Markdown、WYSIWYG（Milkdown Crepe）、标签、搜索、自动保存、`[[双链]]`、反向链接、大纲
 - 笔记数据管理：自定义属性（frontmatter 编辑与筛选）、模板与日记（`{{date}}/{{time}}/{{title}}`）、任务清单（侧边栏聚合、勾选同步改写正文）
@@ -28,7 +28,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 
 注：示例插件（ping/greeter/demo/echo-worker 与 `bundles/example-*`）已删除，设置页「开发调试」面板同步移除。
 
-注：新增的 `habits` 功能包不会出现在旧 profile 里，升级后需在设置页「功能包」勾选启用并重启。
+注：新增的 `habits` 功能包不会出现在旧 profile 里，升级后需在设置页「功能包」勾选启用并重启。打卡项在 `apps/desktop-host/src/habits-presets.ts` 维护，界面没有自助新增入口。
 
 ## 二、目录地图
 
@@ -48,9 +48,10 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `bundles/media/` | 媒体功能包：`media-store` + 图片/视频 UI |
 | `bundles/navigation/` | 导航功能包：`nav-store` + `navigation-ui` |
 | `bundles/habits/` | 打卡功能包：`habits-store` + `habits-ui` |
-| `apps/habits-ui/src/` | 打卡 UI（今日清单、热力图、补卡弹窗） |
+| `apps/desktop-host/src/habits-*.ts` | 打卡后端：`types`（模型）、`presets`（内置项）、`store`（只存记录）、`stats`（今日视图/连续）、`month`（月报）、`plugin`（路由） |
+| `apps/habits-ui/src/` | 打卡 UI：`HabitCard`（今日卡片）、`MonthView`/`MonthCalendar`（月报）、`Heatmap`（12 周补卡）、`CheckInDialog`、`ProgressRing` |
 | `apps/navigation-ui/src/` | 网址导航 UI（分组区块、卡片、跨组拖拽、编辑弹窗） |
-| `tests/host/` | 宿主/纯逻辑单测（Vitest，35 个文件 228 例） |
+| `tests/host/` | 宿主/纯逻辑单测（Vitest，36 个文件 233 例） |
 | `tests/e2e/` | Playwright Electron 端到端（14 个 spec） |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |
 | `docs/specs/` | 架构与功能规格；笔记分批规格 `2026-12-07-notes-batch1..4.md`、图片库 `2026-12-07-image-library-batch1.md` |
@@ -68,7 +69,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
   data/<插件id>/config.json                 # 插件配置（使用 configService 的插件）
   data/_shared/storage.db                   # 跨插件 KV（workbench.storage 服务）
   data/nav-store/data.json                 # 导航分组与站点（图标为 data URL）
-  data/habits-store/data.json              # 打卡项与每日记录
+  data/habits-store/data.json              # 打卡记录（打卡项定义在代码中）
   data/media-store/media/
     images/YYYY/MM/<uuid>-<原名>.<ext>
     videos/YYYY/MM/<uuid>-<原名>.<ext>
@@ -188,6 +189,7 @@ e0404c4 feat(media): 图片库第一批——灯箱/文件操作/排序/批量/�
 15. **笔记数据缓存**：`notes-cache` 按 mtime+size 增量读取；保存与删除会主动失效。改动笔记磁盘格式时要同步检查缓存失效路径。
 16. **属性原子更新**：表格/看板内联编辑统一走 `notes.setProperty`（宿主原子更新单个属性），不要在 UI 读整篇再写回，否则会覆盖并发改动。
 17. **看板拖拽**：`dataTransfer` 优先于组件状态，避免 dragstart 状态尚未提交时丢事件；编辑中卡片禁用拖拽。
+18. **打卡项内置**：新增/修改打卡项改 `apps/desktop-host/src/habits-presets.ts`，`since` 设为上线日；界面没有自助新增。月报总览只统计每日/指定星期项，周频率按项单独计算；`WORKBENCH_HABITS_E2E=1` 仅用于 E2E 注入测试项。
 
 ## 九、接手检查清单
 

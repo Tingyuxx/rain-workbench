@@ -14,18 +14,19 @@ function dateKey(offsetDays: number): string {
   return `${year}-${month}-${day}`;
 }
 
-test('habits: create, check in, backfill, archive and home card', async () => {
+test('habits: today cards, count, note and month report', async () => {
   const profileDir = path.resolve('test-results/e2e-habits-profile');
   fs.rmSync(profileDir, { recursive: true, force: true });
 
-  const app = await launchWorkbench(profileDir);
+  const app = await launchWorkbench(profileDir, {
+    WORKBENCH_HABITS_E2E: '1',
+  });
 
   try {
     const window = await app.firstWindow();
     window.setDefaultTimeout(15_000);
     await window.waitForTimeout(600);
 
-    // 首页今日概览包含今日打卡卡片
     await expect(window.getByTestId('workbench-today')).toContainText(
       '今日打卡',
     );
@@ -33,58 +34,88 @@ test('habits: create, check in, backfill, archive and home card', async () => {
     await window.getByTestId('nav-plugin-habits-ui').click();
     const plugin = window.frameLocator('iframe.plugin-frame');
     await expect(plugin.getByTestId('habits-app')).toBeVisible();
+    await expect(plugin.getByTestId('habit-card-e2e-sleep')).toBeVisible();
+    await expect(plugin.getByTestId('habit-card-e2e-water')).toBeVisible();
+    await expect(plugin.locator('.habits-heading')).toContainText(
+      '今天还有 2 项',
+    );
 
-    // 新增每日打卡
-    await plugin.getByTestId('habits-add').click();
-    await plugin.getByTestId('habits-name').fill('运动');
-    await plugin.getByTestId('habits-save').click();
-    const row = plugin.locator('.habit-row', { hasText: '运动' });
-    await expect(row).toBeVisible();
-    await expect(row).toContainText('连续 0 天');
+    // 一键完成、撤销、再完成
+    const sleep = plugin.getByTestId('habit-card-e2e-sleep');
+    await sleep.getByTestId('habit-toggle-e2e-sleep').click();
+    await expect(sleep).toContainText('今日已完成');
+    await expect(sleep).toContainText('连续 1 天');
+    await sleep.getByTestId('habit-toggle-e2e-sleep').click();
+    await expect(sleep).toContainText('今日未完成');
+    await sleep.getByTestId('habit-toggle-e2e-sleep').click();
+    await expect(sleep).toContainText('今日已完成');
 
-    // 今日打卡
-    await row.getByRole('button', { name: '打卡' }).click();
-    await expect(row).toContainText('今日已完成');
-    await expect(row).toContainText('连续 1 天');
+    // 完成后可写备注
+    const note = sleep.getByTestId('habit-note-e2e-sleep');
+    await expect(note).toBeVisible();
+    await note.fill('睡得不错');
+    await note.press('Enter');
+    await expect(note).toHaveValue('睡得不错');
 
-    // 热力图补卡昨天并写备注
-    await row.getByRole('button', { name: '历史' }).click();
-    await expect(plugin.locator('.habits-heatmap')).toBeVisible();
-    await plugin.locator(`.heat-cell[title="${dateKey(-1)}"]`).click();
+    // 数量习惯累计
+    const water = plugin.getByTestId('habit-card-e2e-water');
+    const plus = water.getByTestId('habit-plus-e2e-water');
+    await plus.click();
+    await expect(water).toContainText('今日 1 / 8 杯');
+    await plus.click();
+    await expect(water).toContainText('今日 2 / 8 杯');
+    await water.getByTestId('habit-complete-e2e-water').click();
+    await expect(water).toContainText('今日 8 / 8 杯');
+
+    await expect(plugin.locator('.habits-heading')).toContainText(
+      '今天还有 0 项',
+    );
+
+    // 界面没有习惯管理入口
+    await expect(plugin.getByRole('button', { name: '编辑' })).toHaveCount(0);
+    await expect(plugin.getByRole('button', { name: '删除' })).toHaveCount(0);
+    await expect(plugin.getByRole('button', { name: '暂停' })).toHaveCount(0);
+    await expect(plugin.getByRole('button', { name: '归档' })).toHaveCount(0);
+    await expect(plugin.getByTestId('habits-add')).toHaveCount(0);
+
+    // 月报与补卡
+    await plugin.getByTestId('habits-tab-month').click();
+    await expect(plugin.locator('.month-view')).toBeVisible();
+    await expect(plugin.getByTestId('month-habit-e2e-sleep')).toBeVisible();
+    await expect(plugin.getByTestId('month-habit-e2e-water')).toBeVisible();
+    await expect(plugin.locator('.month-summary')).toContainText('本月完成率');
+
+    const todayKey = dateKey(0);
+    const backfill =
+      dateKey(-1).slice(0, 7) === todayKey.slice(0, 7)
+        ? dateKey(-1)
+        : todayKey;
+    const sleepMonth = plugin.getByTestId('month-habit-e2e-sleep');
+    await sleepMonth.getByTestId(`month-cell-${backfill}`).click();
+    await expect(plugin.getByTestId('habits-checkin-dialog')).toBeVisible();
     await plugin.getByTestId('habits-checkin-note').fill('补卡');
     await plugin.getByTestId('habits-checkin-save').click();
-    await expect(row).toContainText('连续 2 天');
+    await expect(plugin.getByTestId('habits-checkin-dialog')).toHaveCount(0);
 
-    // 编辑名称
-    await row.getByRole('button', { name: '编辑' }).click();
-    await plugin.getByTestId('habits-name').fill('晨间运动');
-    await plugin.getByTestId('habits-save').click();
-    const renamed = plugin.locator('.habit-row', { hasText: '晨间运动' });
-    await expect(renamed).toBeVisible();
+    await sleepMonth.getByTestId(`month-cell-${backfill}`).click();
+    await expect(plugin.getByTestId('habits-checkin-note')).toHaveValue(
+      '补卡',
+    );
+    await plugin.getByTestId('habits-checkin-remove').click();
+    await expect(plugin.getByTestId('habits-checkin-dialog')).toHaveCount(0);
 
-    // 暂停与恢复
-    await renamed.getByRole('button', { name: '暂停' }).click();
-    await expect(renamed).toContainText('已暂停');
-    await renamed.getByRole('button', { name: '恢复' }).click();
+    // 月初没有上一天可补时，清除的是今天，重新完成一次
+    if (backfill === todayKey) {
+      await plugin.getByTestId('habits-tab-today').click();
+      await plugin.getByTestId('habit-toggle-e2e-sleep').click();
+      await expect(
+        plugin.getByTestId('habit-card-e2e-sleep'),
+      ).toContainText('今日已完成');
+    }
 
-    // 归档、查看归档、恢复
-    await renamed.getByRole('button', { name: '归档' }).click();
-    await expect(
-      plugin.locator('.habit-row', { hasText: '晨间运动' }),
-    ).toHaveCount(0);
-    await plugin.getByTestId('habits-show-archived').click();
-    await expect(plugin.getByText('已归档')).toBeVisible();
-    await plugin
-      .locator('.habit-archived-row', { hasText: '晨间运动' })
-      .getByRole('button', { name: '恢复' })
-      .click();
-    await expect(
-      plugin.locator('.habit-row', { hasText: '晨间运动' }),
-    ).toBeVisible();
-
-    // 首页卡片显示今日打卡进度
+    // 首页今日概览同步
     await window.getByTestId('nav-workbench').click();
-    await expect(window.getByTestId('workbench-today')).toContainText('1 / 1 项');
+    await expect(window.getByTestId('workbench-today')).toContainText('2 / 2 项');
   } finally {
     await app.close();
   }

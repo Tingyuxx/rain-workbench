@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { useModalProps } from '../../shared-ui/src/use-modal';
 import { invoke } from './rpc';
-import type { HabitRecord, HabitView } from './types';
+import type { HabitRecord, HabitSummary } from './types';
 import { errorMessage, formatDateLabel } from './utils';
 
 interface CheckInDialogProps {
-  habit: HabitView;
+  habit: HabitSummary;
   date: string;
   record: HabitRecord | undefined;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: () => Promise<void> | void;
 }
 
 export function CheckInDialog({
@@ -38,7 +38,8 @@ export function CheckInDialog({
         value: showValue ? Number(value) || 0 : 1,
         note: note.trim(),
       });
-      onSaved();
+      // 先等新状态回填再关闭，避免立刻重开时读到旧记录
+      await onSaved();
       onClose();
     } catch (saveError) {
       setError(errorMessage(saveError));
@@ -46,12 +47,12 @@ export function CheckInDialog({
     }
   }
 
-  async function remove(): Promise<void> {
+  async function clear(): Promise<void> {
     setBusy(true);
     setError('');
     try {
       await invoke('habits.uncheck', { habitId: habit.id, date });
-      onSaved();
+      await onSaved();
       onClose();
     } catch (removeError) {
       setError(errorMessage(removeError));
@@ -108,10 +109,10 @@ export function CheckInDialog({
             <button
               className="habits-danger"
               data-testid="habits-checkin-remove"
-              onClick={() => void remove()}
+              onClick={() => void clear()}
               disabled={busy}
             >
-              删除记录
+              清除记录
             </button>
           )}
           <button onClick={onClose}>取消</button>
