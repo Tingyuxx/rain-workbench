@@ -272,4 +272,22 @@ describe('navigation store', () => {
     expect(state.groups[0]?.name).toBe('持久化');
     expect(state.links[0]?.title).toBe('站');
   });
+
+  it('refuses to load data containing invalid items instead of silently dropping them', async () => {
+    await fs.writeFile(
+      path.join(dir, 'data.json'),
+      JSON.stringify({
+        groups: [],
+        links: [
+          { id: 'ok', title: '正常', url: 'https://ok.example' },
+          { id: 'bad', title: '坏项', url: 'javascript:alert(1)' },
+        ],
+      }),
+      'utf8',
+    );
+
+    await expect(new NavigationStore(dir).state()).rejects.toThrow(
+      '导航数据读取失败',
+    );
+  });
 });

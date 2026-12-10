@@ -71,10 +71,17 @@ export class NotesStore {
     id: string,
   ): Promise<{ note: Note; meta: Record<string, unknown> }> {
     const file = this.filePath(id);
-    const [content, stat] = await Promise.all([
-      fs.readFile(file, 'utf8'),
+    const [buffer, stat] = await Promise.all([
+      fs.readFile(file),
       fs.stat(file),
     ]);
+    let content: string;
+    try {
+      content = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    } catch {
+      // 非法 UTF-8 直接报错，避免替换字符被后续保存写回造成不可逆损坏
+      throw new Error(`笔记不是合法 UTF-8：${id}`);
+    }
     const { meta, body, unparsedFrontmatter } = splitFrontmatter(content);
     const created = normalizeDate(meta.created, stat.birthtime.toISOString());
     const metaUpdated = normalizeDate(meta.updated, '');
@@ -124,10 +131,12 @@ export class NotesStore {
       await Promise.all(
         ids.slice(start, start + CHUNK_SIZE).map(async (id) => {
           let mtimeMs: number;
+          let ctimeMs: number;
           let size: number;
           try {
             const stat = await fs.stat(this.filePath(id));
             mtimeMs = stat.mtimeMs;
+            ctimeMs = stat.ctimeMs;
             size = stat.size;
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
@@ -138,11 +147,11 @@ export class NotesStore {
           // stat 成功后才算存在，避免 readdir 与 stat 之间被删除的文件残留在缓存
           present.add(id);
 
-          if (this.cache.isFresh(id, mtimeMs, size)) return;
+          if (this.cache.isFresh(id, mtimeMs, ctimeMs, size)) return;
 
           try {
             const note = await this.readNote(id);
-            this.cache.set(id, mtimeMs, size, note);
+            this.cache.set(id, mtimeMs, ctimeMs, size, note);
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
               this.cache.delete(id);

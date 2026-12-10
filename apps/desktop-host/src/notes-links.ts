@@ -7,6 +7,32 @@ import {
   type NoteLinks,
 } from './notes-format';
 
+const asciiWord = /[A-Za-z0-9_]/;
+
+function stripWikiLinks(body: string): string {
+  return body.replace(/\[\[[^\]]*\]\]/g, ' ');
+}
+
+/** ASCII 字母数字标题要求词边界，避免 “Note 1” 命中 “Note 10 / MyNote 1”。 */
+function containsMention(body: string, needle: string): boolean {
+  if (!needle) return false;
+  const hay = stripWikiLinks(stripCodeFromBody(body)).toLowerCase();
+  const needLeft = asciiWord.test(needle[0]);
+  const needRight = asciiWord.test(needle[needle.length - 1]);
+
+  let index = hay.indexOf(needle);
+  while (index !== -1) {
+    const before = index > 0 ? hay[index - 1] : '';
+    const after =
+      index + needle.length < hay.length ? hay[index + needle.length] : '';
+    const leftOk = !needLeft || !before || !asciiWord.test(before);
+    const rightOk = !needRight || !after || !asciiWord.test(after);
+    if (leftOk && rightOk) return true;
+    index = hay.indexOf(needle, index + 1);
+  }
+  return false;
+}
+
 export function buildLinks(all: Note[], id: string): NoteLinks {
   const target = all.find((note) => note.id === id);
   if (!target) throw new Error('无效的笔记 id');
@@ -51,7 +77,7 @@ export function buildLinks(all: Note[], id: string): NoteLinks {
             (note) =>
               note.id !== id &&
               !backlinkIds.has(note.id) &&
-              stripCodeFromBody(note.body).toLowerCase().includes(targetText),
+              containsMention(note.body, targetText),
           )
           .map(({ body: _body, ...summary }) => summary)
       : [];

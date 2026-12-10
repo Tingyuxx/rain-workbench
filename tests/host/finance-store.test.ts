@@ -229,6 +229,7 @@ describe('finance store', () => {
         dedupeHash: 'hash-edit',
       },
     ]);
+    store.finishImportBatch(batchId, 1, 0);
     const imported = store.listMonthTransactions(currentMonthKey(today))[0];
     expect(imported).toBeTruthy();
 
@@ -241,7 +242,7 @@ describe('finance store', () => {
         { categoryId: 'cat-food', amount: '20.00' },
       ],
     });
-    expect(store.undoImport(batchId)).toBe(0);
+    expect(store.undoImport(batchId)).toEqual({ removed: 0, remaining: 1 });
     expect(store.getTransaction(imported.id)).not.toBeNull();
   });
 
@@ -265,7 +266,7 @@ describe('finance store', () => {
     expect(store.getAccountBalance(cash.id)).toBe(-2050);
     expect(store.findExistingHashes(['hash-1']).has('hash-1')).toBe(true);
 
-    expect(store.undoImport(batchId)).toBe(1);
+    expect(store.undoImport(batchId)).toEqual({ removed: 1, remaining: 0 });
     expect(store.getAccountBalance(cash.id)).toBe(0);
   });
 

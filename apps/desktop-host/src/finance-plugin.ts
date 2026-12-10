@@ -241,6 +241,6 @@ export async function financeStorePlugin(
 
   config.register('finance.undoImport', (params) => {
     const { batchId } = undoImportSchema.parse(params);
-    return { removed: store.undoImport(batchId) };
+    return store.undoImport(batchId);
   });
 }

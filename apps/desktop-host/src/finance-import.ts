@@ -137,12 +137,27 @@ export function importBatch(
   });
 }
 
-export function undoImport(db: SqliteDatabase, batchId: string): number {
+export interface UndoImportResult {
+  removed: number;
+  remaining: number;
+}
+
+export function undoImport(
+  db: SqliteDatabase,
+  batchId: string,
+): UndoImportResult {
+  const batch = db
+    .prepare(
+      'SELECT imported_count FROM import_batches WHERE id = ?',
+    )
+    .get(batchId) as { imported_count: number } | undefined;
   const result = db
     .prepare(
       `UPDATE transactions SET deleted_at = ?
        WHERE import_batch_id = ? AND deleted_at IS NULL`,
     )
     .run(new Date().toISOString(), batchId) as { changes?: number | bigint };
-  return Number(result.changes ?? 0);
+  const removed = Number(result.changes ?? 0);
+  const expected = Number(batch?.imported_count ?? removed);
+  return { removed, remaining: Math.max(0, expected - removed) };
 }

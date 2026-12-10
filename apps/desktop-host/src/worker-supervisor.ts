@@ -17,6 +17,7 @@ interface WorkerState {
   restarts: number;
   stopping: boolean;
   ready: Promise<void> | null;
+  retryTimer: ReturnType<typeof setTimeout> | null;
 }
 
 export interface WorkerHandle {
@@ -44,6 +45,7 @@ export class WorkerSupervisor {
         restarts: 0,
         stopping: false,
         ready: null,
+        retryTimer: null,
       };
       this.workers.set(pluginId, state);
     }
@@ -90,6 +92,8 @@ export class WorkerSupervisor {
           state.methods = Array.isArray(message.methods)
             ? message.methods
             : [];
+          // 健康启动后清零，按“连续失败”而不是“累计失败”计算重启次数
+          state.restarts = 0;
           settle();
         }
 
@@ -125,7 +129,9 @@ export class WorkerSupervisor {
           console.warn(
             `[worker:${state.pluginId}] ${reason}; restart ${state.restarts}/${MAX_RESTARTS} in ${delay}ms`,
           );
-          setTimeout(() => {
+          state.retryTimer = setTimeout(() => {
+            state.retryTimer = null;
+            if (state.stopping) return;
             void this.spawn(state).catch((error) => {
               console.error(
                 `[worker:${state.pluginId}] restart failed:`,
@@ -190,6 +196,10 @@ export class WorkerSupervisor {
   async stopAll(): Promise<void> {
     for (const state of this.workers.values()) {
       state.stopping = true;
+      if (state.retryTimer) {
+        clearTimeout(state.retryTimer);
+        state.retryTimer = null;
+      }
       state.child?.send({ type: 'shutdown' });
       state.child?.kill();
 

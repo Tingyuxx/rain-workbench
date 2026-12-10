@@ -87,23 +87,42 @@ export class AiSessionStore {
       const id = entry.name.slice(0, -'.jsonl'.length);
       if (!SESSION_ID.test(id)) continue;
 
-      const messages = await this.load(id);
-      if (messages.length === 0) continue;
+      const file = path.join(this.dir, entry.name);
+      let raw: string;
+      try {
+        raw = await fs.readFile(file, 'utf8');
+      } catch {
+        continue;
+      }
+
+      // 只解析到第一条用户消息用于标题，其余行仅计数，避免逐行 JSON.parse
+      let messageCount = 0;
+      let title = '新对话';
+      let foundTitle = false;
+      for (const line of raw.split('\n')) {
+        if (!line.trim()) continue;
+        messageCount += 1;
+        if (foundTitle) continue;
+        try {
+          const value: unknown = JSON.parse(line);
+          if (isStoredMessage(value) && value.role === 'user') {
+            title = value.text.slice(0, 60);
+            foundTitle = true;
+          }
+        } catch {
+          // 损坏行只计数
+        }
+      }
+      if (messageCount === 0) continue;
 
       let updatedAt: number;
       try {
-        updatedAt = (await fs.stat(path.join(this.dir, entry.name))).mtimeMs;
+        updatedAt = (await fs.stat(file)).mtimeMs;
       } catch {
-        updatedAt = messages[messages.length - 1]?.at ?? 0;
+        updatedAt = Date.now();
       }
 
-      const firstUser = messages.find((message) => message.role === 'user');
-      sessions.push({
-        id,
-        title: (firstUser?.text ?? '新对话').slice(0, 60),
-        updatedAt,
-        messageCount: messages.length,
-      });
+      sessions.push({ id, title, updatedAt, messageCount });
     }
 
     return sessions.sort((a, b) => b.updatedAt - a.updatedAt);

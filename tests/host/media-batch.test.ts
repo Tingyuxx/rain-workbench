@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MediaStore } from '../../apps/desktop-host/src/media-store';
 import { batchMedia } from '../../apps/desktop-host/src/media-batch';
+import { pngData } from './media-test-data';
 
 let tempDir: string;
 let notesDir: string;
@@ -19,7 +20,7 @@ function fakeImage(name: string): {
     kind: 'image',
     name,
     mime: 'image/png',
-    data: Buffer.from(`content-${name}`).toString('base64'),
+    data: pngData(name),
   };
 }
 

@@ -88,12 +88,18 @@ function parseLink(value: unknown): NavLink | null {
 
 function parseData(value: unknown): NavData | undefined {
   if (!isRecord(value)) return undefined;
-  const groups = Array.isArray(value.groups)
-    ? value.groups.map(parseGroup).filter((item): item is NavGroup => item !== null)
-    : [];
-  const links = Array.isArray(value.links)
-    ? value.links.map(parseLink).filter((item): item is NavLink => item !== null)
-    : [];
+  const rawGroups = Array.isArray(value.groups) ? value.groups : [];
+  const rawLinks = Array.isArray(value.links) ? value.links : [];
+  const groups = rawGroups
+    .map(parseGroup)
+    .filter((item): item is NavGroup => item !== null);
+  const links = rawLinks
+    .map(parseLink)
+    .filter((item): item is NavLink => item !== null);
+  // 有非法项时按损坏处理，拒绝加载以免下一次写入把被丢弃的项永久删掉
+  if (groups.length !== rawGroups.length || links.length !== rawLinks.length) {
+    return undefined;
+  }
   return { groups, links };
 }
 

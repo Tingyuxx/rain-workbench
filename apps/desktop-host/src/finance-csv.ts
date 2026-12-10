@@ -94,6 +94,7 @@ export function parseCsv(text: string): string[][] {
       continue;
     }
     if (char === '"') {
+      if (field !== '') throw new Error('CSV 引号位置无效');
       quoted = true;
     } else if (char === delimiter) {
       row.push(field);
@@ -110,6 +111,7 @@ export function parseCsv(text: string): string[][] {
       field += char;
     }
   }
+  if (quoted) throw new Error('CSV 引号未闭合');
   if (field.length > 0 || row.length > 0) {
     row.push(field);
     rows.push(row);

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MediaStore } from '../../apps/desktop-host/src/media-store';
+import { mp4Data, pngData } from './media-test-data';
 
 const pngBase64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
@@ -70,7 +71,7 @@ describe('media store', () => {
       kind: 'video',
       name: '片段.mp4',
       mime: 'video/mp4',
-      data: Buffer.from('fake video').toString('base64'),
+      data: mp4Data('fake video'),
     });
 
     expect((await store.list('image')).map((item) => item.kind)).toEqual([
@@ -166,7 +167,7 @@ describe('media store', () => {
       name: 'b.png',
       mime: 'image/png',
       // 内容不同，避免被 sha256 去重成同一资产
-      data: Buffer.from('another-image').toString('base64'),
+      data: pngData('another-image'),
     });
     await fs.writeFile(
       path.join(tempDir, 'notes', 'note-a.md'),
@@ -210,7 +211,7 @@ describe('media store', () => {
       kind: 'video',
       name: '片段.mp4',
       mime: 'video/mp4',
-      data: Buffer.from('fake video').toString('base64'),
+      data: mp4Data('fake video'),
       thumb,
       duration: 2.5,
     });

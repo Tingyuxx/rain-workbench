@@ -2,6 +2,7 @@ import type { Note } from './notes-format';
 
 interface CacheEntry {
   mtimeMs: number;
+  ctimeMs: number;
   size: number;
   note: Note;
 }
@@ -13,15 +14,29 @@ interface CacheEntry {
 export class NoteCache {
   private readonly entries = new Map<string, CacheEntry>();
 
-  isFresh(id: string, mtimeMs: number, size: number): boolean {
+  isFresh(
+    id: string,
+    mtimeMs: number,
+    ctimeMs: number,
+    size: number,
+  ): boolean {
     const entry = this.entries.get(id);
     return (
-      entry !== undefined && entry.mtimeMs === mtimeMs && entry.size === size
+      entry !== undefined &&
+      entry.mtimeMs === mtimeMs &&
+      entry.ctimeMs === ctimeMs &&
+      entry.size === size
     );
   }
 
-  set(id: string, mtimeMs: number, size: number, note: Note): void {
-    this.entries.set(id, { mtimeMs, size, note });
+  set(
+    id: string,
+    mtimeMs: number,
+    ctimeMs: number,
+    size: number,
+    note: Note,
+  ): void {
+    this.entries.set(id, { mtimeMs, ctimeMs, size, note });
   }
 
   delete(id: string): void {

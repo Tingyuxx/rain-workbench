@@ -77,4 +77,17 @@ describe('readProfile legacy bundle ids', () => {
     );
     expect(fs.readFileSync(patchPath, 'utf8')).toBe('not: [valid');
   });
+
+  it('串行化并发开关，避免后写覆盖先写', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-profile-'));
+    tempDirs.push(dir);
+
+    await Promise.all([
+      togglePlugin(dir, 'notes-store', false),
+      togglePlugin(dir, 'media-store', false),
+    ]);
+
+    const entries = readUserPatchResult(dir).entries;
+    expect(entries).toHaveLength(2);
+  });
 });

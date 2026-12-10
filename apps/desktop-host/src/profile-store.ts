@@ -24,6 +24,18 @@ export interface BundleDescriptor {
 // 旧 profile 记录的 bundle id 映射到当前目录名（如 media-poc → media）。
 const BUNDLE_ID_ALIASES: Record<string, string> = { 'media-poc': 'media' };
 
+// 读改写串行队列：快速连点开关时避免后写覆盖先写
+let profileWriteChain: Promise<void> = Promise.resolve();
+
+function enqueueProfileWrite<T>(task: () => Promise<T>): Promise<T> {
+  const run = profileWriteChain.catch(() => {}).then(task);
+  profileWriteChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 export function discoverBundles(
   bundlesDir: string | undefined,
 ): BundleDescriptor[] {
@@ -139,32 +151,36 @@ export async function writeUserPatch(
   );
 }
 
-export async function toggleBundle(
+export function toggleBundle(
   profileDir: string,
   bundles: BundleDescriptor[],
   bundleId: string,
   enabled: boolean,
 ): Promise<Profile> {
-  const profile = readProfile(
-    profileDir,
-    bundles.map((bundle) => bundle.id),
-  );
-  const next = setBundleEnabled(profile, bundleId, enabled);
-  await writeProfile(profileDir, next);
-  return next;
+  return enqueueProfileWrite(async () => {
+    const profile = readProfile(
+      profileDir,
+      bundles.map((bundle) => bundle.id),
+    );
+    const next = setBundleEnabled(profile, bundleId, enabled);
+    await writeProfile(profileDir, next);
+    return next;
+  });
 }
 
-export async function togglePlugin(
+export function togglePlugin(
   profileDir: string,
   pluginId: string,
   enabled: boolean,
 ): Promise<void> {
-  const current = readUserPatchResult(profileDir);
-  if (current.corrupted) {
-    throw new Error('用户 patch 文件损坏，已拒绝写入以免覆盖');
-  }
-  await writeUserPatch(
-    profileDir,
-    upsertOverride(current.entries, pluginId, { disabled: !enabled }),
-  );
+  return enqueueProfileWrite(async () => {
+    const current = readUserPatchResult(profileDir);
+    if (current.corrupted) {
+      throw new Error('用户 patch 文件损坏，已拒绝写入以免覆盖');
+    }
+    await writeUserPatch(
+      profileDir,
+      upsertOverride(current.entries, pluginId, { disabled: !enabled }),
+    );
+  });
 }

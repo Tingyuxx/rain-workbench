@@ -392,6 +392,14 @@ describe('notes store', () => {
     expect(content.match(/^---$/gm)).toHaveLength(2);
   });
 
+  it('拒绝读取非法 UTF-8 的笔记，避免替换后写回损坏', async () => {
+    const created = await store.create();
+    const file = path.join(store.dataDir, `${created.id}.md`);
+    await fs.writeFile(file, Buffer.from([0xff, 0xfe, 0x00]));
+
+    await expect(store.read(created.id)).rejects.toThrow('UTF-8');
+  });
+
   it('frontmatter 解析失败时保存不再叠加旧块', async () => {
     const created = await store.create();
     const file = path.join(store.dataDir, `${created.id}.md`);

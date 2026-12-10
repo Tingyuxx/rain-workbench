@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MediaStore } from '../../apps/desktop-host/src/media-store';
 import { manageTags } from '../../apps/desktop-host/src/media-tags';
+import { mp4Data, pngData } from './media-test-data';
 
 let tempDir: string;
 let store: MediaStore;
@@ -18,7 +19,7 @@ function fakeImage(name: string): {
     kind: 'image',
     name,
     mime: 'image/png',
-    data: Buffer.from(`content-${name}`).toString('base64'),
+    data: pngData(name),
   };
 }
 
@@ -104,7 +105,7 @@ describe('media tags', () => {
       kind: 'video',
       name: 'v.mp4',
       mime: 'video/mp4',
-      data: Buffer.from('video-content').toString('base64'),
+      data: mp4Data('video-content'),
     });
     await store.update({ id: image.id, tags: ['图片标签'] });
     await store.update({ id: video.id, tags: ['视频标签'] });

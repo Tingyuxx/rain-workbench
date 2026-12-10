@@ -26,6 +26,7 @@ import {
   type MediaUsageNote,
 } from './media-format';
 import { mediaMigrations } from './media-schema';
+import { matchesMediaMagic } from './media-magic';
 import { batchMedia, batchSchema } from './media-batch';
 import { manageTags, tagsSchema } from './media-tags';
 import { collectUsage, collectUsageForAsset } from './media-usage';
@@ -98,6 +99,9 @@ export class MediaStore {
     const bytes = Buffer.from(base64, 'base64');
     if (bytes.length === 0) throw new Error('媒体内容为空');
     if (bytes.length > MAX_BYTES) throw new Error('媒体文件过大（上限 200MB）');
+    if (!matchesMediaMagic(mime, bytes)) {
+      throw new Error('文件内容与声明类型不匹配');
+    }
 
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     const db = this.database();

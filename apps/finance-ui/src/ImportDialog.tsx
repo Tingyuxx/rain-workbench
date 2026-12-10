@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useModalProps } from '../../shared-ui/src/use-modal';
 import { ColumnSelect, CsvPreviewTable } from './CsvTable';
 import { ImportTargets } from './ImportTargets';
@@ -90,13 +90,17 @@ export function ImportDialog({
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const decodeSeqRef = useRef(0);
 
   async function decode(nextEncoding: Encoding, nextBuffer: ArrayBuffer) {
+    const seq = ++decodeSeqRef.current;
     const decoded = new TextDecoder(nextEncoding).decode(nextBuffer);
-    setText(decoded);
     const nextPreview = await invoke<CsvPreview>('finance.previewCsv', {
       text: decoded,
     });
+    // 快速切换编码/文件时只采纳最后一次预览
+    if (seq !== decodeSeqRef.current) return;
+    setText(decoded);
     setPreview(nextPreview);
     setDateColumn(0);
     setAmountColumn(1);
@@ -184,8 +188,16 @@ export function ImportDialog({
     if (!result?.batchId) return;
     setBusy(true);
     try {
-      await invoke('finance.undoImport', { batchId: result.batchId });
+      const outcome = await invoke<{
+        removed: number;
+        remaining: number;
+      }>('finance.undoImport', { batchId: result.batchId });
       setResult(null);
+      if (outcome?.remaining) {
+        setError(
+          `已撤销 ${outcome.removed} 条，${outcome.remaining} 条已被编辑，需手动处理`,
+        );
+      }
       await onSaved();
     } catch (undoError) {
       setError(errorMessage(undoError));

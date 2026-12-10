@@ -203,4 +203,9 @@ describe('finance csv', () => {
     expect(existing.rows).toHaveLength(0);
     expect(existing.skipped).toBe(2);
   });
+
+  it('rejects unclosed or misplaced quotes', () => {
+    expect(() => parseCsv('a,b\n"unclosed,2')).toThrow('引号未闭合');
+    expect(() => parseCsv('a,b\nx"y,2')).toThrow('引号位置无效');
+  });
 });

@@ -108,4 +108,22 @@ describe('notes store cache', () => {
     expect(note.title).toBe('新标题');
     expect(note.body).toBe('新正文');
   });
+
+  it('detects an external rewrite with same mtime and size via ctime', async () => {
+    const created = await store.create('缓存原值A');
+    await store.list();
+
+    const file = path.join(store.dataDir, `${created.id}.md`);
+    const before = await fs.stat(file);
+    const contentA = await fs.readFile(file, 'utf8');
+    const contentB = contentA.replace('缓存原值A', '缓存原值B');
+    expect(contentB).not.toBe(contentA);
+    expect(Buffer.byteLength(contentB)).toBe(Buffer.byteLength(contentA));
+
+    await fs.writeFile(file, contentB, 'utf8');
+    await fs.utimes(file, before.atime, before.mtime);
+
+    const list = await store.list();
+    expect(list[0].title).toBe('缓存原值B');
+  });
 });

@@ -36,4 +36,19 @@ describe('unlinked mentions', () => {
     await store.create('提及', '这里出现 A 但标题太短');
     expect((await store.links(target.id)).mentions).toEqual([]);
   });
+
+  it('requires ASCII word boundaries for plain mentions', async () => {
+    const target = await store.create('Note 1', '');
+    const exact = await store.create('Exact', 'Please read Note 1 today');
+    const longer = await store.create(
+      'Longer',
+      'See Note 10 and MyNote 1',
+    );
+
+    const ids = (await store.links(target.id)).mentions.map(
+      (note) => note.id,
+    );
+    expect(ids).toContain(exact.id);
+    expect(ids).not.toContain(longer.id);
+  });
 });
