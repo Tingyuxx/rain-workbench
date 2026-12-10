@@ -1,0 +1,11 @@
+{
+  "name": "@workbench/bundle-finance",
+  "version": "0.1.0",
+  "private": true,
+  "description": "财务",
+  "workbench": {
+    "bundle": {
+      "patch": "workbench.patch.yml"
+    }
+  }
+}

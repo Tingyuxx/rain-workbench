@@ -1,6 +1,6 @@
 # 项目交接
 
-- 最后更新：2026-12-08
+- 最后更新：2026-12-10
 - 对应版本：`v2026.12.08.1`（package `2026.12.8-1`）
 - 对应提交：`f85a196`
 - 仓库：<https://github.com/Tingyuxx/rain-workbench>（公开）
@@ -13,7 +13,8 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 
 - 工作台首页：今日概览（未完成任务 / 最近笔记 / 常用站点 / 最近媒体 / 今日打卡）、运行状态、插件概览
 - 打卡：清爽卡片的今日清单（整体进度环、完成项置底、按项一键/数量/时长/备注）；打卡项由代码内置并带生效日期；保留 12 周热力图与补卡，新增月报（完成率、日均、趋势、月历）
-- 侧边栏：工作台 / 笔记 / 图片 / 视频 / 导航 / 打卡 / 设置，可收起为图标栏；插件入口顺序固定，不受目录名影响
+- 财务：现金/银行卡/信用卡/贷款/投资账户与净资产；支出/收入/转账快速记账；月度收支、分类占比、每日趋势、净资产趋势、账单日历；CSV 导入（UTF-8/GBK/UTF-16、列映射、去重、批次撤销）
+- 侧边栏：工作台 / 笔记 / 图片 / 视频 / 导航 / 打卡 / 财务 / 设置，可收起为图标栏；插件入口顺序固定，不受目录名影响
 - 笔记：本地 Markdown、WYSIWYG（Milkdown Crepe）、标签、搜索、自动保存、`[[双链]]`、反向链接、大纲
 - 笔记数据管理：自定义属性（frontmatter 编辑与筛选）、模板与日记（`{{date}}/{{time}}/{{title}}`）、任务清单（侧边栏聚合、勾选同步改写正文）
 - 笔记搜索与历史：搜索语法（短语/排除/`tag:`/`title:`/`path:`/`[属性:值]`/`/正则/`）、未链接提及、历史快照（5 分钟/7 天/200 份，整份恢复）
@@ -28,7 +29,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 
 注：示例插件（ping/greeter/demo/echo-worker 与 `bundles/example-*`）已删除，设置页「开发调试」面板同步移除。
 
-注：新增的 `habits` 功能包不会出现在旧 profile 里，升级后需在设置页「功能包」勾选启用并重启。打卡项在 `apps/desktop-host/src/habits-presets.ts` 维护，界面没有自助新增入口。
+注：新增的 `habits` 与 `finance` 功能包不会出现在旧 profile 里，升级后需在设置页「功能包」勾选启用并重启。打卡项在 `apps/desktop-host/src/habits-presets.ts` 维护，界面没有自助新增入口。
 
 ## 二、目录地图
 
@@ -50,9 +51,12 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `bundles/habits/` | 打卡功能包：`habits-store` + `habits-ui` |
 | `apps/desktop-host/src/habits-*.ts` | 打卡后端：`types`（模型）、`presets`（内置项）、`store`（只存记录）、`stats`（今日视图/连续）、`month`（月报）、`plugin`（路由） |
 | `apps/habits-ui/src/` | 打卡 UI：`HabitCard`（今日卡片）、`MonthView`/`MonthCalendar`（月报）、`Heatmap`（12 周补卡）、`CheckInDialog`、`ProgressRing` |
+| `bundles/finance/` | 财务功能包：`finance-store` + `finance-ui` |
+| `apps/desktop-host/src/finance-*.ts` | 财务后端：`format`（金额/日期）、`schema`（SQLite 迁移）、`accounts`（账户/分类/余额）、`ledger`（交易/分录/调整）、`import`（导入批次）、`report`（月报/趋势）、`csv`（解析/映射/去重）、`plugin`/`store` |
+| `apps/finance-ui/src/` | 财务 UI：概览、流水、资产、报表、记一笔、账户/分类管理、CSV 导入、账单日历 |
 | `apps/navigation-ui/src/` | 网址导航 UI（分组区块、卡片、跨组拖拽、编辑弹窗） |
-| `tests/host/` | 宿主/纯逻辑单测（Vitest，36 个文件 233 例） |
-| `tests/e2e/` | Playwright Electron 端到端（14 个 spec） |
+| `tests/host/` | 宿主/纯逻辑单测（Vitest，40 个文件 258 例） |
+| `tests/e2e/` | Playwright Electron 端到端（15 个 spec） |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |
 | `docs/specs/` | 架构与功能规格；笔记分批规格 `2026-12-07-notes-batch1..4.md`、图片库 `2026-12-07-image-library-batch1.md` |
 | `docs/research/` | 外部调研报告（Obsidian/Notion 全景、媒体库同类工具等） |
@@ -70,6 +74,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
   data/_shared/storage.db                   # 跨插件 KV（workbench.storage 服务）
   data/nav-store/data.json                 # 导航分组与站点（图标为 data URL）
   data/habits-store/data.json              # 打卡记录（打卡项定义在代码中）
+  data/finance-store/finance.db            # 财务 SQLite（账户/分类/交易/分录，WAL 模式）
   data/media-store/media/
     images/YYYY/MM/<uuid>-<原名>.<ext>
     videos/YYYY/MM/<uuid>-<原名>.<ext>
@@ -169,6 +174,14 @@ e0404c4 feat(media): 图片库第一批——灯箱/文件操作/排序/批量/�
 9. 模板占位符扩展（当前仅 `{{date}}/{{time}}/{{title}}`）与属性类型扩展（当前均为文本）
 10. 协作/云同步/发布/AI：明确不纳入（本地单用户离线优先）
 
+### 财务
+
+11. 分类预算与订阅/周期提醒（本轮用户未选，后续可加）
+12. CSV 模板记忆、更多银行格式与自动分类规则
+13. 导出 CSV/JSON，以及运行中用 `VACUUM INTO` 做一致性备份
+14. 投资持仓明细与行情（当前仅账户 + 「调整余额」）
+15. 多币种与汇率（当前仅人民币，结构保留 `currency`）
+
 ## 八、已知问题与开发陷阱
 
 1. **`node:sqlite` 不能直接 import**：esbuild 会把 `node:sqlite` 误写成第三方 `sqlite`。宿主里使用
@@ -190,6 +203,7 @@ e0404c4 feat(media): 图片库第一批——灯箱/文件操作/排序/批量/�
 16. **属性原子更新**：表格/看板内联编辑统一走 `notes.setProperty`（宿主原子更新单个属性），不要在 UI 读整篇再写回，否则会覆盖并发改动。
 17. **看板拖拽**：`dataTransfer` 优先于组件状态，避免 dragstart 状态尚未提交时丢事件；编辑中卡片禁用拖拽。
 18. **打卡项内置**：新增/修改打卡项改 `apps/desktop-host/src/habits-presets.ts`，`since` 设为上线日；界面没有自助新增。月报总览只统计每日/指定星期项，周频率按项单独计算；`WORKBENCH_HABITS_E2E=1` 仅用于 E2E 注入测试项。
+19. **财务 SQLite**：数据在 `data/finance-store/finance.db`，迁移在 `finance-schema.ts`；打开后启用 WAL 与 `foreign_keys`。金额一律整数「分」，信用卡/贷款在宿主统一存负数。运行中不要直接复制 WAL 库备份，关闭应用后复制 `profile/`，或后续用 `VACUUM INTO`。
 
 ## 九、接手检查清单
 

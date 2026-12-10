@@ -24,6 +24,7 @@ import {
   toggleBundle,
   togglePlugin,
 } from './profile-store';
+import { financeStorePlugin } from './finance-plugin';
 import { habitsStorePlugin } from './habits-plugin';
 import { mediaStorePlugin } from './media-store';
 import { navigationStorePlugin } from './navigation-plugin';
@@ -38,6 +39,7 @@ const pluginRegistry: Record<string, KernelPlugin> = {
   '@workbench/plugin-media-store': mediaStorePlugin,
   '@workbench/plugin-nav-store': navigationStorePlugin,
   '@workbench/plugin-habits-store': habitsStorePlugin,
+  '@workbench/plugin-finance-store': financeStorePlugin,
 };
 
 const toggleSchema = z.object({
@@ -205,6 +207,29 @@ async function main(): Promise<void> {
     'habits.month': (params) => kernel.invoke('habits.month', params),
     'habits.checkIn': (params) => kernel.invoke('habits.checkIn', params),
     'habits.uncheck': (params) => kernel.invoke('habits.uncheck', params),
+
+    'finance.state': (params) => kernel.invoke('finance.state', params),
+    'finance.month': (params) => kernel.invoke('finance.month', params),
+    'finance.saveAccount': (params) =>
+      kernel.invoke('finance.saveAccount', params),
+    'finance.archiveAccount': (params) =>
+      kernel.invoke('finance.archiveAccount', params),
+    'finance.saveCategory': (params) =>
+      kernel.invoke('finance.saveCategory', params),
+    'finance.archiveCategory': (params) =>
+      kernel.invoke('finance.archiveCategory', params),
+    'finance.saveTransaction': (params) =>
+      kernel.invoke('finance.saveTransaction', params),
+    'finance.deleteTransaction': (params) =>
+      kernel.invoke('finance.deleteTransaction', params),
+    'finance.adjustBalance': (params) =>
+      kernel.invoke('finance.adjustBalance', params),
+    'finance.previewCsv': (params) =>
+      kernel.invoke('finance.previewCsv', params),
+    'finance.importCsv': (params) =>
+      kernel.invoke('finance.importCsv', params),
+    'finance.undoImport': (params) =>
+      kernel.invoke('finance.undoImport', params),
 
     'bundle.list': () => {
       const profile = readProfile(profileDir, bundleIds);

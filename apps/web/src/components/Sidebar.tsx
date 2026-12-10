@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Settings,
   TriangleAlert,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import type { UpdateState } from '@workbench/shared/update/update';
@@ -29,6 +30,7 @@ const PLUGIN_NAV_ICONS: Record<string, LucideIcon> = {
   'media-videos': Clapperboard,
   'navigation-ui': Compass,
   'habits-ui': CalendarCheck,
+  'finance-ui': Wallet,
 };
 
 // 侧边栏入口的固定顺序，避免受 bundle 目录名字母序影响
@@ -38,6 +40,7 @@ const PLUGIN_NAV_ORDER = [
   'media-videos',
   'navigation-ui',
   'habits-ui',
+  'finance-ui',
 ];
 
 function pluginNavRank(id: string): number {

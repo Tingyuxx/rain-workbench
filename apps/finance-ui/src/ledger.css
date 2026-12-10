@@ -1,0 +1,192 @@
+.ledger-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.month-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.month-switch strong {
+  font-size: 15px;
+}
+
+.month-switch button {
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #fff;
+}
+
+.month-switch button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ledger-summary {
+  display: flex;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ledger-summary .income {
+  color: var(--fin-income);
+}
+
+.ledger-summary .expense {
+  color: var(--fin-expense);
+}
+
+.ledger-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ledger-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.ledger-actions .fin-primary {
+  border-color: var(--fin-primary);
+  background: var(--fin-primary);
+  color: #fff;
+}
+
+.ledger-scroll,
+.accounts-scroll,
+.reports-scroll {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 4px;
+}
+
+.ledger-day h3 {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.accounts-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.accounts-head small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.accounts-head strong {
+  font-size: 24px;
+  color: var(--fin-primary);
+  margin-left: 8px;
+}
+
+.accounts-head button {
+  margin-left: auto;
+}
+
+.account-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: 10px;
+}
+
+.account-row:hover {
+  background: #f4f8f6;
+}
+
+.account-icon {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--fin-primary-soft);
+  color: var(--fin-primary);
+}
+
+.account-icon.liability {
+  background: #fdeeea;
+  color: var(--fin-expense);
+}
+
+.account-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.account-main strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.account-main small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.account-balance {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-balance.liability {
+  color: var(--fin-expense);
+}
+
+.account-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.account-actions button {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 11px;
+}
+
+.account-actions .account-archive.confirm {
+  border-color: var(--fin-expense);
+  background: var(--fin-expense);
+  color: #fff;
+}

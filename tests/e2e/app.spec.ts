@@ -39,6 +39,7 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
       'nav-plugin-media-videos',
       'nav-plugin-navigation-ui',
       'nav-plugin-habits-ui',
+      'nav-plugin-finance-ui',
       'nav-settings',
     ]);
     await window.getByTestId('nav-plugin-notes-ui').click();
@@ -61,9 +62,11 @@ test('Fluent UI: sidebar, plugin workspace, settings and update panel', async ()
     await expect(window.getByTestId('bundle-notes')).toBeVisible();
     await expect(window.getByTestId('bundle-media')).toBeVisible();
     await expect(window.getByTestId('bundle-navigation')).toBeVisible();
+    await expect(window.getByTestId('bundle-finance')).toBeVisible();
     await expect(window.getByTestId('plugin-notes-store')).toBeVisible();
     await expect(window.getByTestId('plugin-notes-ui')).toBeVisible();
     await expect(window.getByTestId('plugin-media-store')).toBeVisible();
+    await expect(window.getByTestId('plugin-finance-store')).toBeVisible();
 
     await window
       .getByTestId('plugin-media-store')

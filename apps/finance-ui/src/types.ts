@@ -1,0 +1,106 @@
+export type AccountType = 'cash' | 'bank' | 'credit' | 'loan' | 'investment';
+export type CategoryKind = 'income' | 'expense' | 'adjust';
+export type TransactionKind = 'income' | 'expense' | 'transfer' | 'adjust';
+
+export interface Account {
+  id: string;
+  name: string;
+  type: AccountType;
+  currency: string;
+  openingBalanceMinor: number;
+  archived: boolean;
+  sort: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AccountView extends Account {
+  balanceMinor: number;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  kind: CategoryKind;
+  icon: string;
+  hidden: boolean;
+  archived: boolean;
+  sort: number;
+}
+
+export interface PostingView {
+  accountId?: string;
+  accountName?: string;
+  categoryId?: string;
+  categoryName?: string;
+  categoryKind?: CategoryKind;
+  amountMinor: number;
+}
+
+export interface TransactionView {
+  id: string;
+  date: string;
+  payee: string;
+  note: string;
+  kind: TransactionKind;
+  amountMinor: number;
+  postings: PostingView[];
+}
+
+export interface MonthSummary {
+  incomeMinor: number;
+  expenseMinor: number;
+  netMinor: number;
+}
+
+export interface CategoryTotal {
+  id: string;
+  name: string;
+  kind: 'income' | 'expense';
+  amountMinor: number;
+}
+
+export interface DailyTotal {
+  date: string;
+  incomeMinor: number;
+  expenseMinor: number;
+  future: boolean;
+}
+
+export interface NetWorthPoint {
+  month: string;
+  netWorthMinor: number;
+}
+
+export interface FinanceState {
+  accounts: AccountView[];
+  categories: Category[];
+  netWorthMinor: number;
+  monthSummary: MonthSummary;
+  recentTransactions: TransactionView[];
+  netWorthTrend: NetWorthPoint[];
+}
+
+export interface MonthReport {
+  month: string;
+  today: string;
+  transactions: TransactionView[];
+  summary: MonthSummary;
+  expenseCategories: CategoryTotal[];
+  incomeCategories: CategoryTotal[];
+  daily: DailyTotal[];
+  netWorthTrend: NetWorthPoint[];
+}
+
+export interface CsvPreview {
+  headers: string[];
+  rows: string[][];
+}
+
+export interface ImportResult {
+  imported: number;
+  skipped: number;
+  errors: string[];
+  errorCount: number;
+  batchId: string | null;
+}

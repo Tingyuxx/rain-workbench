@@ -1,0 +1,22 @@
+- insert:
+    - id: finance-store
+      name: "@workbench/plugin-finance-store"
+    - id: finance-ui
+      name: "@workbench/plugin-finance-ui"
+      ui:
+        entry: index.html
+        title: 财务
+        slot: sidebar
+        methods:
+          - finance.state
+          - finance.month
+          - finance.saveAccount
+          - finance.archiveAccount
+          - finance.saveCategory
+          - finance.archiveCategory
+          - finance.saveTransaction
+          - finance.deleteTransaction
+          - finance.adjustBalance
+          - finance.previewCsv
+          - finance.importCsv
+          - finance.undoImport

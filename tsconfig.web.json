@@ -18,6 +18,8 @@
     "apps/navigation-ui/src/**/*.tsx",
     "apps/habits-ui/src/**/*.ts",
     "apps/habits-ui/src/**/*.tsx",
+    "apps/finance-ui/src/**/*.ts",
+    "apps/finance-ui/src/**/*.tsx",
     "packages/shared/src/**/*.ts",
     "tests/web/**/*.ts"
   ]

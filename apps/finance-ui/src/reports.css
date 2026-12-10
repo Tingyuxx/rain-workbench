@@ -1,0 +1,204 @@
+.net-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 150px;
+  padding-top: 8px;
+}
+
+.net-bar-item {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+
+.net-bar {
+  width: 60%;
+  min-height: 4px;
+  border-radius: 6px 6px 2px 2px;
+  background: var(--fin-primary);
+}
+
+.net-bar.negative {
+  background: var(--fin-expense);
+}
+
+.net-bar-item small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.net-bar-item em {
+  color: var(--muted);
+  font-size: 9px;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.category-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.category-bars li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.category-dot {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--fin-primary-soft);
+  color: var(--fin-primary);
+}
+
+.category-dot.expense {
+  background: #fdeeea;
+  color: var(--fin-expense);
+}
+
+.category-dot.income {
+  background: #e9f5ec;
+  color: var(--fin-income);
+}
+
+.category-name {
+  width: 64px;
+  flex: none;
+  font-size: 12px;
+}
+
+.category-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: #f0f3f1;
+  overflow: hidden;
+}
+
+.category-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--fin-primary);
+}
+
+.category-fill.expense {
+  background: var(--fin-expense);
+}
+
+.category-fill.income {
+  background: var(--fin-income);
+}
+
+.category-amount {
+  width: 84px;
+  flex: none;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.category-amount small {
+  display: block;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.daily-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 72px;
+}
+
+.daily-bar {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  background: #f2f5f3;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.daily-bar > span {
+  width: 100%;
+  background: var(--fin-expense);
+  border-radius: 2px;
+}
+
+.daily-bar.future {
+  opacity: 0.3;
+}
+
+.fin-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.fin-weekday {
+  text-align: center;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.fin-day {
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 1px;
+  padding: 4px 2px;
+  border: 1px solid #eef1ee;
+  border-radius: 8px;
+  background: #fbfcfb;
+  font-size: 11px;
+}
+
+.fin-day.blank {
+  border: none;
+  background: transparent;
+}
+
+.fin-day.selected {
+  border-color: var(--fin-primary);
+  box-shadow: 0 0 0 2px var(--fin-primary-soft);
+}
+
+.fin-day.future {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.fin-day-number {
+  font-weight: 600;
+}
+
+.fin-day small {
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fin-day small.expense {
+  color: var(--fin-expense);
+}
+
+.fin-day small.income {
+  color: var(--fin-income);
+}

@@ -1,0 +1,176 @@
+import { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { CategoryBars, DailyBars, NetWorthBars } from './charts';
+import { FinanceCalendar } from './FinanceCalendar';
+import {
+  currentMonthKey,
+  dateLabel,
+  formatCents,
+  monthLabel,
+} from './money';
+import { TransactionList } from './TransactionList';
+import type { Category, MonthReport, TransactionView } from './types';
+
+interface ReportsViewProps {
+  report: MonthReport | null;
+  categories: Category[];
+  month: string;
+  loading: boolean;
+  onShiftMonth: (delta: number) => void;
+  onEdit: (transaction: TransactionView) => void;
+  onDelete: (id: string) => void;
+  onAdd: (date: string) => void;
+}
+
+export function ReportsView({
+  report,
+  categories,
+  month,
+  loading,
+  onShiftMonth,
+  onEdit,
+  onDelete,
+  onAdd,
+}: ReportsViewProps) {
+  const [selected, setSelected] = useState('');
+  const canGoNext = month < currentMonthKey();
+
+  useEffect(() => {
+    if (!report) return;
+    const today = report.today;
+    const preferred =
+      today.slice(0, 7) === report.month
+        ? today
+        : report.daily.find((day) => !day.future)?.date ?? '';
+    setSelected((current) =>
+      current && report.daily.some((day) => day.date === current)
+        ? current
+        : preferred,
+    );
+  }, [report]);
+
+  if (loading || !report) {
+    return <p className="fin-empty">正在加载…</p>;
+  }
+
+  const dayTransactions = report.transactions.filter(
+    (transaction) => transaction.date === selected,
+  );
+  const selectedDay = report.daily.find((day) => day.date === selected);
+
+  return (
+    <div className="reports-view">
+      <header className="ledger-head">
+        <div className="month-switch">
+          <button
+            aria-label="上个月"
+            data-testid="finance-report-prev"
+            onClick={() => onShiftMonth(-1)}
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <strong>{monthLabel(month)}</strong>
+          <button
+            aria-label="下个月"
+            data-testid="finance-report-next"
+            onClick={() => onShiftMonth(1)}
+            disabled={!canGoNext}
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+        <div className="ledger-summary">
+          <span className="income">
+            收入 {formatCents(report.summary.incomeMinor)}
+          </span>
+          <span className="expense">
+            支出 {formatCents(report.summary.expenseMinor)}
+          </span>
+          <span>结余 {formatCents(report.summary.netMinor)}</span>
+        </div>
+      </header>
+
+      <div className="reports-scroll">
+        <section className="fin-card">
+          <header className="fin-card-head">
+            <h2>净资产趋势</h2>
+            <small>近 6 个月</small>
+          </header>
+          <NetWorthBars points={report.netWorthTrend} />
+        </section>
+
+        <div className="report-columns">
+          <section className="fin-card">
+            <header className="fin-card-head">
+              <h2>支出分类</h2>
+              <small>{formatCents(report.summary.expenseMinor)}</small>
+            </header>
+            <CategoryBars
+              items={report.expenseCategories}
+              categories={categories}
+              tone="expense"
+            />
+          </section>
+          <section className="fin-card">
+            <header className="fin-card-head">
+              <h2>收入分类</h2>
+              <small>{formatCents(report.summary.incomeMinor)}</small>
+            </header>
+            <CategoryBars
+              items={report.incomeCategories}
+              categories={categories}
+              tone="income"
+            />
+          </section>
+        </div>
+
+        <section className="fin-card">
+          <header className="fin-card-head">
+            <h2>每日支出</h2>
+          </header>
+          <DailyBars daily={report.daily} />
+        </section>
+
+        <section className="fin-card">
+          <header className="fin-card-head">
+            <h2>账单日历</h2>
+            <small>点日期查看当天流水</small>
+          </header>
+          <FinanceCalendar
+            daily={report.daily}
+            selected={selected}
+            onPick={setSelected}
+          />
+        </section>
+
+        <section className="fin-card">
+          <header className="fin-card-head">
+            <h2>{selected ? dateLabel(selected) : '当天流水'}</h2>
+            {selectedDay && (
+              <small>
+                支出 {formatCents(selectedDay.expenseMinor)} · 收入{' '}
+                {formatCents(selectedDay.incomeMinor)}
+              </small>
+            )}
+            <button
+              className="fin-link"
+              data-testid="finance-day-add"
+              onClick={() => onAdd(selected)}
+              disabled={!selected}
+            >
+              <Plus size={13} />
+              补记
+            </button>
+          </header>
+          <TransactionList
+            transactions={dayTransactions}
+            categories={categories}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            emptyText="这一天还没有流水。"
+          />
+        </section>
+      </div>
+    </div>
+  );
+}

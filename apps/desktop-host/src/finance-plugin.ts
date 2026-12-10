@@ -1,0 +1,248 @@
+import path from 'node:path';
+import { z } from 'zod';
+import type { Context } from 'cordis';
+import type { KernelPluginConfig } from '@workbench/kernel';
+import {
+  currentMonthKey,
+  isValidMonthKey,
+  localTodayKey,
+} from './finance-format';
+import {
+  buildNetWorthTrend,
+  categoryTotals,
+  dailyTotals,
+  summarizeTransactions,
+} from './finance-report';
+import {
+  prepareImportRows,
+  previewCsv,
+  type CsvMapping,
+} from './finance-csv';
+import { FinanceStore } from './finance-store';
+
+const moneySchema = z.union([z.string().min(1), z.number()]);
+
+const accountSchema = z.object({
+  id: z.string().min(1).optional(),
+  name: z.string().trim().min(1).max(40),
+  type: z.enum(['cash', 'bank', 'credit', 'loan', 'investment']),
+  openingBalance: moneySchema.optional(),
+  sort: z.number().int().min(0).max(10000).optional(),
+});
+
+const accountArchiveSchema = z.object({
+  id: z.string().min(1),
+  archived: z.boolean(),
+});
+
+const categorySchema = z.object({
+  id: z.string().min(1).optional(),
+  name: z.string().trim().min(1).max(20),
+  kind: z.enum(['income', 'expense']),
+  icon: z.string().max(20).optional(),
+});
+
+const categoryArchiveSchema = z.object({
+  id: z.string().min(1),
+  archived: z.boolean(),
+});
+
+const postingSchema = z.object({
+  accountId: z.string().min(1).optional(),
+  categoryId: z.string().min(1).optional(),
+  amount: moneySchema,
+});
+
+const transactionSchema = z.object({
+  id: z.string().min(1).optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  payee: z.string().max(60).optional(),
+  note: z.string().max(200).optional(),
+  postings: z.array(postingSchema).min(2).max(50),
+});
+
+const deleteSchema = z.object({ id: z.string().min(1) });
+
+const adjustSchema = z.object({
+  accountId: z.string().min(1),
+  targetBalance: moneySchema,
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  note: z.string().max(200).optional(),
+});
+
+const monthSchema = z.object({ month: z.string().optional() });
+
+const csvMappingSchema = z.object({
+  dateColumn: z.number().int().min(0).max(200),
+  amountColumn: z.number().int().min(0).max(200),
+  payeeColumn: z.number().int().min(0).max(200).optional(),
+  noteColumn: z.number().int().min(0).max(200).optional(),
+  categoryColumn: z.number().int().min(0).max(200).optional(),
+  dateFormat: z.enum(['YYYY-MM-DD', 'YYYY/MM/DD', 'MM/DD/YYYY', 'YYYYMMDD']),
+  invertSign: z.boolean().optional(),
+  directionColumn: z.number().int().min(0).max(200).optional(),
+  directionExpense: z.string().max(20).optional(),
+  directionIncome: z.string().max(20).optional(),
+});
+
+const previewSchema = z.object({ text: z.string().min(1) });
+
+const importSchema = z.object({
+  text: z.string().min(1),
+  mapping: csvMappingSchema,
+  accountId: z.string().min(1),
+  defaultExpenseCategoryId: z.string().min(1),
+  defaultIncomeCategoryId: z.string().min(1),
+  allowDuplicates: z.boolean().optional(),
+  dryRun: z.boolean().optional(),
+});
+
+const undoImportSchema = z.object({ batchId: z.string().min(1) });
+
+export async function financeStorePlugin(
+  _ctx: Context,
+  config: KernelPluginConfig,
+): Promise<void> {
+  const dataDir =
+    typeof config.dataDir === 'string'
+      ? config.dataDir
+      : path.join(process.cwd(), '.workbench-data', 'finance-store');
+  const store = new FinanceStore(dataDir);
+  store.init();
+
+  config.register('finance.state', async () => {
+    const accounts = store.listAccounts();
+    const categories = store.listCategories(false);
+    const today = localTodayKey();
+    const month = currentMonthKey(today);
+    const transactions = store.listMonthTransactions(month);
+    return {
+      accounts,
+      categories,
+      netWorthMinor: store.netWorthNow(),
+      monthSummary: summarizeTransactions(transactions),
+      recentTransactions: store.listRecentTransactions(5),
+      netWorthTrend: buildNetWorthTrend(
+        (dateKey) => store.netWorthAt(dateKey),
+        today,
+      ),
+    };
+  });
+
+  config.register('finance.month', async (params) => {
+    const { month } = monthSchema.parse(params ?? {});
+    const today = localTodayKey();
+    const key = month ?? currentMonthKey(today);
+    if (!isValidMonthKey(key)) throw new Error('月份无效');
+    const transactions = store.listMonthTransactions(key);
+    return {
+      month: key,
+      today,
+      transactions,
+      summary: summarizeTransactions(transactions),
+      expenseCategories: categoryTotals(transactions, 'expense'),
+      incomeCategories: categoryTotals(transactions, 'income'),
+      daily: dailyTotals(transactions, key, today),
+      netWorthTrend: buildNetWorthTrend(
+        (dateKey) => store.netWorthAt(dateKey),
+        today,
+      ),
+    };
+  });
+
+  config.register('finance.saveAccount', (params) =>
+    store.saveAccount(accountSchema.parse(params)),
+  );
+
+  config.register('finance.archiveAccount', (params) => {
+    const input = accountArchiveSchema.parse(params);
+    return store.archiveAccount(input.id, input.archived);
+  });
+
+  config.register('finance.saveCategory', (params) =>
+    store.saveCategory(categorySchema.parse(params)),
+  );
+
+  config.register('finance.archiveCategory', (params) => {
+    const input = categoryArchiveSchema.parse(params);
+    return store.archiveCategory(input.id, input.archived);
+  });
+
+  config.register('finance.saveTransaction', (params) =>
+    store.saveTransaction(transactionSchema.parse(params)),
+  );
+
+  config.register('finance.deleteTransaction', (params) => {
+    const { id } = deleteSchema.parse(params);
+    return { ok: store.deleteTransaction(id) };
+  });
+
+  config.register('finance.adjustBalance', (params) =>
+    store.adjustBalance(adjustSchema.parse(params)),
+  );
+
+  config.register('finance.previewCsv', (params) => {
+    const { text } = previewSchema.parse(params);
+    return previewCsv(text);
+  });
+
+  config.register('finance.importCsv', (params) => {
+    const input = importSchema.parse(params);
+    const account = store.getAccount(input.accountId);
+    if (!account) throw new Error('账户不存在');
+    if (account.archived) throw new Error('账户已归档');
+    const categories = store.listCategories(false);
+    const prepared = prepareImportRows({
+      text: input.text,
+      mapping: input.mapping as CsvMapping,
+      accountId: input.accountId,
+      categories,
+      defaultExpenseCategoryId: input.defaultExpenseCategoryId,
+      defaultIncomeCategoryId: input.defaultIncomeCategoryId,
+      allowDuplicates: true,
+    });
+
+    let rows = prepared.rows;
+    let skipped = prepared.skipped;
+    if (!input.allowDuplicates && rows.length > 0) {
+      const existing = store.findExistingHashes(
+        rows.map((row) => row.dedupeHash),
+      );
+      const seen = new Set<string>();
+      rows = rows.filter((row) => {
+        if (existing.has(row.dedupeHash) || seen.has(row.dedupeHash)) {
+          skipped += 1;
+          return false;
+        }
+        seen.add(row.dedupeHash);
+        return true;
+      });
+    }
+
+    if (input.dryRun) {
+      return {
+        imported: rows.length,
+        skipped,
+        errors: prepared.errors,
+        errorCount: prepared.errorCount,
+        batchId: null,
+      };
+    }
+
+    const batchId = store.createImportBatch('csv');
+    const imported = store.insertImportedRows(batchId, rows);
+    store.finishImportBatch(batchId, imported, skipped);
+    return {
+      imported,
+      skipped,
+      errors: prepared.errors,
+      errorCount: prepared.errorCount,
+      batchId,
+    };
+  });
+
+  config.register('finance.undoImport', (params) => {
+    const { batchId } = undoImportSchema.parse(params);
+    return { removed: store.undoImport(batchId) };
+  });
+}
