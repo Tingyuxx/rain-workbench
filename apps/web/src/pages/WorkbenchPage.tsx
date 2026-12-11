@@ -127,7 +127,7 @@ export function WorkbenchPage({
                     <small>{plugin.name}</small>
                   </div>
                   {plugin.ui ? (
-                    <StatusPill tone="accent">UI</StatusPill>
+                    <StatusPill tone="accent">界面</StatusPill>
                   ) : null}
                   <StatusPill tone={plugin.enabled ? 'success' : 'neutral'}>
                     {plugin.enabled ? '已启用' : '已禁用'}

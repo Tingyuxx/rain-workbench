@@ -38,7 +38,7 @@ export function PluginsPage({
     <div className="page plugins-page" data-testid="plugin-workspace">
       <PageHeader
         title={activePlugin.ui?.title ?? activePlugin.name ?? activePlugin.id}
-        subtitle={`${activePlugin.id} · 独立源 iframe`}
+        subtitle={`${activePlugin.id} · 独立页面运行`}
         actions={
           <>
             {uiPlugins.length > 1 && (
@@ -55,7 +55,7 @@ export function PluginsPage({
                 ))}
               </select>
             )}
-            <StatusPill tone="accent">UI 插件</StatusPill>
+            <StatusPill tone="accent">界面插件</StatusPill>
           </>
         }
       />

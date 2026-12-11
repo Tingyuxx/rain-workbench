@@ -200,7 +200,7 @@ export function SettingsPage({
                     <strong>{plugin.id}</strong>
                     <small>{plugin.name}</small>
                   </div>
-                  {plugin.ui && <StatusPill tone="accent">UI</StatusPill>}
+                  {plugin.ui && <StatusPill tone="accent">界面</StatusPill>}
                   <Switch
                     checked={plugin.enabled}
                     onChange={(checked) => onTogglePlugin(plugin.id, checked)}

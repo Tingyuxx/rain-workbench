@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PluginInfo } from '../types';
 
 export function PluginFrame({ plugin }: { plugin: PluginInfo }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const nonceRef = useRef<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   if (!nonceRef.current) {
     nonceRef.current = crypto.randomUUID();
   }
@@ -15,7 +16,6 @@ export function PluginFrame({ plugin }: { plugin: PluginInfo }) {
     if (!iframe || !ui || !nonce) return;
 
     const origin = `workbench-plugin://${plugin.id}`;
-    iframe.src = `${origin}/${ui.entry}?nonce=${nonce}`;
 
     const onMessage = async (event: MessageEvent) => {
       if (event.source !== iframe.contentWindow) return;
@@ -77,11 +77,20 @@ export function PluginFrame({ plugin }: { plugin: PluginInfo }) {
   if (!plugin.ui) return null;
 
   return (
-    <iframe
-      ref={iframeRef}
-      className="plugin-frame"
-      title={plugin.ui.title ?? plugin.id}
-      sandbox="allow-scripts allow-same-origin"
-    />
+    <div className="plugin-frame-wrap">
+      {!loaded && (
+        <div className="plugin-frame-loading" data-testid="plugin-frame-loading">
+          正在加载 {plugin.ui.title ?? plugin.id}…
+        </div>
+      )}
+      <iframe
+        ref={iframeRef}
+        className="plugin-frame"
+        src={`workbench-plugin://${plugin.id}/${plugin.ui.entry}?nonce=${nonceRef.current}`}
+        title={plugin.ui.title ?? plugin.id}
+        sandbox="allow-scripts allow-same-origin"
+        onLoad={() => setLoaded(true)}
+      />
+    </div>
   );
 }
