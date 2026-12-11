@@ -11,6 +11,7 @@ export function updateTone(state: UpdateState | null): UpdateTone {
   switch (state.phase) {
     case 'available':
     case 'downloading':
+    case 'paused':
     case 'downloaded':
     case 'installing':
       return 'accent';
@@ -35,6 +36,8 @@ export function updateCompactText(state: UpdateState | null): string {
       return `稍后提醒 ${state.availableVersion ?? ''}`.trim();
     case 'downloading':
       return `下载中 ${state.progress?.percent ?? 0}%`;
+    case 'paused':
+      return `已暂停 ${state.progress?.percent ?? 0}%`;
     case 'downloaded':
       return '等待安装';
     case 'installing':
@@ -74,6 +77,8 @@ export function updateStatusText(state: UpdateState | null): string {
       return '已是最新版本';
     case 'downloading':
       return `正在下载更新 ${state.progress?.percent ?? 0}%`;
+    case 'paused':
+      return state.message ?? '下载已暂停';
     case 'downloaded':
       return state.message ?? '下载完成，点击「重启并安装」';
     case 'installing':
@@ -114,17 +119,22 @@ export function formatEta(progress: UpdateProgress): string {
   return `剩余约 ${minutes} 分`;
 }
 
-export function progressDetailText(progress: UpdateProgress): string {
+export function progressDetailText(
+  progress: UpdateProgress,
+  paused = false,
+): string {
   const parts = [`${progress.percent}%`];
   if (progress.total > 0) {
     parts.push(
       `${formatBytes(progress.transferred)} / ${formatBytes(progress.total)}`,
     );
   }
-  const speed = formatSpeed(progress.bytesPerSecond);
-  if (speed) parts.push(speed);
-  const eta = formatEta(progress);
-  if (eta) parts.push(eta);
+  if (!paused) {
+    const speed = formatSpeed(progress.bytesPerSecond);
+    if (speed) parts.push(speed);
+    const eta = formatEta(progress);
+    if (eta) parts.push(eta);
+  }
   return parts.join(' · ');
 }
 

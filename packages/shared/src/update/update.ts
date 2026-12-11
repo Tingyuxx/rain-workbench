@@ -7,6 +7,7 @@ export type UpdatePhase =
   | 'skipped'
   | 'snoozed'
   | 'downloading'
+  | 'paused'
   | 'downloaded'
   | 'installing'
   | 'error';
@@ -55,6 +56,7 @@ export interface UpdateState {
   currentReleaseUrl?: string;
   updatedFromVersion?: string;
   errorStage?: 'check' | 'download' | 'install';
+  canPause?: boolean;
   preferences: UpdatePreferences;
 }
 

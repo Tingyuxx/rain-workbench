@@ -163,6 +163,9 @@ export default function App() {
       | 'check'
       | 'download'
       | 'retry-download'
+      | 'pause'
+      | 'resume'
+      | 'cancel-download'
       | 'install'
       | 'install-on-quit'
       | 'snooze'
@@ -180,6 +183,12 @@ export default function App() {
         setUpdate(await api[action]());
       } else if (action === 'retry-download') {
         setUpdate(await api.retryDownload());
+      } else if (action === 'pause') {
+        setUpdate(await api.pause());
+      } else if (action === 'resume') {
+        setUpdate(await api.resume());
+      } else if (action === 'cancel-download') {
+        setUpdate(await api.cancelDownload());
       } else if (action === 'install-on-quit') {
         setUpdate(await api.installOnQuit());
       } else if (action === 'snooze') {

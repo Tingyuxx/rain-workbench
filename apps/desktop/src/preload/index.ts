@@ -14,6 +14,12 @@ const update = {
     ipcRenderer.invoke('workbench:update:download'),
   retryDownload: (): Promise<UpdateState> =>
     ipcRenderer.invoke('workbench:update:retry-download'),
+  pause: (): Promise<UpdateState> =>
+    ipcRenderer.invoke('workbench:update:pause'),
+  resume: (): Promise<UpdateState> =>
+    ipcRenderer.invoke('workbench:update:resume'),
+  cancelDownload: (): Promise<UpdateState> =>
+    ipcRenderer.invoke('workbench:update:cancel-download'),
   install: (): Promise<UpdateState> =>
     ipcRenderer.invoke('workbench:update:install'),
   installOnQuit: (): Promise<UpdateState> =>

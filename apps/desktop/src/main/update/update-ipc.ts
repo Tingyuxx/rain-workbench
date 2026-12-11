@@ -41,6 +41,9 @@ export function registerUpdateIpc({
   handle('workbench:update:check', () => service.check());
   handle('workbench:update:download', () => service.download());
   handle('workbench:update:retry-download', () => service.retryDownload());
+  handle('workbench:update:pause', () => service.pause());
+  handle('workbench:update:resume', () => service.resume());
+  handle('workbench:update:cancel-download', () => service.cancelDownload());
   handle('workbench:update:install', () => service.install());
   handle('workbench:update:install-on-quit', () => service.installOnQuit());
   handle('workbench:update:set-preferences', (params) =>

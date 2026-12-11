@@ -28,7 +28,8 @@ export interface UpdateInfoLike {
   releaseName?: string;
   releaseNotes?: string | Array<{ version?: string; note?: string }>;
   releaseDate?: string;
-  files?: Array<{ size?: number }>;
+  tag?: string;
+  files?: Array<{ size?: number; url?: string; sha512?: string }>;
 }
 
 export interface UpdateProgressLike {
@@ -54,6 +55,54 @@ export interface DownloadCancellation {
   cancel: () => void;
 }
 
+export interface DownloadDescriptor {
+  url: string;
+  fileName: string;
+  size?: number;
+  sha512: string;
+}
+
+export interface UpdateDownloaderHandlers {
+  onProgress: (progress: UpdateProgressLike) => void;
+  onDone: (filePath: string) => void;
+  onError: (error: unknown) => void;
+}
+
+/**
+ * 自研下载器：支持暂停与取消。继续下载再次调用 start，
+ * 内部按 `.part` 文件大小自动断点续传。
+ */
+export interface UpdateDownloaderLike {
+  start(
+    descriptor: DownloadDescriptor,
+    handlers: UpdateDownloaderHandlers,
+  ): void;
+  pause(): void;
+  cancel(): void;
+}
+
+/** 从更新元数据构造下载描述；缺少 tag/文件名/校验值时返回 null 走回退路径。 */
+export function downloadDescriptorOf(
+  info: UpdateInfoLike,
+  downloadBaseUrl: string,
+): DownloadDescriptor | null {
+  const base = downloadBaseUrl.replace(/\/$/, '');
+  const tag = info.tag;
+  const file = (info.files ?? []).find((item) => item.url && item.sha512);
+  if (!base || !tag || /[\\/]/.test(tag) || !file?.url || !file.sha512) {
+    return null;
+  }
+  // 文件名来自更新元数据，只取最后一段，避免路径穿越到缓存目录之外
+  const fileName = file.url.split(/[\\/]/).pop() ?? '';
+  if (!fileName || fileName === '.' || fileName === '..') return null;
+  return {
+    url: `${base}/${tag}/${file.url}`,
+    fileName,
+    size: file.size,
+    sha512: file.sha512,
+  };
+}
+
 export interface ReleaseNotesResult {
   notes?: string[];
   publishedAt?: string;
@@ -75,6 +124,9 @@ export interface UpdateServiceOptions {
   downloadRetryDelayMs?: number;
   maxDownloadAttempts?: number;
   createCancellationToken?: () => DownloadCancellation;
+  downloader?: UpdateDownloaderLike;
+  install?: (filePath: string) => void;
+  installOnQuit?: (filePath: string) => (() => void) | void;
   snoozeMs?: number;
 }
 

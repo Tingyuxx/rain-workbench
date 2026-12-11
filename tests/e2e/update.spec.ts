@@ -105,6 +105,56 @@ test('update experience: check, notes, snooze, skip, auto download and install',
   }
 });
 
+test('download can be paused, resumed and cancelled', async () => {
+  const profileDir = path.resolve('test-results/e2e-update-pause-profile');
+  fs.rmSync(profileDir, { recursive: true, force: true });
+
+  const app = await launchWorkbench(profileDir, {
+    WORKBENCH_UPDATE_E2E: '1',
+    WORKBENCH_UPDATE_E2E_SCENARIO: 'slow',
+  });
+
+  try {
+    const window = await app.firstWindow();
+    window.setDefaultTimeout(15_000);
+    await window.waitForTimeout(600);
+    await window.getByTestId('nav-settings').click();
+    await window.getByTestId('update-check').click();
+    await expect(window.getByTestId('update-status')).toHaveText(
+      '发现新版本 v2026.12.11.9',
+    );
+
+    // 取消下载回到可下载状态
+    await window.getByTestId('update-download').click();
+    await expect(window.getByTestId('update-cancel-download')).toBeVisible();
+    await window.getByTestId('update-cancel-download').click();
+    await expect(window.getByTestId('update-status')).toHaveText(
+      '发现新版本 v2026.12.11.9',
+    );
+    await expect(window.getByTestId('update-download')).toBeVisible();
+
+    // 暂停后保留进度，继续下载直到完成
+    await window.getByTestId('update-download').click();
+    await expect(window.getByTestId('update-pause')).toBeVisible();
+    await window.getByTestId('update-pause').click();
+    await expect(window.getByTestId('update-status')).toHaveText('下载已暂停');
+    await expect(window.getByTestId('update-resume')).toBeVisible();
+
+    await window.getByTestId('update-resume').click();
+    await expect(window.getByTestId('update-status')).toContainText(
+      '正在下载更新',
+    );
+    await expect(window.getByTestId('update-install')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(window.getByTestId('update-status')).toHaveText(
+      '下载完成，点击「重启并安装」',
+    );
+  } finally {
+    await app.close();
+  }
+});
+
 test('update failure is visible and retryable', async () => {
   const profileDir = path.resolve('test-results/e2e-update-error-profile');
   fs.rmSync(profileDir, { recursive: true, force: true });

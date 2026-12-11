@@ -1,10 +1,51 @@
 import { EventEmitter } from 'node:events';
 import { UpdateService } from '../../apps/desktop/src/main/update/update-service';
-import type { UpdaterLike } from '../../apps/desktop/src/main/update/update-types';
+import type {
+  DownloadDescriptor,
+  UpdateDownloaderHandlers,
+  UpdateDownloaderLike,
+  UpdateProgressLike,
+  UpdaterLike,
+} from '../../apps/desktop/src/main/update/update-types';
 import {
   DEFAULT_UPDATE_PREFERENCES,
   type UpdatePreferences,
 } from '@workbench/shared/update/update';
+
+export class FakeDownloader implements UpdateDownloaderLike {
+  startCalls: DownloadDescriptor[] = [];
+  pauseCalls = 0;
+  cancelCalls = 0;
+  handlers: UpdateDownloaderHandlers | null = null;
+
+  start(
+    descriptor: DownloadDescriptor,
+    handlers: UpdateDownloaderHandlers,
+  ): void {
+    this.startCalls.push(descriptor);
+    this.handlers = handlers;
+  }
+
+  pause(): void {
+    this.pauseCalls += 1;
+  }
+
+  cancel(): void {
+    this.cancelCalls += 1;
+  }
+
+  emitProgress(progress: UpdateProgressLike): void {
+    this.handlers?.onProgress(progress);
+  }
+
+  emitDone(filePath: string): void {
+    this.handlers?.onDone(filePath);
+  }
+
+  emitError(error: unknown): void {
+    this.handlers?.onError(error);
+  }
+}
 
 /** 与 electron-updater 的 CancellationToken 行为一致：可取消、可注册回调。 */
 export class FakeCancellationToken {
@@ -131,6 +172,9 @@ export function createService(
       token: FakeCancellationToken;
       cancel: () => void;
     };
+    downloader?: FakeDownloader;
+    install?: (filePath: string) => void;
+    installOnQuit?: (filePath: string) => (() => void) | void;
     now?: () => number;
     fetchReleaseNotes?: (
       version: string,
@@ -154,6 +198,9 @@ export function createService(
     downloadRetryDelayMs: options.downloadRetryDelayMs,
     maxDownloadAttempts: options.maxDownloadAttempts,
     createCancellationToken: options.createCancellationToken,
+    downloader: options.downloader,
+    install: options.install,
+    installOnQuit: options.installOnQuit,
     now: options.now,
     fetchReleaseNotes: options.fetchReleaseNotes,
     releaseBaseUrl: 'https://github.com/example/releases/tag',

@@ -16,6 +16,9 @@ type UpdateAction =
   | 'check'
   | 'download'
   | 'retry-download'
+  | 'pause'
+  | 'resume'
+  | 'cancel-download'
   | 'install'
   | 'install-on-quit'
   | 'snooze'
@@ -86,7 +89,8 @@ export function UpdateCard({
         </div>
       )}
 
-      {update?.phase === 'downloading' && update.progress && (
+      {(update?.phase === 'downloading' || update?.phase === 'paused') &&
+        update.progress && (
         <>
           <div
             className="progress"
@@ -101,7 +105,7 @@ export function UpdateCard({
             />
           </div>
           <p className="muted" data-testid="update-progress-text">
-            {progressDetailText(update.progress)}
+            {progressDetailText(update.progress, update.phase === 'paused')}
           </p>
         </>
       )}
@@ -114,6 +118,7 @@ export function UpdateCard({
           disabled={
             update?.phase === 'checking' ||
             update?.phase === 'downloading' ||
+            update?.phase === 'paused' ||
             update?.phase === 'downloaded' ||
             update?.phase === 'installing'
           }
@@ -131,6 +136,42 @@ export function UpdateCard({
               重试下载
             </button>
           )}
+        {update?.phase === 'downloading' && update.canPause && (
+          <>
+            <button
+              className="btn secondary"
+              data-testid="update-pause"
+              onClick={() => onAction('pause')}
+            >
+              暂停下载
+            </button>
+            <button
+              className="btn secondary"
+              data-testid="update-cancel-download"
+              onClick={() => onAction('cancel-download')}
+            >
+              取消下载
+            </button>
+          </>
+        )}
+        {update?.phase === 'paused' && update.canPause && (
+          <>
+            <button
+              className="btn secondary"
+              data-testid="update-resume"
+              onClick={() => onAction('resume')}
+            >
+              继续下载
+            </button>
+            <button
+              className="btn secondary"
+              data-testid="update-cancel-download"
+              onClick={() => onAction('cancel-download')}
+            >
+              取消下载
+            </button>
+          </>
+        )}
         {update?.phase === 'available' && (
           <>
             <button
