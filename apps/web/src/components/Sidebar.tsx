@@ -174,6 +174,10 @@ export function Sidebar({
         >
           <SummaryIcon size={14} />
           <span className="sidebar-update-text">{summaryText}</span>
+          {(update?.phase === 'available' ||
+            update?.phase === 'downloaded') && (
+            <span className="sidebar-update-dot" aria-hidden="true" />
+          )}
         </button>
         <div className="sidebar-host" title={hostStatus}>
           <span className={`status-dot${hostOnline ? ' online' : ''}`} />

@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { UpdateState } from '@workbench/shared/update/update';
+import type {
+  UpdatePreferences,
+  UpdateState,
+} from '@workbench/shared/update/update';
+import { UpdateBanner } from './components/UpdateBanner';
 import { Sidebar } from './components/Sidebar';
 import { WindowControls } from './components/WindowControls';
 import { AiPage } from './pages/AiPage';
@@ -155,14 +159,44 @@ export default function App() {
   }
 
   async function runUpdate(
-    action: 'check' | 'download' | 'install',
+    action:
+      | 'check'
+      | 'download'
+      | 'install'
+      | 'snooze'
+      | 'skip'
+      | 'unskip'
+      | 'open-release',
   ): Promise<void> {
     const api = window.workbench?.update;
     if (!api) return;
 
     setUpdateError('');
     try {
-      setUpdate(await api[action]());
+      if (action === 'check' || action === 'download' || action === 'install') {
+        setUpdate(await api[action]());
+      } else if (action === 'snooze') {
+        setUpdate(await api.snooze());
+      } else if (action === 'skip') {
+        setUpdate(await api.skipVersion());
+      } else if (action === 'unskip') {
+        setUpdate(await api.unskip());
+      } else {
+        await api.openRelease();
+      }
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function saveUpdatePreferences(
+    patch: Partial<UpdatePreferences>,
+  ): Promise<void> {
+    const api = window.workbench?.update;
+    if (!api) return;
+    setUpdateError('');
+    try {
+      setUpdate(await api.setPreferences(patch));
     } catch (error) {
       setUpdateError(error instanceof Error ? error.message : String(error));
     }
@@ -260,6 +294,13 @@ export default function App() {
         />
 
         <main className="app-main">
+          <UpdateBanner
+            update={update}
+            showPrompt={tab !== 'settings'}
+            onAction={(action) => void runUpdate(action)}
+            onOpenSettings={() => setTab('settings')}
+          />
+
           {tab === 'workbench' && (
             <WorkbenchPage
               bundles={bundles}
@@ -306,6 +347,9 @@ export default function App() {
               onToggleBundle={(id, enabled) => void toggleBundle(id, enabled)}
               onTogglePlugin={(id, enabled) => void togglePlugin(id, enabled)}
               onUpdateAction={(action) => void runUpdate(action)}
+              onUpdatePreferences={(patch) =>
+                void saveUpdatePreferences(patch)
+              }
               onRefresh={() => void refreshSettings()}
               aiConfig={aiConfig}
               aiNotice={aiNotice}

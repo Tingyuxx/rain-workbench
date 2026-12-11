@@ -8,7 +8,6 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
-import { autoUpdater } from 'electron-updater';
 import { fork, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import {
@@ -20,10 +19,18 @@ import { MEDIA_SCHEME } from './media-assets';
 import { handleLocalMedia, LOCAL_MEDIA_METHODS } from './media-local';
 import { handleLocalNav, LOCAL_NAV_METHODS } from './navigation-local';
 import { createAiIpc, type AiIpc } from './ai/ai-ipc';
+import {
+  aiSecretDir,
+  hostEntryPath,
+  mediaRootPath,
+  pluginsRoot,
+  profileDirPath,
+} from './profile-paths';
 import { registerMediaProtocol } from './media-protocol';
 import { registerPluginProtocol } from './plugin-protocol';
 import { registerUpdateIpc } from './update/update-ipc';
-import { UpdateService, type UpdaterLike } from './update/update-service';
+import { createUpdateScheduler } from './update/update-scheduler';
+import { createUpdateService } from './update/create-update-service';
 
 const isDev = !app.isPackaged;
 const projectRoot = app.getAppPath();
@@ -73,18 +80,6 @@ const pending = new Map<
   }
 >();
 
-function hostEntryPath(): string {
-  return isDev
-    ? path.resolve(projectRoot, 'apps/desktop-host/dist/index.js')
-    : path.join(process.resourcesPath, 'host', 'index.js');
-}
-
-function pluginsRoot(): string {
-  return isDev
-    ? path.resolve(projectRoot, 'apps/desktop/resources/plugins')
-    : path.join(process.resourcesPath, 'plugins');
-}
-
 function rejectPending(error: Error): void {
   for (const [id, waiter] of pending) {
     clearTimeout(waiter.timer);
@@ -93,26 +88,11 @@ function rejectPending(error: Error): void {
   }
 }
 
-function profileDirPath(): string {
-  return (
-    process.env.WORKBENCH_PROFILE_DIR ??
-    path.join(app.getPath('userData'), 'profile')
-  );
-}
-
-function mediaRootPath(): string {
-  return path.join(profileDirPath(), 'data', 'media-store', 'media');
-}
-
-function aiSecretDir(): string {
-  return path.join(app.getPath('userData'), 'ai');
-}
-
 function startHost(): Promise<void> {
   if (hostReady) return hostReady;
 
   hostReady = new Promise<void>((resolve, reject) => {
-    const child = fork(hostEntryPath(), [], {
+    const child = fork(hostEntryPath(isDev, projectRoot), [], {
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
@@ -280,14 +260,16 @@ if (!hasSingleInstanceLock) {
 app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return;
   Menu.setApplicationMenu(null);
-  registerPluginProtocol(pluginsRoot());
+  registerPluginProtocol(pluginsRoot(isDev, projectRoot));
   registerMediaProtocol(mediaRootPath());
 
-  autoUpdater.logger = console;
-  const updateService = new UpdateService({
-    updater: autoUpdater as unknown as UpdaterLike,
+  const updateE2E =
+    process.env.WORKBENCH_UPDATE_E2E === '1' && !app.isPackaged;
+  const updateService = await createUpdateService({
+    profileDir: profileDirPath(),
     currentVersion: app.getVersion(),
-    isPackaged: app.isPackaged,
+    isPackaged: app.isPackaged || updateE2E,
+    e2e: updateE2E,
   });
   registerUpdateIpc({
     service: updateService,
@@ -387,12 +369,9 @@ app.whenReady().then(async () => {
     console.error('[main] desktop-host 启动失败：', error);
   }
 
-  if (app.isPackaged) {
-    setTimeout(() => {
-      updateService.check().catch((error) => {
-        console.error('[update] 自动检查更新失败：', error);
-      });
-    }, 5000);
+  if (app.isPackaged && !updateE2E) {
+    const maybeCheck = createUpdateScheduler(updateService);
+    app.on('browser-window-focus', maybeCheck);
   }
 
   app.on('activate', () => {

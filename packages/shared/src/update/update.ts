@@ -4,8 +4,11 @@ export type UpdatePhase =
   | 'checking'
   | 'available'
   | 'not-available'
+  | 'skipped'
+  | 'snoozed'
   | 'downloading'
   | 'downloaded'
+  | 'installing'
   | 'error';
 
 export interface UpdateProgress {
@@ -15,12 +18,38 @@ export interface UpdateProgress {
   bytesPerSecond: number;
 }
 
+export interface UpdatePreferences {
+  autoCheck: boolean;
+  autoDownload: boolean;
+  skippedVersion: string | null;
+  snoozeVersion: string | null;
+  snoozeUntil: string | null;
+  lastCheckedAt: string | null;
+  lastRunVersion: string | null;
+}
+
+export const DEFAULT_UPDATE_PREFERENCES: UpdatePreferences = {
+  autoCheck: true,
+  autoDownload: false,
+  skippedVersion: null,
+  snoozeVersion: null,
+  snoozeUntil: null,
+  lastCheckedAt: null,
+  lastRunVersion: null,
+};
+
 export interface UpdateState {
   phase: UpdatePhase;
   currentVersion: string;
   availableVersion?: string;
   progress?: UpdateProgress;
   message?: string;
+  releaseNotes?: string[];
+  releaseDate?: string;
+  updateSize?: number;
+  releaseUrl?: string;
+  updatedFromVersion?: string;
+  preferences: UpdatePreferences;
 }
 
 /** 把 semver `2026.12.6-1` 还原成展示用的 `v2026.12.06.1`。 */
@@ -32,4 +61,31 @@ export function formatDisplayVersion(version: string): string {
 
   const [, year, month, day, sequence] = match;
   return `v${year}.${month.padStart(2, '0')}.${day.padStart(2, '0')}.${sequence}`;
+}
+
+/** 兼容旧偏好文件或手写配置，避免把非法值带进状态。 */
+export function normalizeUpdatePreferences(
+  value: unknown,
+): UpdatePreferences {
+  const record =
+    typeof value === 'object' && value !== null
+      ? (value as Record<string, unknown>)
+      : {};
+  const text = (input: unknown): string | null =>
+    typeof input === 'string' && input.trim() ? input.slice(0, 200) : null;
+  return {
+    autoCheck:
+      typeof record.autoCheck === 'boolean'
+        ? record.autoCheck
+        : DEFAULT_UPDATE_PREFERENCES.autoCheck,
+    autoDownload:
+      typeof record.autoDownload === 'boolean'
+        ? record.autoDownload
+        : DEFAULT_UPDATE_PREFERENCES.autoDownload,
+    skippedVersion: text(record.skippedVersion),
+    snoozeVersion: text(record.snoozeVersion),
+    snoozeUntil: text(record.snoozeUntil),
+    lastCheckedAt: text(record.lastCheckedAt),
+    lastRunVersion: text(record.lastRunVersion),
+  };
 }

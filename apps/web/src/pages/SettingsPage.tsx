@@ -8,9 +8,12 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
-import type { UpdateState } from '@workbench/shared/update/update';
+import type {
+  UpdatePreferences,
+  UpdateState,
+} from '@workbench/shared/update/update';
 import { pluginColor } from '../lib/plugin-color';
-import { updateStatusText, updateTone } from '../lib/update';
+import { UpdateCard } from '../components/UpdateCard';
 import type {
   AiConfig,
   AiConfigPatch,
@@ -35,7 +38,17 @@ interface SettingsPageProps {
   hostStatus: string;
   onToggleBundle: (id: string, enabled: boolean) => void;
   onTogglePlugin: (id: string, enabled: boolean) => void;
-  onUpdateAction: (action: 'check' | 'download' | 'install') => void;
+  onUpdateAction: (
+    action:
+      | 'check'
+      | 'download'
+      | 'install'
+      | 'snooze'
+      | 'skip'
+      | 'unskip'
+      | 'open-release',
+  ) => void;
+  onUpdatePreferences: (patch: Partial<UpdatePreferences>) => void;
   onRefresh: () => void;
   aiConfig: AiConfig | null;
   aiNotice: string;
@@ -54,6 +67,7 @@ export function SettingsPage({
   onToggleBundle,
   onTogglePlugin,
   onUpdateAction,
+  onUpdatePreferences,
   onRefresh,
   aiConfig,
   aiNotice,
@@ -101,74 +115,12 @@ export function SettingsPage({
 
       {settingsNotice && <p className="notice">{settingsNotice}</p>}
 
-      <Card
-        title="应用更新"
-        extra={
-          <span className="muted">
-            当前版本{' '}
-            <strong data-testid="update-version">
-              {update?.currentVersion ?? '读取中'}
-            </strong>
-          </span>
-        }
-        className="update-card"
-      >
-        <div className="update-summary">
-          <StatusPill tone={updateTone(update)}>
-            <span data-testid="update-status">{updateStatusText(update)}</span>
-          </StatusPill>
-        </div>
-
-        {update?.phase === 'downloading' && (
-          <div
-            className="progress"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={update.progress?.percent ?? 0}
-          >
-            <div
-              className="progress-bar"
-              style={{ width: `${update.progress?.percent ?? 0}%` }}
-            />
-          </div>
-        )}
-
-        <div className="button-row">
-          <button
-            className="btn primary"
-            data-testid="update-check"
-            onClick={() => onUpdateAction('check')}
-            disabled={
-              update?.phase === 'checking' ||
-              update?.phase === 'downloading' ||
-              update?.phase === 'downloaded'
-            }
-          >
-            检查更新
-          </button>
-          {update?.phase === 'available' && (
-            <button
-              className="btn secondary"
-              data-testid="update-download"
-              onClick={() => onUpdateAction('download')}
-            >
-              下载更新
-            </button>
-          )}
-          {update?.phase === 'downloaded' && (
-            <button
-              className="btn primary"
-              data-testid="update-install"
-              onClick={() => onUpdateAction('install')}
-            >
-              重启并安装
-            </button>
-          )}
-        </div>
-
-        {updateError && <p className="notice error">{updateError}</p>}
-      </Card>
+      <UpdateCard
+        update={update}
+        updateError={updateError}
+        onAction={onUpdateAction}
+        onPreferences={onUpdatePreferences}
+      />
 
       <div className="settings-grid">
         <Card title="功能包" extra={`${bundles.length} 个`}>

@@ -1,0 +1,97 @@
+import type { UpdatePreferences } from '@workbench/shared/update/update';
+
+export const UPDATE_RELEASE_BASE_URL =
+  'https://github.com/Tingyuxx/rain-workbench/releases/tag';
+
+export interface UpdateInfoLike {
+  version: string;
+  releaseName?: string;
+  releaseNotes?: string | Array<{ version?: string; note?: string }>;
+  releaseDate?: string;
+  files?: Array<{ size?: number }>;
+}
+
+export interface UpdateProgressLike {
+  percent: number;
+  transferred: number;
+  total: number;
+  bytesPerSecond: number;
+}
+
+export interface UpdaterLike {
+  autoDownload: boolean;
+  autoInstallOnAppQuit: boolean;
+  channel?: string | null;
+  on(event: string, listener: (...args: any[]) => void): unknown;
+  checkForUpdates(): Promise<unknown>;
+  downloadUpdate(): Promise<unknown>;
+  quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
+}
+
+export interface UpdateServiceOptions {
+  updater: UpdaterLike;
+  currentVersion: string;
+  isPackaged: boolean;
+  preferences?: UpdatePreferences;
+  savePreferences?: (preferences: UpdatePreferences) => Promise<void> | void;
+  releaseBaseUrl?: string;
+  now?: () => number;
+  downloadStallMs?: number;
+  snoozeMs?: number;
+}
+
+export function describeUpdateError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+
+  if (/No published versions/i.test(raw)) {
+    return '还没有可用的发布版本（请确认最新 Release 含 latest.yml）';
+  }
+  if (/latest\.yml/i.test(raw)) {
+    return '最新 Release 缺少 latest.yml，无法检查更新';
+  }
+  if (/checksum|sha512/i.test(raw)) {
+    return '安装包校验失败，请重新下载';
+  }
+  if (/ENOSPC|no space/i.test(raw)) {
+    return '磁盘空间不足，无法下载更新';
+  }
+  if (/EACCES|EPERM|permission/i.test(raw)) {
+    return '没有写入权限，请检查安装目录或安全软件';
+  }
+  if (
+    /net::|ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ERR_INTERNET|proxy/i.test(raw)
+  ) {
+    return '网络连接失败，请检查网络或代理后重试';
+  }
+
+  return raw;
+}
+
+export function normalizeReleaseNotes(
+  value: UpdateInfoLike['releaseNotes'],
+): string[] | undefined {
+  const raw = Array.isArray(value)
+    ? value
+        .map((item) => (typeof item === 'string' ? item : (item?.note ?? '')))
+        .join('\n\n')
+    : typeof value === 'string'
+      ? value
+      : '';
+  const clean = raw
+    .replace(/<[^>]+>/g, '')
+    .replace(/\r\n/g, '\n')
+    .trim()
+    .slice(0, 4000);
+  if (!clean) return undefined;
+  return clean
+    .split(/\n{2,}/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+export function updateSizeOf(info: UpdateInfoLike): number | undefined {
+  const sizes = (info.files ?? [])
+    .map((file) => file.size ?? 0)
+    .filter((size) => Number.isFinite(size) && size > 0);
+  return sizes.length > 0 ? Math.max(...sizes) : undefined;
+}

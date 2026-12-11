@@ -280,6 +280,65 @@
   margin-top: 12px;
 }
 
+.update-banner {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 28px 0;
+  padding: 8px 12px;
+  border: 1px solid #d8e2f3;
+  border-radius: 10px;
+  background: #eef4fb;
+  font-size: 12px;
+}
+
+.update-banner.success {
+  border-color: #cfe6d8;
+  background: #eef8f1;
+}
+
+.update-banner span {
+  margin-right: auto;
+}
+
+.update-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.update-notes {
+  max-height: 160px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid #e2e7e1;
+  border-radius: 8px;
+  background: #f8faf7;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.update-notes p {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+}
+
+.update-notes p:last-child {
+  margin-bottom: 0;
+}
+
+.update-preferences {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid #edf0ec;
+}
+
 .progress {
   height: 6px;
   margin-top: 12px;

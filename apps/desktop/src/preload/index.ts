@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { UpdateState } from '@workbench/shared/update/update';
+import type {
+  UpdatePreferences,
+  UpdateState,
+} from '@workbench/shared/update/update';
 import type { AiStreamEvent } from '@workbench/shared/ai/chat';
 
 const update = {
@@ -11,6 +14,18 @@ const update = {
     ipcRenderer.invoke('workbench:update:download'),
   install: (): Promise<UpdateState> =>
     ipcRenderer.invoke('workbench:update:install'),
+  setPreferences: (
+    patch: Partial<UpdatePreferences>,
+  ): Promise<UpdateState> =>
+    ipcRenderer.invoke('workbench:update:set-preferences', patch),
+  snooze: (): Promise<UpdateState> =>
+    ipcRenderer.invoke('workbench:update:snooze'),
+  skipVersion: (): Promise<UpdateState> =>
+    ipcRenderer.invoke('workbench:update:skip'),
+  unskip: (): Promise<UpdateState> =>
+    ipcRenderer.invoke('workbench:update:unskip'),
+  openRelease: (): Promise<unknown> =>
+    ipcRenderer.invoke('workbench:update:open-release'),
   onState: (listener: (state: UpdateState) => void): (() => void) => {
     const handler = (_event: IpcRendererEvent, state: UpdateState): void => {
       listener(state);

@@ -1,4 +1,7 @@
-import type { UpdateState } from '@workbench/shared/update/update';
+import type {
+  UpdatePreferences,
+  UpdateState,
+} from '@workbench/shared/update/update';
 import type { AiStreamEvent } from '@workbench/shared/ai/chat';
 
 export {};
@@ -12,6 +15,13 @@ declare global {
         check: () => Promise<UpdateState>;
         download: () => Promise<UpdateState>;
         install: () => Promise<UpdateState>;
+        setPreferences: (
+          patch: Partial<UpdatePreferences>,
+        ) => Promise<UpdateState>;
+        snooze: () => Promise<UpdateState>;
+        skipVersion: () => Promise<UpdateState>;
+        unskip: () => Promise<UpdateState>;
+        openRelease: () => Promise<unknown>;
         onState: (listener: (state: UpdateState) => void) => () => void;
       };
       window?: {

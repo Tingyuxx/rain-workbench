@@ -26,7 +26,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 - 笔记与媒体：从媒体库插入图片/视频、视频卡片预览、粘贴截图与拖拽图片自动入库
 - 网址导航：侧边栏「导航」页，分组与站点增删改、搜索、跨组拖拽排序、favicon 自动抓取与本地缓存、系统浏览器打开；站点在线状态点、图标库选择、分组列数/紧凑/折叠；支持本地程序/文件夹/文件（选择路径后用系统默认方式打开）
 - 性能：笔记数据层按 mtime+size 增量读取（保存/删除即时失效）；笔记/图片/视频 iframe 常驻，切页不卸载
-- 应用更新：electron-updater，安装版启动自动检查 GitHub Release
+- 应用更新：electron-updater，安装版启动自动检查 GitHub Release；自动检查默认开启并按 24 小时节流，可切换自动下载；支持稍后提醒、跳过版本、更新说明/发布时间/安装包大小、下载大小/速度/剩余时间、侧边栏红点、全局横幅与升级后提示；安装需二次确认，下载 30 秒无进度判超时
 
 注：示例插件（ping/greeter/demo/echo-worker 与 `bundles/example-*`）已删除，设置页「开发调试」面板同步移除。
 
@@ -41,6 +41,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `apps/desktop-host/src/` | 纯 Node 宿主：内核、bundle 装配、RPC 路由、插件实现 |
 | `apps/desktop-host/src/notes-*.ts` | 笔记后端模块：`store`（读写/缓存）、`cache`、`format`、`properties`、`templates`、`tasks`、`search`、`history`、`links`（提及）、`plugin`（路由注册）、`ui-plugin` |
 | `apps/desktop-host/src/media-*.ts` | 媒体后端模块：`store`、`schema`、`format`、`batch`、`tags` |
+| `apps/desktop/src/main/update/` | 应用更新：状态机/偏好/调度/IPC/假 updater；`UpdateCard`/`UpdateBanner` 为设置页与全局提示 |
 | `apps/web/src/` | 主界面 React（侧边栏、工作台、插件页、设置页） |
 | `apps/notes-ui/src/` | 笔记 UI 插件（独立 Vite 应用）；`App`/`useNotesSession`/`useNotesList`/`useTemplates`/`useFlushOnExit` 为状态层，`NoteEditor`/`NotesSidebar`/`NotesToolbar`/`PropertiesPanel`/`TemplateManager`/`TemplatePicker`/`TasksPanel`/`HistoryModal`/`DatabaseView`/`NotesTable`/`NotesBoard`/`NotesLinks` 为组件，`notes-views.ts` 为视图纯函数 |
 | `apps/media-ui/src/` | 图片/视频 UI 插件（同一套代码，按 build mode 输出两份） |
@@ -61,8 +62,8 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `apps/desktop/src/main/ai/` | AI 主进程：`safeStorage` 密钥、连通测试、流式对话（`llm-stream`/`chat-service`/`session-store`）、`LOCAL_AI*_METHODS` |
 | `apps/web/src/pages/AiPage.tsx` | 内置 AI 对话页（流式渲染、会话列表、停止生成） |
 | `apps/navigation-ui/src/` | 网址导航 UI（分组区块、卡片、跨组拖拽、编辑弹窗） |
-| `tests/host/` | 宿主/纯逻辑单测（Vitest，51 个文件 330 例） |
-| `tests/e2e/` | Playwright Electron 端到端（19 个 spec，其中打卡 4 条） |
+| `tests/host/` | 宿主/纯逻辑单测（Vitest，53 个文件 347 例） |
+| `tests/e2e/` | Playwright Electron 端到端（20 个 spec，其中打卡 4 条、更新 1 条） |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |
 | `docs/specs/` | 架构与功能规格；笔记分批 `2026-12-07-notes-batch1..4.md`、图片库 `2026-12-07-image-library-batch1.md`、打卡重做 `2026-12-10-habits-redesign.md`、财务 `2026-12-10-finance.md` |
 | `docs/research/` | 外部调研报告（Obsidian/Notion 全景、媒体库同类工具、习惯打卡、个人财务等） |
@@ -82,6 +83,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
   data/habits-store/data.json              # 打卡 v4：习惯/记录/快捷记录/分组/设置
   data/habits-store/data.backup.*.json     # 导入前自动备份
   data/habits-store/data.v3.backup.*.json  # v3→v4 迁移前自动备份
+  data/update/settings.json                 # 更新偏好（自动检查/自动下载/跳过/稍后/上次检查）
   data/finance-store/finance.db            # 财务 SQLite（账户/分类/交易/分录，WAL 模式）
   data/ai-core/config.json                 # AI 模型配置（Base URL/模型/超时，不含 Key）
   data/ai-core/sessions/<id>.jsonl         # AI 对话会话（一行一条消息）

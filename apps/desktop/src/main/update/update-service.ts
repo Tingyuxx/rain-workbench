@@ -1,67 +1,64 @@
 import {
+  DEFAULT_UPDATE_PREFERENCES,
   formatDisplayVersion,
+  normalizeUpdatePreferences,
+  type UpdatePreferences,
   type UpdateState,
 } from '@workbench/shared/update/update';
-
-export interface UpdateInfoLike {
-  version: string;
-}
-
-export interface UpdateProgressLike {
-  percent: number;
-  transferred: number;
-  total: number;
-  bytesPerSecond: number;
-}
-
-export interface UpdaterLike {
-  autoDownload: boolean;
-  autoInstallOnAppQuit: boolean;
-  channel?: string | null;
-  on(event: string, listener: (...args: any[]) => void): unknown;
-  checkForUpdates(): Promise<unknown>;
-  downloadUpdate(): Promise<unknown>;
-  quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
-}
-
-export interface UpdateServiceOptions {
-  updater: UpdaterLike;
-  currentVersion: string;
-  isPackaged: boolean;
-}
+import {
+  describeUpdateError,
+  normalizeReleaseNotes,
+  updateSizeOf,
+  type UpdateInfoLike,
+  type UpdateProgressLike,
+  type UpdateServiceOptions,
+  type UpdaterLike,
+} from './update-types';
 
 type Listener = (state: UpdateState) => void;
-
-function describeUpdateError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
-
-  if (/No published versions/i.test(raw)) {
-    return '还没有可用的发布版本（请确认最新 Release 含 latest.yml）';
-  }
-  if (/latest\.yml/i.test(raw)) {
-    return '最新 Release 缺少 latest.yml，无法检查更新';
-  }
-  if (/net::|ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ERR_INTERNET/i.test(raw)) {
-    return '网络连接失败，请稍后重试';
-  }
-
-  return raw;
-}
 
 export class UpdateService {
   private readonly updater: UpdaterLike;
   private readonly packaged: boolean;
+  private readonly releaseBaseUrl: string;
+  private readonly savePreferences?: UpdateServiceOptions['savePreferences'];
+  private readonly now: () => number;
+  private readonly downloadStallMs: number;
+  private readonly snoozeMs: number;
   private readonly listeners = new Set<Listener>();
+  private preferences: UpdatePreferences;
   private state: UpdateState;
+  private currentCheckIsBackground = false;
+  private installing = false;
+  private stallTimer: ReturnType<typeof setInterval> | null = null;
+  private lastProgressAt = 0;
 
   constructor(options: UpdateServiceOptions) {
     this.updater = options.updater;
     this.packaged = options.isPackaged;
+    this.releaseBaseUrl = (options.releaseBaseUrl ?? '').replace(/\/$/, '');
+    this.savePreferences = options.savePreferences;
+    this.now = options.now ?? Date.now;
+    this.downloadStallMs = options.downloadStallMs ?? 30_000;
+    this.snoozeMs = options.snoozeMs ?? 24 * 60 * 60 * 1000;
+
+    const currentVersion = formatDisplayVersion(options.currentVersion);
+    const preferences = normalizeUpdatePreferences(
+      options.preferences ?? DEFAULT_UPDATE_PREFERENCES,
+    );
+    const updatedFromVersion =
+      preferences.lastRunVersion && preferences.lastRunVersion !== currentVersion
+        ? preferences.lastRunVersion
+        : undefined;
+    this.preferences = { ...preferences, lastRunVersion: currentVersion };
     this.state = {
       phase: this.packaged ? 'idle' : 'disabled',
-      currentVersion: formatDisplayVersion(options.currentVersion),
+      currentVersion,
+      preferences: { ...this.preferences },
+      ...(updatedFromVersion ? { updatedFromVersion } : {}),
       ...(this.packaged ? {} : { message: '开发环境不检查更新' }),
     };
+    this.persist();
 
     this.updater.autoDownload = false;
     this.updater.autoInstallOnAppQuit = false;
@@ -71,20 +68,25 @@ export class UpdateService {
       this.patch({ phase: 'checking', message: undefined });
     });
     this.updater.on('update-available', (info: UpdateInfoLike) => {
-      this.patch({
-        phase: 'available',
-        availableVersion: formatDisplayVersion(info.version),
-        message: undefined,
-      });
+      this.applyAvailable(info);
     });
     this.updater.on('update-not-available', () => {
       this.patch({
         phase: 'not-available',
         availableVersion: undefined,
+        progress: undefined,
+        releaseNotes: undefined,
+        releaseDate: undefined,
+        updateSize: undefined,
+        releaseUrl: undefined,
         message: undefined,
       });
     });
     this.updater.on('download-progress', (progress: UpdateProgressLike) => {
+      // 超时或已完成后迟到的进度不能把状态拉回 downloading
+      if ((this.state.phase as string) !== 'downloading') return;
+      this.lastProgressAt = this.now();
+      if (!this.stallTimer) this.startWatchdog();
       this.patch({
         phase: 'downloading',
         progress: {
@@ -96,6 +98,7 @@ export class UpdateService {
       });
     });
     this.updater.on('update-downloaded', (info: UpdateInfoLike) => {
+      this.stopWatchdog();
       this.patch({
         phase: 'downloaded',
         availableVersion: formatDisplayVersion(info.version),
@@ -103,6 +106,7 @@ export class UpdateService {
       });
     });
     this.updater.on('error', (error: unknown) => {
+      this.stopWatchdog();
       this.fail(error);
     });
   }
@@ -111,6 +115,10 @@ export class UpdateService {
     return {
       ...this.state,
       progress: this.state.progress ? { ...this.state.progress } : undefined,
+      releaseNotes: this.state.releaseNotes
+        ? [...this.state.releaseNotes]
+        : undefined,
+      preferences: { ...this.preferences },
     };
   }
 
@@ -121,27 +129,48 @@ export class UpdateService {
     };
   }
 
-  async check(): Promise<UpdateState> {
-    if (!this.packaged) return this.getState();
-    if (
-      this.state.phase === 'checking' ||
-      this.state.phase === 'downloading' ||
-      this.state.phase === 'downloaded'
-    ) {
-      return this.getState();
-    }
+  async setPreferences(
+    patch: Partial<UpdatePreferences>,
+  ): Promise<UpdateState> {
+    this.preferences = normalizeUpdatePreferences({
+      ...this.preferences,
+      ...patch,
+    });
+    this.patch({ preferences: { ...this.preferences } });
+    this.persist();
+    if (this.preferences.autoDownload && this.state.phase === 'available') void this.download();
+    return this.getState();
+  }
 
+  async check(options: { background?: boolean } = {}): Promise<UpdateState> {
+    if (!this.packaged) return this.getState();
+    const busy: UpdateState['phase'][] = ['checking', 'downloading', 'downloaded', 'installing'];
+    if (busy.includes(this.state.phase)) return this.getState();
+
+    this.currentCheckIsBackground = options.background === true;
+    this.setLastChecked();
     this.patch({
       phase: 'checking',
       availableVersion: undefined,
       progress: undefined,
+      releaseNotes: undefined,
+      releaseDate: undefined,
+      updateSize: undefined,
+      releaseUrl: undefined,
       message: undefined,
     });
 
     try {
-      await this.updater.checkForUpdates();
+      const result = await this.updater.checkForUpdates();
+      if ((this.state.phase as string) === 'checking') {
+        const info = (result as { updateInfo?: UpdateInfoLike } | null)
+          ?.updateInfo;
+        if (info) this.applyAvailable(info);
+        else this.patch({ phase: 'not-available', message: undefined });
+      }
     } catch (error) {
-      this.fail(error);
+      // electron-updater 通常先 emit(error) 再 reject；事件已处理时不要重复报错
+      if ((this.state.phase as string) === 'checking') this.fail(error);
     }
 
     return this.getState();
@@ -152,6 +181,7 @@ export class UpdateService {
       return this.getState();
     }
 
+    this.currentCheckIsBackground = false;
     this.patch({
       phase: 'downloading',
       progress: {
@@ -162,10 +192,20 @@ export class UpdateService {
       },
       message: undefined,
     });
+    this.startWatchdog();
 
     try {
       await this.updater.downloadUpdate();
+      if ((this.state.phase as string) === 'downloading') {
+        this.stopWatchdog();
+        this.patch({
+          phase: 'downloaded',
+          availableVersion: this.state.availableVersion,
+          message: undefined,
+        });
+      }
     } catch (error) {
+      this.stopWatchdog();
       this.fail(error);
     }
 
@@ -173,21 +213,172 @@ export class UpdateService {
   }
 
   install(): UpdateState {
-    if (!this.packaged || this.state.phase !== 'downloaded') {
+    if (
+      !this.packaged ||
+      this.state.phase !== 'downloaded' ||
+      this.installing
+    ) {
       return this.getState();
     }
 
-    this.updater.quitAndInstall(false, true);
+    this.installing = true;
+    this.patch({ phase: 'installing', message: '正在重启安装…' });
+    try {
+      this.updater.quitAndInstall(false, true);
+    } catch (error) {
+      this.installing = false;
+      this.fail(error);
+    }
     return this.getState();
   }
 
+  async snooze(): Promise<UpdateState> {
+    if (!this.state.availableVersion || this.state.phase !== 'available') {
+      return this.getState();
+    }
+    this.preferences = {
+      ...this.preferences,
+      snoozeVersion: this.state.availableVersion,
+      snoozeUntil: new Date(this.now() + this.snoozeMs).toISOString(),
+    };
+    this.patch({
+      phase: 'snoozed',
+      message: `已稍后提醒 ${this.state.availableVersion}`,
+      preferences: { ...this.preferences },
+    });
+    this.persist();
+    return this.getState();
+  }
+
+  async skipVersion(): Promise<UpdateState> {
+    if (!this.state.availableVersion || this.state.phase !== 'available') {
+      return this.getState();
+    }
+    this.preferences = {
+      ...this.preferences,
+      skippedVersion: this.state.availableVersion,
+      snoozeVersion: null,
+      snoozeUntil: null,
+    };
+    this.patch({
+      phase: 'skipped',
+      message: `已跳过 ${this.state.availableVersion}`,
+      preferences: { ...this.preferences },
+    });
+    this.persist();
+    return this.getState();
+  }
+
+  async unskip(): Promise<UpdateState> {
+    this.preferences = {
+      ...this.preferences,
+      skippedVersion: null,
+      snoozeVersion: null,
+      snoozeUntil: null,
+    };
+    this.patch({
+      phase: 'idle',
+      message: '已取消跳过，可重新检查更新',
+      preferences: { ...this.preferences },
+    });
+    this.persist();
+    if (this.state.phase === 'idle') {
+      return this.check();
+    }
+    return this.getState();
+  }
+
+  private applyAvailable(info: UpdateInfoLike): void {
+    const version = formatDisplayVersion(info.version);
+    this.patch({
+      availableVersion: version,
+      releaseNotes: normalizeReleaseNotes(info.releaseNotes),
+      releaseDate: info.releaseDate,
+      updateSize: updateSizeOf(info),
+      releaseUrl: this.releaseBaseUrl
+        ? `${this.releaseBaseUrl}/${encodeURIComponent(version)}`
+        : undefined,
+      progress: undefined,
+      message: undefined,
+    });
+
+    if (this.preferences.skippedVersion === version) {
+      this.patch({ phase: 'skipped', message: `已跳过 ${version}` });
+      return;
+    }
+    const snoozedUntil = this.preferences.snoozeUntil
+      ? Date.parse(this.preferences.snoozeUntil)
+      : 0;
+    if (
+      this.currentCheckIsBackground &&
+      this.preferences.snoozeVersion === version &&
+      snoozedUntil > this.now()
+    ) {
+      this.patch({ phase: 'snoozed', message: `已稍后提醒 ${version}` });
+      return;
+    }
+
+    this.patch({ phase: 'available' });
+    if (this.preferences.autoDownload) {
+      void this.download();
+    }
+  }
+
   private fail(error: unknown): void {
+    this.installing = false;
+    const backgroundCheck = this.currentCheckIsBackground && (this.state.phase as string) === 'checking';
+    if (backgroundCheck) {
+      this.patch({
+        phase: 'idle',
+        message: '自动检查失败，可手动重试',
+      });
+      return;
+    }
     if (this.state.phase === 'error') return;
 
     this.patch({
       phase: 'error',
       message: `更新失败：${describeUpdateError(error)}`,
     });
+  }
+
+  private setLastChecked(): void {
+    this.preferences = {
+      ...this.preferences,
+      lastCheckedAt: new Date(this.now()).toISOString(),
+    };
+    this.patch({ preferences: { ...this.preferences } });
+    this.persist();
+  }
+
+  private startWatchdog(): void {
+    this.stopWatchdog();
+    this.lastProgressAt = this.now();
+    const interval = Math.max(10, Math.min(5_000, this.downloadStallMs));
+    this.stallTimer = setInterval(() => {
+      if ((this.state.phase as string) !== 'downloading') {
+        this.stopWatchdog();
+        return;
+      }
+      if (this.now() - this.lastProgressAt > this.downloadStallMs) {
+        this.stopWatchdog();
+        this.fail(new Error('下载超时，请重试'));
+      }
+    }, interval);
+  }
+
+  private stopWatchdog(): void {
+    if (this.stallTimer) clearInterval(this.stallTimer);
+    this.stallTimer = null;
+  }
+
+  private persist(): void {
+    if (!this.savePreferences) return;
+    void Promise.resolve(this.savePreferences(this.preferences)).catch(
+      (error) => {
+        console.warn('[update] 保存更新偏好失败：', error);
+      },
+    );
   }
 
   private patch(partial: Partial<UpdateState>): void {
