@@ -35,6 +35,8 @@ interface SettingsPageProps {
   update: UpdateState | null;
   updateError: string;
   settingsNotice: string;
+  settingsError: string;
+  aiError: string;
   hostStatus: string;
   onToggleBundle: (id: string, enabled: boolean) => void;
   onTogglePlugin: (id: string, enabled: boolean) => void;
@@ -68,6 +70,8 @@ export function SettingsPage({
   update,
   updateError,
   settingsNotice,
+  settingsError,
+  aiError,
   hostStatus,
   onToggleBundle,
   onTogglePlugin,
@@ -119,6 +123,11 @@ export function SettingsPage({
       />
 
       {settingsNotice && <p className="notice">{settingsNotice}</p>}
+      {settingsError && (
+        <p className="notice error" data-testid="settings-error">
+          {settingsError}
+        </p>
+      )}
 
       <UpdateCard
         update={update}
@@ -268,6 +277,11 @@ export function SettingsPage({
             {aiNotice && (
               <p className="notice" data-testid="ai-notice">
                 {aiNotice}
+              </p>
+            )}
+            {aiError && (
+              <p className="notice error" data-testid="ai-config-error">
+                {aiError}
               </p>
             )}
           </div>

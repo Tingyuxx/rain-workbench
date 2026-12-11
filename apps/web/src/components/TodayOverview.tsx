@@ -82,6 +82,10 @@ async function call<T>(
   return response.error ? undefined : response.result;
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function TodayOverview({
   onOpenPlugin,
   refreshToken,
@@ -96,49 +100,56 @@ export function TodayOverview({
     pending: [],
   });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [
-      taskResult,
-      noteResult,
-      navResult,
-      imageResult,
-      videoResult,
-      habitResult,
-    ] = await Promise.all([
-      call<{ tasks: NoteTaskView[] }>('notes.tasks', { action: 'list' }),
-      call<{ notes: NoteSummaryView[] }>('notes.list'),
-      call<{ links: NavLinkView[] }>('nav.state'),
-      call<{ assets: MediaAssetView[] }>('media.list', { kind: 'image' }),
-      call<{ assets: MediaAssetView[] }>('media.list', { kind: 'video' }),
-      call<{ habits: HabitViewItem[] }>('habits.state'),
-    ]);
+    setError('');
+    try {
+      const [
+        taskResult,
+        noteResult,
+        navResult,
+        imageResult,
+        videoResult,
+        habitResult,
+      ] = await Promise.all([
+        call<{ tasks: NoteTaskView[] }>('notes.tasks', { action: 'list' }),
+        call<{ notes: NoteSummaryView[] }>('notes.list'),
+        call<{ links: NavLinkView[] }>('nav.state'),
+        call<{ assets: MediaAssetView[] }>('media.list', { kind: 'image' }),
+        call<{ assets: MediaAssetView[] }>('media.list', { kind: 'video' }),
+        call<{ habits: HabitViewItem[] }>('habits.state'),
+      ]);
 
-    setTasks(
-      (taskResult?.tasks ?? []).filter((task) => !task.done).slice(0, 5),
-    );
-    setNotes((noteResult?.notes ?? []).slice(0, 5));
-    setLinks((navResult?.links ?? []).slice(0, 6));
-    setMedia(
-      [...(imageResult?.assets ?? []), ...(videoResult?.assets ?? [])].slice(
-        0,
-        5,
-      ),
-    );
+      setTasks(
+        (taskResult?.tasks ?? []).filter((task) => !task.done).slice(0, 5),
+      );
+      setNotes((noteResult?.notes ?? []).slice(0, 5));
+      setLinks((navResult?.links ?? []).slice(0, 6));
+      setMedia(
+        [...(imageResult?.assets ?? []), ...(videoResult?.assets ?? [])].slice(
+          0,
+          5,
+        ),
+      );
 
-    const dueHabits = (habitResult?.habits ?? []).filter(
-      (habit) => habit.todayDue,
-    );
-    setHabitSummary({
-      due: dueHabits.length,
-      done: dueHabits.filter((habit) => habit.todayDone).length,
-      pending: dueHabits
-        .filter((habit) => !habit.todayDone)
-        .slice(0, 3)
-        .map((habit) => ({ id: habit.id, name: habit.name })),
-    });
-    setLoading(false);
+      const dueHabits = (habitResult?.habits ?? []).filter(
+        (habit) => habit.todayDue,
+      );
+      setHabitSummary({
+        due: dueHabits.length,
+        done: dueHabits.filter((habit) => habit.todayDone).length,
+        pending: dueHabits
+          .filter((habit) => !habit.todayDone)
+          .slice(0, 3)
+          .map((habit) => ({ id: habit.id, name: habit.name })),
+      });
+    } catch (loadError) {
+      setError(errorMessage(loadError));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -155,6 +166,18 @@ export function TodayOverview({
 
   return (
     <div className="today-grid" data-testid="workbench-today">
+      {error && (
+        <div
+          className="notice error"
+          data-testid="overview-error"
+          style={{ gridColumn: '1 / -1' }}
+        >
+          <span>{error}</span>
+          <button className="btn secondary" onClick={() => void load()}>
+            重试
+          </button>
+        </div>
+      )}
       <Card title="今日任务" extra={`${tasks.length} 项`} className="today-card">
         {loading ? (
           <p className="today-empty">正在加载…</p>

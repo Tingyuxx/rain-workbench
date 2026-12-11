@@ -29,6 +29,7 @@ export default function App() {
     null,
   );
   const [confirmGroupId, setConfirmGroupId] = useState<string | null>(null);
+  const [confirmLinkId, setConfirmLinkId] = useState<string | null>(null);
   const [layoutDialog, setLayoutDialog] = useState<NavGroup | null>(null);
   const [statuses, setStatuses] = useState<
     Record<string, { ok: boolean; latencyMs: number | null }>
@@ -148,6 +149,11 @@ export default function App() {
   }
 
   async function removeLink(link: NavLink): Promise<void> {
+    if (confirmLinkId !== link.id) {
+      setConfirmLinkId(link.id);
+      return;
+    }
+    setConfirmLinkId(null);
     try {
       await invoke('nav.deleteLink', { id: link.id });
       await reload();
@@ -155,6 +161,12 @@ export default function App() {
       setError(errorMessage(deleteError));
     }
   }
+
+  useEffect(() => {
+    if (!confirmLinkId) return;
+    const timer = setTimeout(() => setConfirmLinkId(null), 4000);
+    return () => clearTimeout(timer);
+  }, [confirmLinkId]);
 
   async function removeGroup(group: NavGroup): Promise<void> {
     if (confirmGroupId !== group.id) {
@@ -321,6 +333,7 @@ export default function App() {
                 statuses={statuses}
                 checking={checking}
                 confirmGroupId={confirmGroupId}
+                confirmLinkId={confirmLinkId}
                 onToggleCollapse={(target) => void toggleGroupCollapsed(target)}
                 onAddLink={(groupId) => setLinkDialog({ link: null, groupId })}
                 onEditLink={(link) =>

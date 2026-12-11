@@ -19,6 +19,10 @@ import type {
   Tab,
 } from './types';
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export default function App() {
   const [tab, setTab] = useState<Tab>('workbench');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
@@ -31,8 +35,10 @@ export default function App() {
   const [pluginsVisited, setPluginsVisited] = useState(false);
   const [aiVisited, setAiVisited] = useState(false);
   const [settingsNotice, setSettingsNotice] = useState('');
+  const [settingsError, setSettingsError] = useState('');
   const [aiConfig, setAiConfig] = useState<AiConfig | null>(null);
   const [aiNotice, setAiNotice] = useState('');
+  const [aiError, setAiError] = useState('');
   const [update, setUpdate] = useState<UpdateState | null>(null);
   const [updateError, setUpdateError] = useState('');
 
@@ -41,21 +47,25 @@ export default function App() {
     params?: unknown,
   ): Promise<T | undefined> {
     if (!window.workbench) {
-      setSettingsNotice('preload 未加载');
+      setSettingsError('preload 未加载');
       return undefined;
     }
 
-    const response = (await window.workbench.invoke(
-      method,
-      params,
-    )) as RpcResult<T>;
-
-    if (response.error) {
-      setSettingsNotice(response.error.message ?? '调用失败');
+    try {
+      const response = (await window.workbench.invoke(
+        method,
+        params,
+      )) as RpcResult<T>;
+      if (response.error) {
+        setSettingsError(response.error.message ?? '调用失败');
+        return undefined;
+      }
+      setSettingsError('');
+      return response.result;
+    } catch (error) {
+      setSettingsError(errorMessage(error));
       return undefined;
     }
-
-    return response.result;
   }
 
   async function refreshSettings(): Promise<void> {
@@ -76,33 +86,51 @@ export default function App() {
     params?: unknown,
   ): Promise<T | undefined> {
     if (!window.workbench) {
-      setAiNotice('preload 未加载');
+      setAiError('preload 未加载');
       return undefined;
     }
-    const response = (await window.workbench.invoke(
-      method,
-      params,
-    )) as RpcResult<T>;
-    if (response.error) {
-      setAiNotice(response.error.message ?? '调用失败');
+    try {
+      const response = (await window.workbench.invoke(
+        method,
+        params,
+      )) as RpcResult<T>;
+      if (response.error) {
+        setAiNotice('');
+        setAiError(response.error.message ?? '调用失败');
+        return undefined;
+      }
+      setAiError('');
+      return response.result;
+    } catch (error) {
+      setAiNotice('');
+      setAiError(errorMessage(error));
       return undefined;
     }
-    return response.result;
   }
 
   async function loadAi(): Promise<void> {
     if (!window.workbench) return;
-    const response = (await window.workbench.invoke(
-      'ai.getConfig',
-    )) as RpcResult<AiConfig>;
-    if (response.result) {
-      setAiConfig(response.result);
-      setAiNotice('');
+    try {
+      const response = (await window.workbench.invoke(
+        'ai.getConfig',
+      )) as RpcResult<AiConfig>;
+      if (response.error) {
+        setAiError(response.error.message ?? '读取 AI 配置失败');
+        return;
+      }
+      if (response.result) {
+        setAiConfig(response.result);
+        setAiNotice('');
+        setAiError('');
+      }
+    } catch (error) {
+      setAiError(errorMessage(error));
     }
   }
 
   async function saveAi(patch: AiConfigPatch): Promise<void> {
     setAiNotice('');
+    setAiError('');
     const result = await callAi<AiConfig>('ai.setConfig', patch);
     if (result) {
       setAiConfig(result);
@@ -112,6 +140,7 @@ export default function App() {
 
   async function testAi(): Promise<void> {
     setAiNotice('测试中…');
+    setAiError('');
     const result = await callAi<{
       ok: true;
       latencyMs: number;
@@ -227,6 +256,15 @@ export default function App() {
     } else {
       setHostStatus('preload 未加载（可能不在 Electron 中运行）');
     }
+  }, []);
+
+  useEffect(() => {
+    const host = window.workbench?.host;
+    if (!host) return;
+    return host.onFailed((message) => {
+      setHostStatus(`宿主启动失败：${message}`);
+      setSettingsError(`宿主启动失败：${message}`);
+    });
   }, []);
 
   useEffect(() => {
@@ -361,6 +399,8 @@ export default function App() {
               update={update}
               updateError={updateError}
               settingsNotice={settingsNotice}
+              settingsError={settingsError}
+              aiError={aiError}
               hostStatus={hostStatus}
               onToggleBundle={(id, enabled) => void toggleBundle(id, enabled)}
               onTogglePlugin={(id, enabled) => void togglePlugin(id, enabled)}

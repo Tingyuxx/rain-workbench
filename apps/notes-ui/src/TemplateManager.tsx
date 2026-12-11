@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { NoteTemplate } from './types';
 
 interface TemplateManagerProps {
@@ -28,6 +28,13 @@ export function TemplateManager({
 }: TemplateManagerProps) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmId) return;
+    const timer = setTimeout(() => setConfirmId(null), 4000);
+    return () => clearTimeout(timer);
+  }, [confirmId]);
 
   async function save(): Promise<void> {
     if (!draft || !draft.name.trim()) return;
@@ -39,6 +46,11 @@ export function TemplateManager({
   }
 
   async function remove(template: NoteTemplate): Promise<void> {
+    if (confirmId !== template.id) {
+      setConfirmId(template.id);
+      return;
+    }
+    setConfirmId(null);
     setBusy(true);
     await onDelete(template.id);
     setBusy(false);
@@ -99,9 +111,12 @@ export function TemplateManager({
                   className="notes-template-delete"
                   data-testid={`notes-template-delete-${template.id}`}
                   disabled={busy}
+                  aria-label={
+                    confirmId === template.id ? '确认删除模板' : '删除模板'
+                  }
                   onClick={() => void remove(template)}
                 >
-                  删除
+                  {confirmId === template.id ? '确认删除' : '删除'}
                 </button>
               </div>
             ))}

@@ -75,6 +75,18 @@ const windowControls = {
   },
 };
 
+const host = {
+  onFailed: (listener: (message: string) => void): (() => void) => {
+    const handler = (_event: IpcRendererEvent, message: string): void => {
+      listener(message);
+    };
+    ipcRenderer.on('workbench:host:failed', handler);
+    return () => {
+      ipcRenderer.removeListener('workbench:host:failed', handler);
+    };
+  },
+};
+
 const ai = {
   onEvent: (listener: (event: AiStreamEvent) => void): (() => void) => {
     const handler = (
@@ -95,5 +107,6 @@ contextBridge.exposeInMainWorld('workbench', {
     ipcRenderer.invoke('workbench:invoke', method, params),
   update,
   window: windowControls,
+  host,
   ai,
 });

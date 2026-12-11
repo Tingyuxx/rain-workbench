@@ -15,6 +15,7 @@ interface NavSectionProps {
   statuses: Record<string, { ok: boolean; latencyMs: number | null }>;
   checking: boolean;
   confirmGroupId: string | null;
+  confirmLinkId: string | null;
   onToggleCollapse: (group: NavGroup) => void;
   onAddLink: (groupId: string) => void;
   onEditLink: (link: NavLink) => void;
@@ -47,6 +48,7 @@ export function NavSection({
   statuses,
   checking,
   confirmGroupId,
+  confirmLinkId,
   onToggleCollapse,
   onAddLink,
   onEditLink,
@@ -197,15 +199,21 @@ export function NavSection({
                   ✎
                 </button>
                 <button
-                  aria-label="删除"
-                  title="删除"
-                  className="nav-danger"
+                  aria-label={
+                    confirmLinkId === link.id ? '确认删除站点' : '删除站点'
+                  }
+                  title={
+                    confirmLinkId === link.id ? '再次点击确认删除' : '删除站点'
+                  }
+                  className={`nav-danger${
+                    confirmLinkId === link.id ? ' confirming' : ''
+                  }`}
                   onClick={(event) => {
                     event.stopPropagation();
                     onRemoveLink(link);
                   }}
                 >
-                  ×
+                  {confirmLinkId === link.id ? '确认' : '×'}
                 </button>
               </span>
             </article>

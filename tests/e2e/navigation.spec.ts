@@ -135,11 +135,13 @@ test('navigation: groups, links, search, edit, drag and delete', async () => {
 
     // 删除本地链接与网页站点
     await localCard.hover();
-    await localCard.getByRole('button', { name: '删除' }).click();
+    await localCard.getByRole('button', { name: '删除站点' }).click();
+    await localCard.getByRole('button', { name: '确认删除站点' }).click();
     await expect(localCard).toHaveCount(0);
 
     await renamed.hover();
-    await renamed.getByRole('button', { name: '删除' }).click();
+    await renamed.getByRole('button', { name: '删除站点' }).click();
+    await renamed.getByRole('button', { name: '确认删除站点' }).click();
     await expect(renamed).toHaveCount(0);
 
     // 删除分组（二次确认）

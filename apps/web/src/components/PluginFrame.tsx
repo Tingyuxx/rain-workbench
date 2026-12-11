@@ -41,11 +41,24 @@ export function PluginFrame({ plugin }: { plugin: PluginInfo }) {
       if (!method) return;
 
       const allowed = ui.methods ?? [];
-      const response = allowed.includes(method)
-        ? ((await window.workbench?.invoke(method, data.request?.params)) ?? {
-            error: { code: -32603, message: 'workbench bridge unavailable' },
-          })
-        : { error: { code: -32601, message: 'method not allowed' } };
+      let response: unknown;
+      try {
+        response = allowed.includes(method)
+          ? ((await window.workbench?.invoke(method, data.request?.params)) ?? {
+              error: { code: -32603, message: 'workbench bridge unavailable' },
+            })
+          : { error: { code: -32601, message: 'method not allowed' } };
+      } catch (bridgeError) {
+        response = {
+          error: {
+            code: -32603,
+            message:
+              bridgeError instanceof Error
+                ? bridgeError.message
+                : String(bridgeError),
+          },
+        };
+      }
       iframe.contentWindow?.postMessage(
         {
           source: 'host',

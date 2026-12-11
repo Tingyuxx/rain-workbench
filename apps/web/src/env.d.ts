@@ -38,6 +38,9 @@ declare global {
           listener: (maximized: boolean) => void,
         ) => () => void;
       };
+      host?: {
+        onFailed: (listener: (message: string) => void) => () => void;
+      };
       ai?: {
         onEvent: (listener: (event: AiStreamEvent) => void) => () => void;
       };

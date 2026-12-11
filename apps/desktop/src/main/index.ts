@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   protocol,
@@ -237,6 +238,18 @@ function createWindow(): BrowserWindow {
     window.show();
   });
 
+  window.webContents.on(
+    'did-fail-load',
+    (_event, code, description) => {
+      if (code === -3) return; // 正常导航取消
+      console.error('[main] 界面加载失败：', code, description);
+      dialog.showErrorBox(
+        '界面加载失败',
+        `无法加载应用界面（${code}）：${description}\n请重启应用。`,
+      );
+    },
+  );
+
   if (isDev && process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
@@ -366,7 +379,13 @@ app.whenReady().then(async () => {
   try {
     await startHost();
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
     console.error('[main] desktop-host 启动失败：', error);
+    dialog.showErrorBox(
+      '宿主启动失败',
+      `本地服务未能启动：\n${message}\n\n部分功能将不可用，请重启应用。`,
+    );
+    mainWindow?.webContents.send('workbench:host:failed', message);
   }
 
   if (app.isPackaged && !updateE2E) {
