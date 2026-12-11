@@ -210,7 +210,7 @@ export class DownloadController {
           if (generation !== this.generation) return settle();
           void this.retryOrFail(error, attempt).then(settle);
         },
-      });
+      }, { segments: this.options.getState().preferences.downloadSegments });
     });
   }
 

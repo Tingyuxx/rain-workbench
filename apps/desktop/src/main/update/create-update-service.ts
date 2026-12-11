@@ -9,10 +9,8 @@ import {
   UPDATE_RELEASE_BASE_URL,
   type UpdaterLike,
 } from './update-types';
-import {
-  HttpUpdateDownloader,
-  cleanupStaleDownloads,
-} from './update-http-downloader';
+import { cleanupStaleDownloads } from './update-http-downloader';
+import { AdaptiveUpdateDownloader } from './update-downloader';
 import { electronRequestFactory } from './update-net-request';
 import { runInstaller } from './update-installer';
 
@@ -44,7 +42,7 @@ export async function createUpdateService(
     fetchReleaseNotes: fetchGitHubReleaseNotes,
     downloader: options.e2e
       ? new E2eDownloader()
-      : new HttpUpdateDownloader(cacheDir, electronRequestFactory),
+      : new AdaptiveUpdateDownloader(cacheDir, electronRequestFactory),
     install: options.e2e
       ? () => {}
       : (filePath) => runInstaller(filePath, { app, shell }),

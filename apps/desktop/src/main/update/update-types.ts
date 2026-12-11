@@ -77,6 +77,7 @@ export interface UpdateDownloaderLike {
   start(
     descriptor: DownloadDescriptor,
     handlers: UpdateDownloaderHandlers,
+    options?: { segments?: number },
   ): void;
   pause(): void;
   cancel(): void;

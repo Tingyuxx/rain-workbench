@@ -184,6 +184,22 @@ describe('update service custom downloader', () => {
     expect(service.getState().phase).toBe('downloaded');
   });
 
+  it('passes the configured segment count to the downloader', async () => {
+    const updater = new FakeUpdater();
+    const downloader = new FakeDownloader();
+    const service = createService(updater, { downloader });
+    useAvailable(updater);
+    await service.check();
+    await service.setPreferences({ downloadSegments: 2 });
+
+    const pending = service.download();
+    await tick();
+
+    expect(downloader.segmentsCalls[0]).toBe(2);
+    downloader.emitDone('/tmp/Setup.exe');
+    await pending;
+  });
+
   it('falls back to electron-updater without a downloadable descriptor', async () => {
     const updater = new FakeUpdater();
     const downloader = new FakeDownloader();

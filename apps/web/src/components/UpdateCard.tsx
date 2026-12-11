@@ -285,6 +285,26 @@ export function UpdateCard({
             label="自动下载更新"
           />
         </div>
+        <div className="setting-row">
+          <div className="setting-text">
+            <strong>下载并发段数</strong>
+            <small>多连接并行下载；1 为单连接，网络不稳定时可调低</small>
+          </div>
+          <select
+            className="update-segments"
+            data-testid="update-segments"
+            value={update?.preferences.downloadSegments ?? 4}
+            onChange={(event) =>
+              onPreferences({ downloadSegments: Number(event.target.value) })
+            }
+          >
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((value) => (
+              <option key={value} value={value}>
+                {value === 1 ? '1（单连接）' : value}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {updateError && <p className="notice error">{updateError}</p>}

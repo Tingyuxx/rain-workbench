@@ -81,6 +81,11 @@ test('update experience: check, notes, snooze, skip, auto download and install',
       '将在退出应用时安装更新',
     );
 
+    // 下载并发段数可调
+    await expect(window.getByTestId('update-segments')).toHaveValue('4');
+    await window.getByTestId('update-segments').selectOption('2');
+    await expect(window.getByTestId('update-segments')).toHaveValue('2');
+
     // 安装需二次确认，且假 updater 不会真的退出
     await window.getByTestId('update-install').click();
     await expect(window.getByTestId('update-install-confirm')).toBeVisible();
@@ -97,6 +102,7 @@ test('update experience: check, notes, snooze, skip, auto download and install',
     await window.waitForTimeout(600);
     await window.getByTestId('nav-settings').click();
     await expect(window.getByLabel('自动下载更新')).toBeChecked();
+    await expect(window.getByTestId('update-segments')).toHaveValue('2');
     await expect(window.getByTestId('update-status')).toHaveText(
       '尚未检查更新',
     );

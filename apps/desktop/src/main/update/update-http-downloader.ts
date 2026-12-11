@@ -49,7 +49,7 @@ export function headerValue(
   return Array.isArray(value) ? value[0] : value;
 }
 
-function sha512Of(filePath: string): Promise<string> {
+export function sha512Of(filePath: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = createHash('sha512');
     const stream = createReadStream(filePath);

@@ -22,6 +22,7 @@ export interface UpdateProgress {
 export interface UpdatePreferences {
   autoCheck: boolean;
   autoDownload: boolean;
+  downloadSegments: number;
   skippedVersion: string | null;
   snoozeVersion: string | null;
   snoozeUntil: string | null;
@@ -34,6 +35,7 @@ export interface UpdatePreferences {
 export const DEFAULT_UPDATE_PREFERENCES: UpdatePreferences = {
   autoCheck: true,
   autoDownload: false,
+  downloadSegments: 4,
   skippedVersion: null,
   snoozeVersion: null,
   snoozeUntil: null,
@@ -90,6 +92,11 @@ export function normalizeUpdatePreferences(
       typeof record.autoDownload === 'boolean'
         ? record.autoDownload
         : DEFAULT_UPDATE_PREFERENCES.autoDownload,
+    downloadSegments:
+      typeof record.downloadSegments === 'number' &&
+      Number.isFinite(record.downloadSegments)
+        ? Math.min(8, Math.max(1, Math.round(record.downloadSegments)))
+        : DEFAULT_UPDATE_PREFERENCES.downloadSegments,
     skippedVersion: text(record.skippedVersion),
     snoozeVersion: text(record.snoozeVersion),
     snoozeUntil: text(record.snoozeUntil),
