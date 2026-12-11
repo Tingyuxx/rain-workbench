@@ -82,7 +82,7 @@ export function useNotesSession({
     }
   }, []);
 
-  function scheduleSave(delay = 400): void {
+  function scheduleSave(delay = 600): void {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null;

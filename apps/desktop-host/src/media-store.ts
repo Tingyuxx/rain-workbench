@@ -90,10 +90,18 @@ export class MediaStore {
       path.join(this.root, 'media.db'),
       mediaMigrations,
     );
-    // 上次异常退出可能留下孤儿文件或无主行，启动时对账清理
-    await this.reconcile().catch((error) => {
-      console.warn('[media-store] 磁盘对账失败:', error);
-    });
+    // 上次异常退出可能留下孤儿文件或无主行；每天最多对账一次，避免每次启动全库扫描
+    const marker = path.join(this.root, '.reconciled-at');
+    const recentlyReconciled = await fs
+      .stat(marker)
+      .then((stat) => Date.now() - stat.mtimeMs < 24 * 60 * 60 * 1000)
+      .catch(() => false);
+    if (!recentlyReconciled) {
+      await this.reconcile().catch((error) => {
+        console.warn('[media-store] 磁盘对账失败:', error);
+      });
+      await fs.writeFile(marker, String(Date.now()), 'utf8').catch(() => {});
+    }
   }
 
   close(): void {

@@ -1,8 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { MediaPicker } from './MediaPicker';
 import { DatabaseView } from './DatabaseView';
 import { HistoryModal } from './HistoryModal';
-import { NoteEditor } from './NoteEditor';
+
+// 编辑器依赖较大，按需加载，避免笔记插件首屏解析整块编辑器代码
+const NoteEditor = lazy(async () => {
+  const module = await import('./NoteEditor');
+  return { default: module.NoteEditor };
+});
 import { NoteLinks } from './NoteLinks';
 import { NotesSidebar } from './NotesSidebar';
 import { OutlinePanel } from './OutlinePanel';
@@ -46,12 +58,26 @@ export default function App() {
     }
   }, []);
 
-  const session = useNotesSession({
-    refreshList: list.refreshList,
-    onSaved: () => {
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleListRefresh = useCallback(() => {
+    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    refreshTimerRef.current = setTimeout(() => {
+      refreshTimerRef.current = null;
       void list.refreshList();
       void refreshTasks();
+    }, 800);
+  }, [list.refreshList, refreshTasks]);
+
+  useEffect(
+    () => () => {
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
     },
+    [],
+  );
+
+  const session = useNotesSession({
+    refreshList: list.refreshList,
+    onSaved: scheduleListRefresh,
   });
 
   useEffect(() => {
@@ -270,19 +296,27 @@ export default function App() {
 
             <div className="notes-body">
               <div className="notes-editor-wrap">
-                <NoteEditor
-                  key={`${session.activeNote.id}-${session.editorEpoch}`}
-                  note={session.activeNote}
-                  onChange={session.changeBody}
-                  onError={session.setError}
-                  onOpenWikiLink={(linkTitle) =>
-                    void session.openWikiLink(linkTitle)
+                <Suspense
+                  fallback={
+                    <div className="notes-editor-loading">
+                      正在加载编辑器…
+                    </div>
                   }
-                  onOpenMedia={(url, mediaTitle) =>
-                    session.setMediaPreview({ url, title: mediaTitle })
-                  }
-                  editorRef={session.editorRef}
-                />
+                >
+                  <NoteEditor
+                    key={`${session.activeNote.id}-${session.editorEpoch}`}
+                    note={session.activeNote}
+                    onChange={session.changeBody}
+                    onError={session.setError}
+                    onOpenWikiLink={(linkTitle) =>
+                      void session.openWikiLink(linkTitle)
+                    }
+                    onOpenMedia={(url, mediaTitle) =>
+                      session.setMediaPreview({ url, title: mediaTitle })
+                    }
+                    editorRef={session.editorRef}
+                  />
+                </Suspense>
                 <NoteLinks
                   links={session.links}
                   onOpen={(id) => void session.selectNote(id)}
