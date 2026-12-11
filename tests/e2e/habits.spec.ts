@@ -71,11 +71,73 @@ test('habits: today cards, count, note and month report', async () => {
       '今天还有 0 项',
     );
 
-    // 界面没有习惯管理入口
-    await expect(plugin.getByRole('button', { name: '编辑' })).toHaveCount(0);
-    await expect(plugin.getByRole('button', { name: '删除' })).toHaveCount(0);
-    await expect(plugin.getByRole('button', { name: '暂停' })).toHaveCount(0);
-    await expect(plugin.getByRole('button', { name: '归档' })).toHaveCount(0);
+    // 自由打卡：临时项新增、编辑、删除
+    const free = plugin.getByTestId('habits-free');
+    await expect(free).toBeVisible();
+    await free.getByTestId('habits-free-name').fill('俯卧撑');
+    await free.getByTestId('habits-free-value').fill('30');
+    await free.getByTestId('habits-free-unit').fill('个');
+    await free.getByTestId('habits-free-note').fill('3 组');
+    await free.getByTestId('habits-free-save').click();
+    const freeList = free.getByTestId('habits-free-list');
+    await expect(freeList).toContainText('俯卧撑');
+    await expect(freeList).toContainText('30 个');
+    await expect(freeList).toContainText('3 组');
+
+    await free.getByLabel('编辑 俯卧撑').click();
+    await free.getByTestId('habits-free-value').fill('35');
+    await free.getByTestId('habits-free-save').click();
+    await expect(freeList).toContainText('35 个');
+
+    // 临时项删除
+    await free.getByTestId('habits-free-name').fill('开合跳');
+    await free.getByTestId('habits-free-value').fill('20');
+    await free.getByTestId('habits-free-unit').fill('个');
+    await free.getByTestId('habits-free-save').click();
+    await expect(freeList).toContainText('开合跳');
+    await free.getByLabel('删除 开合跳').click();
+    await expect(freeList).not.toContainText('开合跳');
+
+    // 勾选「存为常用项」后进入打卡网格，并可用数值弹窗记录
+    await free.getByTestId('habits-free-name').fill('深蹲');
+    await free.getByTestId('habits-free-value').fill('50');
+    await free.getByTestId('habits-free-unit').fill('个');
+    await free.getByTestId('habits-free-persist').check();
+    await free.getByTestId('habits-free-save').click();
+    const customCard = plugin
+      .locator('.habit-card')
+      .filter({ hasText: '深蹲' });
+    await expect(customCard).toContainText('今日 50 个');
+    await expect(
+      plugin.getByTestId('habits-custom-manage'),
+    ).toContainText('深蹲');
+
+    await customCard.locator('[data-testid^="habit-record-"]').click();
+    await expect(plugin.getByTestId('habits-checkin-dialog')).toBeVisible();
+    await plugin.getByTestId('habits-checkin-value').fill('60');
+    await plugin.getByTestId('habits-checkin-save').click();
+    await expect(customCard).toContainText('今日 60 个');
+
+    // 常用项可停用/恢复
+    const customChip = plugin
+      .getByTestId('habits-custom-manage')
+      .locator('.habits-custom-chip')
+      .filter({ hasText: '深蹲' });
+    await customChip.locator('button').click();
+    await expect(
+      plugin.locator('.habit-card').filter({ hasText: '深蹲' }),
+    ).toHaveCount(0);
+    await expect(customChip).toHaveClass(/archived/);
+    await customChip.locator('button').click();
+    await expect(
+      plugin.locator('.habit-card').filter({ hasText: '深蹲' }),
+    ).toContainText('今日 60 个');
+
+    // 内置卡片仍不提供编辑/删除/暂停/归档，也没有旧的整体管理入口
+    await expect(sleep.getByRole('button', { name: '编辑' })).toHaveCount(0);
+    await expect(sleep.getByRole('button', { name: '删除' })).toHaveCount(0);
+    await expect(sleep.getByRole('button', { name: '暂停' })).toHaveCount(0);
+    await expect(sleep.getByRole('button', { name: '归档' })).toHaveCount(0);
     await expect(plugin.getByTestId('habits-add')).toHaveCount(0);
 
     // 月报与补卡
@@ -84,6 +146,12 @@ test('habits: today cards, count, note and month report', async () => {
     await expect(plugin.getByTestId('month-habit-e2e-sleep')).toBeVisible();
     await expect(plugin.getByTestId('month-habit-e2e-water')).toBeVisible();
     await expect(plugin.locator('.month-summary')).toContainText('本月完成率');
+    // 临时项进入「自由记录」，常用项进入月报
+    await expect(plugin.getByTestId('month-free')).toContainText('俯卧撑');
+    await expect(plugin.getByTestId('month-free')).toContainText('35 个');
+    await expect(
+      plugin.locator('.month-habit').filter({ hasText: '深蹲' }),
+    ).toBeVisible();
 
     const todayKey = dateKey(0);
     const backfill =
@@ -115,7 +183,7 @@ test('habits: today cards, count, note and month report', async () => {
 
     // 首页今日概览同步
     await window.getByTestId('nav-workbench').click();
-    await expect(window.getByTestId('workbench-today')).toContainText('2 / 2 项');
+    await expect(window.getByTestId('workbench-today')).toContainText('3 / 3 项');
   } finally {
     await app.close();
   }

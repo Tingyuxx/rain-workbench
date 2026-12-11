@@ -80,7 +80,7 @@ export function CheckInDialog({
           <label className="habits-field">
             <span>
               数值
-              {habit.target.type === 'count'
+              {habit.target.type === 'count' || habit.target.type === 'free'
                 ? `（${habit.target.unit}）`
                 : '（分钟）'}
             </span>

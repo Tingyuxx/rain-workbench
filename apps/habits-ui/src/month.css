@@ -181,3 +181,44 @@
 .month-cell:disabled {
   cursor: default;
 }
+
+.month-free {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid #e7ebe7;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.month-free header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.month-free header small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.month-free ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.month-free li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.month-free li > span {
+  color: var(--muted);
+}

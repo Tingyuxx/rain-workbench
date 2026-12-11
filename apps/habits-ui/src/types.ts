@@ -6,7 +6,13 @@ export type HabitFrequency =
 export type HabitTarget =
   | { type: 'check' }
   | { type: 'count'; amount: number; unit: string }
-  | { type: 'duration'; minutes: number };
+  | { type: 'duration'; minutes: number }
+  | { type: 'free'; unit: string };
+
+export interface HabitPause {
+  from: string;
+  to: string | null;
+}
 
 export interface HabitSummary {
   id: string;
@@ -18,6 +24,7 @@ export interface HabitSummary {
   accent: string;
   note: boolean;
   sort: number;
+  pauses?: HabitPause[];
   todayDue: boolean;
   todayValue: number;
   todayDone: boolean;
@@ -34,9 +41,31 @@ export interface HabitRecord {
   updated: string;
 }
 
+export interface FreeRecord {
+  id: string;
+  date: string;
+  name: string;
+  value: number;
+  unit: string;
+  note: string;
+  updated: string;
+}
+
+export interface CustomHabit {
+  id: string;
+  name: string;
+  unit: string;
+  since: string;
+  pauses: HabitPause[];
+  sort: number;
+  created: string;
+}
+
 export interface HabitState {
   habits: HabitSummary[];
   records: HabitRecord[];
+  freeRecords: FreeRecord[];
+  customHabits: CustomHabit[];
   today: string;
 }
 
@@ -80,4 +109,5 @@ export interface MonthReport {
   };
   daily: MonthDayTrend[];
   habits: MonthHabitReport[];
+  freeRecords: FreeRecord[];
 }

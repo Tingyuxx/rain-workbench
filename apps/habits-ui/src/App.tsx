@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckInDialog } from './CheckInDialog';
+import { FreeCheckIn } from './FreeCheckIn';
 import { HabitCard } from './HabitCard';
 import { MonthView } from './MonthView';
 import { ProgressRing } from './ProgressRing';
@@ -9,6 +10,7 @@ import {
   currentMonthKey,
   errorMessage,
   formatDateLabel,
+  isHabitPaused,
   recordKey,
   shiftMonth,
   toDateKey,
@@ -38,7 +40,15 @@ export default function App() {
     try {
       const next = await invoke<HabitState>('habits.state');
       if (seq !== stateSeq.current) return;
-      setState(next ?? { habits: [], records: [], today: '' });
+      setState(
+        next ?? {
+          habits: [],
+          records: [],
+          freeRecords: [],
+          customHabits: [],
+          today: '',
+        },
+      );
       setError('');
     } catch (loadError) {
       if (seq !== stateSeq.current) return;
@@ -99,11 +109,14 @@ export default function App() {
 
   const today = state?.today || toDateKey(new Date());
   const habits = state?.habits ?? [];
+  const freeRecords = state?.freeRecords ?? [];
+  const customHabits = state?.customHabits ?? [];
   const due = habits.filter((habit) => habit.todayDue);
   const doneCount = due.filter((habit) => habit.todayDone).length;
   const pending = due.filter((habit) => !habit.todayDone);
   const completed = due.filter((habit) => habit.todayDone);
-  const rest = habits.filter(
+  const visibleHabits = habits.filter((habit) => !isHabitPaused(habit));
+  const rest = visibleHabits.filter(
     (habit) => !habit.todayDue && habit.since <= today,
   );
   const checkInHabit = checkIn
@@ -161,33 +174,24 @@ export default function App() {
         <div className="habits-today">
           {loading ? (
             <p className="habits-empty">正在加载…</p>
-          ) : habits.length === 0 ? (
-            <div className="habits-empty-card">
-              <strong>还没有打卡项</strong>
-              <p>想加什么习惯告诉开发即可，加好后会自动出现在这里。</p>
-            </div>
           ) : (
             <>
-              <section className="habits-grid">
-                {pending.map((habit) => (
-                  <HabitCard
-                    key={habit.id}
-                    habit={habit}
-                    records={records}
-                    today={today}
-                    onChanged={refreshAll}
-                    onPickDate={(habitId, date) =>
-                      setCheckIn({ habitId, date })
-                    }
-                  />
-                ))}
-              </section>
+              <FreeCheckIn
+                today={today}
+                records={freeRecords}
+                customHabits={customHabits}
+                onChanged={refreshAll}
+              />
 
-              {completed.length > 0 && (
-                <section className="habits-done">
-                  <h2>已完成</h2>
-                  <div className="habits-grid">
-                    {completed.map((habit) => (
+              {visibleHabits.length === 0 ? (
+                <div className="habits-empty-card">
+                  <strong>还没有固定打卡项</strong>
+                  <p>日常习惯可以告诉开发内置；临时项目直接用上面的自由打卡。</p>
+                </div>
+              ) : (
+                <>
+                  <section className="habits-grid">
+                    {pending.map((habit) => (
                       <HabitCard
                         key={habit.id}
                         habit={habit}
@@ -199,14 +203,34 @@ export default function App() {
                         }
                       />
                     ))}
-                  </div>
-                </section>
-              )}
+                  </section>
 
-              {rest.length > 0 && (
-                <p className="habits-rest">
-                  今天休息：{rest.map((habit) => habit.name).join('、')}
-                </p>
+                  {completed.length > 0 && (
+                    <section className="habits-done">
+                      <h2>已完成</h2>
+                      <div className="habits-grid">
+                        {completed.map((habit) => (
+                          <HabitCard
+                            key={habit.id}
+                            habit={habit}
+                            records={records}
+                            today={today}
+                            onChanged={refreshAll}
+                            onPickDate={(habitId, date) =>
+                              setCheckIn({ habitId, date })
+                            }
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  {rest.length > 0 && (
+                    <p className="habits-rest">
+                      今天休息：{rest.map((habit) => habit.name).join('、')}
+                    </p>
+                  )}
+                </>
               )}
             </>
           )}
@@ -215,6 +239,7 @@ export default function App() {
         <MonthView
           month={month}
           report={report}
+          freeRecords={report?.freeRecords ?? []}
           loading={monthLoading}
           canGoNext={month < currentMonthKey(today)}
           onShiftMonth={(delta) => {

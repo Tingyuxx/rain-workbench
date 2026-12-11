@@ -6,7 +6,14 @@ export type HabitFrequency =
 export type HabitTarget =
   | { type: 'check' }
   | { type: 'count'; amount: number; unit: string }
-  | { type: 'duration'; minutes: number };
+  | { type: 'duration'; minutes: number }
+  | { type: 'free'; unit: string };
+
+/** 停用区间：from 起不再应打卡，to 为恢复日（不含）；to=null 表示仍在停用 */
+export interface HabitPause {
+  from: string;
+  to: string | null;
+}
 
 export interface HabitPreset {
   id: string;
@@ -21,6 +28,8 @@ export interface HabitPreset {
   /** 完成后是否允许写备注 */
   note: boolean;
   sort: number;
+  /** 常用项停用区间，历史保留 */
+  pauses?: HabitPause[];
 }
 
 export interface HabitRecord {
@@ -31,9 +40,33 @@ export interface HabitRecord {
   updated: string;
 }
 
+/** 只记当天的自由打卡，不参与完成率与连续天数 */
+export interface FreeRecord {
+  id: string;
+  date: string;
+  name: string;
+  value: number;
+  unit: string;
+  note: string;
+  updated: string;
+}
+
+/** 用户保存的常用项，对应一个 free 目标的 HabitPreset */
+export interface CustomHabit {
+  id: string;
+  name: string;
+  unit: string;
+  since: string;
+  pauses: HabitPause[];
+  sort: number;
+  created: string;
+}
+
 export interface HabitData {
-  version: 2;
+  version: 3;
   records: HabitRecord[];
+  freeRecords: FreeRecord[];
+  customHabits: CustomHabit[];
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

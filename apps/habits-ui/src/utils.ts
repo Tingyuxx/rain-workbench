@@ -1,4 +1,8 @@
-import type { HabitSummary } from './types';
+import type { HabitPause, HabitSummary } from './types';
+
+export function isHabitPaused(habit: { pauses?: HabitPause[] }): boolean {
+  return Boolean(habit.pauses?.some((pause) => !pause.to));
+}
 
 const WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -23,6 +27,7 @@ export function targetLabel(habit: HabitSummary): string {
     return `${habit.target.amount} ${habit.target.unit}`;
   }
   if (habit.target.type === 'duration') return `${habit.target.minutes} 分钟`;
+  if (habit.target.type === 'free') return `按 ${habit.target.unit} 记录`;
   return '完成';
 }
 

@@ -1,0 +1,173 @@
+.habits-free {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid #e7ebe7;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.habits-free-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.habits-free-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.habits-free-head small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.habits-free-head > span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.habits-free-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.habits-free-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #f6f8f5;
+  font-size: 12.5px;
+}
+
+.habits-free-name {
+  font-weight: 600;
+}
+
+.habits-free-list li small {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.habits-free-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.habits-free-actions button,
+.habits-custom-chip button {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.habits-free-actions button:hover,
+.habits-custom-chip button:hover {
+  background: #e8eee6;
+  color: var(--text);
+}
+
+.habits-free-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.habits-free-form input:not([type='checkbox']) {
+  height: 30px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid #d6ddd4;
+  border-radius: 7px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.habits-free-form input[type='number'] {
+  width: 72px;
+}
+
+.habits-free-form input[data-testid='habits-free-name'] {
+  width: 130px;
+}
+
+.habits-free-form input[data-testid='habits-free-unit'] {
+  width: 64px;
+}
+
+.habits-free-note-input {
+  flex: 1;
+  min-width: 110px;
+}
+
+.habits-free-persist {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.habits-free-form button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #d6ddd4;
+  border-radius: 7px;
+  background: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.habits-free-form button.habits-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.habits-custom-manage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.habits-custom-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 999px;
+  background: #eef3ec;
+  color: var(--text);
+}
+
+.habits-custom-chip.archived {
+  opacity: 0.55;
+  text-decoration: line-through;
+}

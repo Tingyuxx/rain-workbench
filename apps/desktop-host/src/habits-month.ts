@@ -6,6 +6,7 @@ import {
   isCompleted,
   isDue,
   mondayKey,
+  weeklyRequirement,
 } from './habits-stats';
 
 export interface MonthDayCell {
@@ -124,9 +125,11 @@ export function buildMonthReport(
       for (const start of weekStartsInMonth(month)) {
         if (addDays(start, 6) < habit.since) continue;
         if (start > todayKey) continue;
+        const required = weeklyRequirement(habit, start);
+        // 整周停用不产生应打卡，也不计入漏打卡
+        if (required === 0) continue;
         const met =
-          countCompletedInWeek(habit, map, start, todayKey) >=
-          habit.frequency.times;
+          countCompletedInWeek(habit, map, start, todayKey) >= required;
         const settled = addDays(start, 6) < todayKey;
         if (met) {
           due += 1;

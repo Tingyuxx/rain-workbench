@@ -214,6 +214,12 @@ async function main(): Promise<void> {
     'habits.month': (params) => kernel.invoke('habits.month', params),
     'habits.checkIn': (params) => kernel.invoke('habits.checkIn', params),
     'habits.uncheck': (params) => kernel.invoke('habits.uncheck', params),
+    'habits.quickAdd': (params) => kernel.invoke('habits.quickAdd', params),
+    'habits.free.save': (params) => kernel.invoke('habits.free.save', params),
+    'habits.free.delete': (params) =>
+      kernel.invoke('habits.free.delete', params),
+    'habits.custom.archive': (params) =>
+      kernel.invoke('habits.custom.archive', params),
 
     'finance.state': (params) => kernel.invoke('finance.state', params),
     'finance.month': (params) => kernel.invoke('finance.month', params),

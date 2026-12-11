@@ -2,12 +2,13 @@ import type { CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { habitIcon } from './icons';
 import { MonthCalendar } from './MonthCalendar';
-import type { MonthReport } from './types';
-import { monthLabel, percentText } from './utils';
+import type { FreeRecord, MonthReport } from './types';
+import { formatDateLabel, monthLabel, percentText } from './utils';
 
 interface MonthViewProps {
   month: string;
   report: MonthReport | null;
+  freeRecords: FreeRecord[];
   loading: boolean;
   canGoNext: boolean;
   onShiftMonth: (delta: number) => void;
@@ -17,11 +18,20 @@ interface MonthViewProps {
 export function MonthView({
   month,
   report,
+  freeRecords,
   loading,
   canGoNext,
   onShiftMonth,
   onPickDate,
 }: MonthViewProps) {
+  const freeByDate = new Map<string, FreeRecord[]>();
+  for (const record of freeRecords) {
+    const list = freeByDate.get(record.date) ?? [];
+    list.push(record);
+    freeByDate.set(record.date, list);
+  }
+  const freeDates = [...freeByDate.keys()].sort().reverse();
+
   return (
     <div className="month-view">
       <div className="month-switch">
@@ -84,9 +94,9 @@ export function MonthView({
             ))}
           </section>
 
-          {report.habits.length === 0 && (
+          {report.habits.length === 0 && freeDates.length === 0 && (
             <p className="habits-empty">
-              还没有内置打卡项，想加什么告诉开发即可。
+              本月还没有打卡记录；日常习惯可以内置，临时项目用自由打卡。
             </p>
           )}
 
@@ -123,6 +133,31 @@ export function MonthView({
               </section>
             );
           })}
+
+          {freeDates.length > 0 && (
+            <section className="month-free" data-testid="month-free">
+              <header>
+                <strong>自由记录</strong>
+                <small>{freeRecords.length} 项</small>
+              </header>
+              <ul>
+                {freeDates.map((date) => (
+                  <li key={date}>
+                    <strong>{formatDateLabel(date)}</strong>
+                    <span>
+                      {(freeByDate.get(date) ?? [])
+                        .map(
+                          (record) =>
+                            `${record.name} ${record.value} ${record.unit}` +
+                            (record.note ? `（${record.note}）` : ''),
+                        )
+                        .join(' · ')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       )}
     </div>

@@ -12,3 +12,7 @@
           - habits.month
           - habits.checkIn
           - habits.uncheck
+          - habits.quickAdd
+          - habits.free.save
+          - habits.free.delete
+          - habits.custom.archive

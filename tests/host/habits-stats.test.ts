@@ -59,6 +59,36 @@ describe('habit stats', () => {
     const reading = habit({ target: { type: 'duration', minutes: 30 } });
     expect(isCompleted(reading, 29)).toBe(false);
     expect(isCompleted(reading, 30)).toBe(true);
+    const free = habit({ target: { type: 'free', unit: '个' } });
+    expect(isCompleted(free, 0)).toBe(false);
+    expect(isCompleted(free, 1)).toBe(true);
+    expect(isCompleted(free, 30)).toBe(true);
+  });
+
+  it('excludes paused intervals and resumes after the restore date', () => {
+    const paused = habit({
+      pauses: [{ from: '2026-12-06', to: null }],
+    });
+    expect(isDue(paused, '2026-12-05')).toBe(true);
+    expect(isDue(paused, '2026-12-06')).toBe(false);
+    expect(isDue(paused, '2026-12-07')).toBe(false);
+
+    const restored = habit({
+      pauses: [{ from: '2026-12-06', to: '2026-12-08' }],
+    });
+    expect(isDue(restored, '2026-12-07')).toBe(false);
+    expect(isDue(restored, '2026-12-08')).toBe(true);
+  });
+
+  it('keeps the daily streak across paused days', () => {
+    const paused = habit({
+      pauses: [{ from: '2026-12-06', to: null }],
+    });
+    const records = mapOf([record('2026-12-05'), record('2026-12-04')]);
+    expect(computeStreak(paused, records, '2026-12-07')).toEqual({
+      streak: 2,
+      unit: 'day',
+    });
   });
 
   it('counts a daily streak and ignores an unfinished today', () => {

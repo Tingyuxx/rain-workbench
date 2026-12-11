@@ -30,7 +30,9 @@ describe('habits store', () => {
 
     const reloaded = new HabitsStore(dir);
     const state = await reloaded.state();
-    expect(state.version).toBe(2);
+    expect(state.version).toBe(3);
+    expect(state.freeRecords).toEqual([]);
+    expect(state.customHabits).toEqual([]);
     expect(state.records).toHaveLength(1);
     expect(state.records[0]).toMatchObject({
       habitId: 'water',
@@ -105,12 +107,132 @@ describe('habits store', () => {
     expect(written.records).toEqual([]);
   });
 
+  it('quick-adds temporary and persistent entries', async () => {
+    const today = dateKey(0);
+    const temp = await store.quickAdd({
+      date: today,
+      name: '俯卧撑',
+      value: 30,
+      unit: '个',
+      note: '3 组',
+    });
+    expect(temp.freeRecord).toMatchObject({
+      name: '俯卧撑',
+      value: 30,
+      unit: '个',
+      note: '3 组',
+    });
+    expect(temp.customHabit).toBeUndefined();
+
+    const common = await store.quickAdd({
+      date: today,
+      name: '深蹲',
+      value: 50,
+      unit: '个',
+      persist: true,
+    });
+    expect(common.customHabit?.id).toMatch(/^custom-/);
+    expect(common.record?.value).toBe(50);
+
+    // 同名同单位再次保存为常用项时复用原定义
+    const again = await store.quickAdd({
+      date: today,
+      name: '深蹲',
+      value: 60,
+      unit: '个',
+      persist: true,
+    });
+    expect(again.customHabit?.id).toBe(common.customHabit?.id);
+
+    const state = await store.state();
+    expect(state.freeRecords).toHaveLength(1);
+    expect(state.customHabits).toHaveLength(1);
+    expect(state.records).toHaveLength(1);
+    expect(state.records[0]).toMatchObject({ value: 60 });
+  });
+
+  it('edits and deletes temporary records', async () => {
+    const today = dateKey(0);
+    const temp = await store.quickAdd({
+      date: today,
+      name: '引体向上',
+      value: 5,
+      unit: '个',
+    });
+
+    await store.saveFree({
+      id: temp.freeRecord?.id,
+      date: today,
+      name: '引体向上',
+      value: 8,
+      unit: '个',
+      note: '最后一组',
+    });
+    let state = await store.state();
+    expect(state.freeRecords[0]).toMatchObject({
+      value: 8,
+      note: '最后一组',
+    });
+
+    await store.deleteFree(state.freeRecords[0].id);
+    state = await store.state();
+    expect(state.freeRecords).toEqual([]);
+
+    await expect(
+      store.quickAdd({
+        date: dateKey(1),
+        name: '未来',
+        value: 1,
+      }),
+    ).rejects.toThrow('未来');
+  });
+
+  it('archives and restores a custom habit', async () => {
+    const today = dateKey(0);
+    const added = await store.quickAdd({
+      date: today,
+      name: '平板支撑',
+      value: 60,
+      unit: '秒',
+      persist: true,
+    });
+    const id = added.customHabit?.id as string;
+
+    await store.archiveCustom({ id, archived: true });
+    let state = await store.state();
+    expect(state.customHabits[0].pauses).toEqual([
+      { from: today, to: null },
+    ]);
+
+    await store.archiveCustom({ id, archived: false });
+    state = await store.state();
+    expect(state.customHabits[0].pauses).toEqual([
+      { from: today, to: today },
+    ]);
+
+    // 停用后再次「存为常用项」复用原定义并恢复，不产生同名重复项
+    await store.archiveCustom({ id, archived: true });
+    const again = await store.quickAdd({
+      date: today,
+      name: '平板支撑',
+      value: 90,
+      unit: '秒',
+      persist: true,
+    });
+    expect(again.customHabit?.id).toBe(id);
+    const finalState = await store.state();
+    expect(finalState.customHabits).toHaveLength(1);
+    expect(finalState.customHabits[0].pauses.at(-1)?.to).toBe(today);
+  });
+
   it('refuses to overwrite corrupted data files', async () => {
     const file = path.join(dir, 'data.json');
     for (const broken of [
       '{broken',
       JSON.stringify({ habits: {}, records: [] }),
       JSON.stringify({ records: 'nope' }),
+      JSON.stringify({ records: [], freeRecords: {} }),
+      JSON.stringify({ records: [], customHabits: 'nope' }),
     ]) {
       await fs.writeFile(file, broken, 'utf8');
       const corrupted = new HabitsStore(dir);

@@ -116,9 +116,13 @@ export function HabitCard({
       ? `今日 ${habit.todayValue} / ${habit.target.amount} ${habit.target.unit}`
       : habit.target.type === 'duration'
         ? `今日 ${habit.todayValue} / ${habit.target.minutes} 分钟`
-        : todayChecked
-          ? '今日已完成'
-          : '今日未完成';
+        : habit.target.type === 'free'
+          ? todayChecked
+            ? `今日 ${habit.todayValue} ${habit.target.unit}`
+            : '今日未记录'
+          : todayChecked
+            ? '今日已完成'
+            : '今日未完成';
 
   return (
     <article
@@ -199,6 +203,17 @@ export function HabitCard({
                 完成
               </button>
             </>
+          )}
+
+          {habit.target.type === 'free' && (
+            <button
+              className={todayChecked ? '' : 'primary'}
+              data-testid={`habit-record-${habit.id}`}
+              onClick={() => onPickDate(habit.id, today)}
+              disabled={busy}
+            >
+              {todayChecked ? '修改' : '记录'}
+            </button>
           )}
 
           {!isCheck && todayChecked && (
