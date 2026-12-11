@@ -14,6 +14,7 @@ declare global {
         getState: () => Promise<UpdateState>;
         check: () => Promise<UpdateState>;
         download: () => Promise<UpdateState>;
+        retryDownload: () => Promise<UpdateState>;
         install: () => Promise<UpdateState>;
         installOnQuit: () => Promise<UpdateState>;
         setPreferences: (

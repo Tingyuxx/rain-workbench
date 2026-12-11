@@ -54,6 +54,7 @@ export interface UpdateState {
   releaseUrl?: string;
   currentReleaseUrl?: string;
   updatedFromVersion?: string;
+  errorStage?: 'check' | 'download' | 'install';
   preferences: UpdatePreferences;
 }
 

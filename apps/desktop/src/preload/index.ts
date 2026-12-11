@@ -12,6 +12,8 @@ const update = {
     ipcRenderer.invoke('workbench:update:check'),
   download: (): Promise<UpdateState> =>
     ipcRenderer.invoke('workbench:update:download'),
+  retryDownload: (): Promise<UpdateState> =>
+    ipcRenderer.invoke('workbench:update:retry-download'),
   install: (): Promise<UpdateState> =>
     ipcRenderer.invoke('workbench:update:install'),
   installOnQuit: (): Promise<UpdateState> =>

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { autoUpdater } from 'electron-updater';
+import { autoUpdater, CancellationToken } from 'electron-updater';
 import { E2eUpdater } from './update-fake';
 import { UpdateService } from './update-service';
 import { fetchGitHubReleaseNotes } from './update-release-notes';
@@ -33,5 +33,9 @@ export async function createUpdateService(
     savePreferences: (preferences) => settings.save(preferences),
     releaseBaseUrl: UPDATE_RELEASE_BASE_URL,
     fetchReleaseNotes: fetchGitHubReleaseNotes,
+    createCancellationToken: () => {
+      const token = new CancellationToken();
+      return { token, cancel: () => token.cancel() };
+    },
   });
 }

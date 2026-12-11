@@ -15,6 +15,7 @@ import { Card, StatusPill, Switch } from './ui';
 type UpdateAction =
   | 'check'
   | 'download'
+  | 'retry-download'
   | 'install'
   | 'install-on-quit'
   | 'snooze'
@@ -119,6 +120,17 @@ export function UpdateCard({
         >
           检查更新
         </button>
+        {update?.phase === 'error' &&
+          update.errorStage === 'download' &&
+          update.availableVersion && (
+            <button
+              className="btn secondary"
+              data-testid="update-retry-download"
+              onClick={() => onAction('retry-download')}
+            >
+              重试下载
+            </button>
+          )}
         {update?.phase === 'available' && (
           <>
             <button

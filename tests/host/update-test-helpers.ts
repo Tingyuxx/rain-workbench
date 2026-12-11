@@ -6,6 +6,23 @@ import {
   type UpdatePreferences,
 } from '@workbench/shared/update/update';
 
+/** 与 electron-updater 的 CancellationToken 行为一致：可取消、可注册回调。 */
+export class FakeCancellationToken {
+  isCancellationRequested = false;
+  private readonly handlers: Array<() => void> = [];
+
+  cancel(): void {
+    if (this.isCancellationRequested) return;
+    this.isCancellationRequested = true;
+    for (const handler of this.handlers) handler();
+  }
+
+  onCancel(handler: () => void): void {
+    if (this.isCancellationRequested) handler();
+    else this.handlers.push(handler);
+  }
+}
+
 export class FakeUpdater extends EventEmitter implements UpdaterLike {
   autoDownload = true;
   autoInstallOnAppQuit = true;
@@ -17,10 +34,14 @@ export class FakeUpdater extends EventEmitter implements UpdaterLike {
   downloadImpl: () => void = () => {};
   checkError: Error | null = null;
   downloadError: Error | null = null;
+  downloadFailures = 0;
+  downloadFailureError: Error | null = null;
   installError: Error | null = null;
   emitErrorBeforeThrow = false;
+  emitDownloadErrorBeforeThrow = false;
   checkGate: Promise<void> | null = null;
   downloadGate: Promise<void> | null = null;
+  private activeDownload: Promise<unknown> | null = null;
 
   async checkForUpdates(): Promise<unknown> {
     this.checkCalls += 1;
@@ -33,10 +54,46 @@ export class FakeUpdater extends EventEmitter implements UpdaterLike {
     return null;
   }
 
-  async downloadUpdate(): Promise<unknown> {
+  downloadUpdate(cancellationToken?: unknown): Promise<unknown> {
+    // 模拟 electron-updater：进行中的下载会复用同一个 Promise
+    if (this.activeDownload) return this.activeDownload;
     this.downloadCalls += 1;
-    if (this.downloadGate) await this.downloadGate;
-    if (this.downloadError) throw this.downloadError;
+    const attempt = this.runDownload(
+      cancellationToken as FakeCancellationToken | undefined,
+    );
+    this.activeDownload = attempt;
+    void attempt
+      .finally(() => {
+        if (this.activeDownload === attempt) this.activeDownload = null;
+      })
+      .catch(() => {});
+    return attempt;
+  }
+
+  private async runDownload(
+    cancellationToken?: FakeCancellationToken,
+  ): Promise<unknown> {
+    if (this.downloadGate) {
+      const gate = this.downloadGate;
+      if (cancellationToken) {
+        await new Promise<void>((resolve, reject) => {
+          cancellationToken.onCancel(() => reject(new Error('Cancellation')));
+          gate.then(resolve, reject);
+        });
+      } else {
+        await gate;
+      }
+    }
+    if (this.downloadFailures > 0) {
+      this.downloadFailures -= 1;
+      const error = this.downloadFailureError ?? new Error('ECONNRESET');
+      if (this.emitDownloadErrorBeforeThrow) this.emit('error', error);
+      throw error;
+    }
+    if (this.downloadError) {
+      if (this.emitDownloadErrorBeforeThrow) this.emit('error', this.downloadError);
+      throw this.downloadError;
+    }
     this.downloadImpl();
     return null;
   }
@@ -52,6 +109,14 @@ export class FakeUpdater extends EventEmitter implements UpdaterLike {
   }
 }
 
+export function createFakeCancellation(): {
+  token: FakeCancellationToken;
+  cancel: () => void;
+} {
+  const token = new FakeCancellationToken();
+  return { token, cancel: () => token.cancel() };
+}
+
 export function createService(
   updater: FakeUpdater,
   options: {
@@ -60,6 +125,12 @@ export function createService(
     preferences?: Partial<UpdatePreferences>;
     savePreferences?: (preferences: UpdatePreferences) => void;
     downloadStallMs?: number;
+    downloadRetryDelayMs?: number;
+    maxDownloadAttempts?: number;
+    createCancellationToken?: () => {
+      token: FakeCancellationToken;
+      cancel: () => void;
+    };
     now?: () => number;
     fetchReleaseNotes?: (
       version: string,
@@ -80,6 +151,9 @@ export function createService(
     },
     savePreferences: options.savePreferences,
     downloadStallMs: options.downloadStallMs,
+    downloadRetryDelayMs: options.downloadRetryDelayMs,
+    maxDownloadAttempts: options.maxDownloadAttempts,
+    createCancellationToken: options.createCancellationToken,
     now: options.now,
     fetchReleaseNotes: options.fetchReleaseNotes,
     releaseBaseUrl: 'https://github.com/example/releases/tag',

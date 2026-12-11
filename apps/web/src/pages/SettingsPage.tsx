@@ -42,6 +42,7 @@ interface SettingsPageProps {
     action:
       | 'check'
       | 'download'
+      | 'retry-download'
       | 'install'
       | 'install-on-quit'
       | 'snooze'

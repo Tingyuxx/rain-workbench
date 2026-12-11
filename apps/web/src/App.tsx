@@ -162,6 +162,7 @@ export default function App() {
     action:
       | 'check'
       | 'download'
+      | 'retry-download'
       | 'install'
       | 'install-on-quit'
       | 'snooze'
@@ -177,6 +178,8 @@ export default function App() {
     try {
       if (action === 'check' || action === 'download' || action === 'install') {
         setUpdate(await api[action]());
+      } else if (action === 'retry-download') {
+        setUpdate(await api.retryDownload());
       } else if (action === 'install-on-quit') {
         setUpdate(await api.installOnQuit());
       } else if (action === 'snooze') {

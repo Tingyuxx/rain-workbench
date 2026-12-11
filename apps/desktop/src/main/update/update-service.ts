@@ -17,11 +17,11 @@ import {
   type UpdateServiceOptions,
   type UpdaterLike,
 } from './update-types';
+import { DownloadController } from './update-download';
 import {
   hydrateReleaseNotes,
   releaseUrlFor,
 } from './update-release-notes';
-import { DownloadWatchdog } from './update-watchdog';
 
 type Listener = (state: UpdateState) => void;
 
@@ -33,7 +33,7 @@ export class UpdateService {
   private readonly fetchReleaseNotes?: UpdateServiceOptions['fetchReleaseNotes'];
   private readonly now: () => number;
   private readonly snoozeMs: number;
-  private readonly watchdog: DownloadWatchdog;
+  private readonly downloadController: DownloadController;
   private readonly listeners = new Set<Listener>();
   private preferences: UpdatePreferences;
   private state: UpdateState;
@@ -48,12 +48,6 @@ export class UpdateService {
     this.fetchReleaseNotes = options.fetchReleaseNotes;
     this.now = options.now ?? Date.now;
     this.snoozeMs = options.snoozeMs ?? 24 * 60 * 60 * 1000;
-    this.watchdog = new DownloadWatchdog({
-      stallMs: options.downloadStallMs ?? 30_000,
-      now: this.now,
-      isActive: () => (this.state.phase as string) === 'downloading',
-      onStall: () => this.fail(new Error('下载超时，请重试')),
-    });
 
     const currentVersion = formatDisplayVersion(options.currentVersion);
     const preferences = normalizeUpdatePreferences(
@@ -74,12 +68,27 @@ export class UpdateService {
     };
     this.persist();
 
+    this.downloadController = new DownloadController({
+      updater: this.updater,
+      now: this.now,
+      stallMs: options.downloadStallMs ?? 90_000,
+      retryDelayMs: options.downloadRetryDelayMs ?? 3_000,
+      maxAttempts: Math.max(1, options.maxDownloadAttempts ?? 2),
+      createCancellationToken: options.createCancellationToken,
+      getState: () => this.getState(),
+      patch: (partial) => this.patch(partial),
+      fail: (error) => this.fail(error),
+      onStart: () => {
+        this.currentCheckIsBackground = false;
+      },
+    });
+
     this.updater.autoDownload = false;
     this.updater.autoInstallOnAppQuit = false;
     this.updater.channel = 'latest';
 
     this.updater.on('checking-for-update', () => {
-      this.patch({ phase: 'checking', message: undefined });
+      this.patch({ phase: 'checking', message: undefined, errorStage: undefined });
     });
     this.updater.on('update-available', (info: UpdateInfoLike) => {
       this.applyAvailable(info);
@@ -88,6 +97,7 @@ export class UpdateService {
       this.applyPreferences(markSuccess(this.preferences, this.nowIso()));
       this.patch({
         phase: 'not-available',
+        errorStage: undefined,
         availableVersion: undefined,
         progress: undefined,
         releaseNotes: undefined,
@@ -99,29 +109,20 @@ export class UpdateService {
     });
     this.updater.on('download-progress', (progress: UpdateProgressLike) => {
       // 超时或已完成后迟到的进度不能把状态拉回 downloading
-      if ((this.state.phase as string) !== 'downloading') return;
-      this.watchdog.touch();
-      this.patch({
-        phase: 'downloading',
-        progress: {
-          percent: Math.round(progress.percent),
-          transferred: progress.transferred,
-          total: progress.total,
-          bytesPerSecond: progress.bytesPerSecond,
-        },
-      });
+      this.downloadController.handleProgress(progress);
     });
     this.updater.on('update-downloaded', (info: UpdateInfoLike) => {
-      this.watchdog.stop();
+      this.downloadController.stop();
       this.patch({
         phase: 'downloaded',
         availableVersion: formatDisplayVersion(info.version),
         message: undefined,
+        errorStage: undefined,
       });
     });
     this.updater.on('error', (error: unknown) => {
-      this.watchdog.stop();
-      this.fail(error);
+      // 下载阶段交给 DownloadController 决定自动重试或最终失败
+      if ((this.state.phase as string) !== 'downloading') this.fail(error);
     });
   }
 
@@ -156,6 +157,8 @@ export class UpdateService {
     if (!this.packaged) return this.getState();
     const busy: UpdateState['phase'][] = ['checking', 'downloading', 'downloaded', 'installing'];
     if (busy.includes(this.state.phase)) return this.getState();
+    // 让上一次下载尝试的迟到结果失效，避免重新检查后被旧错误覆盖
+    this.downloadController.stop();
 
     this.currentCheckIsBackground = options.background === true;
     this.applyPreferences(markAttempt(this.preferences, this.nowIso()));
@@ -168,6 +171,7 @@ export class UpdateService {
       updateSize: undefined,
       releaseUrl: undefined,
       message: undefined,
+      errorStage: undefined,
     });
 
     try {
@@ -178,7 +182,11 @@ export class UpdateService {
         if (info) this.applyAvailable(info);
         else {
           this.applyPreferences(markSuccess(this.preferences, this.nowIso()));
-          this.patch({ phase: 'not-available', message: undefined });
+          this.patch({
+            phase: 'not-available',
+            message: undefined,
+            errorStage: undefined,
+          });
         }
       }
     } catch (error) {
@@ -191,35 +199,16 @@ export class UpdateService {
 
   async download(): Promise<UpdateState> {
     if (!this.packaged || this.state.phase !== 'available') return this.getState();
+    await this.downloadController.download();
+    return this.getState();
+  }
 
-    this.currentCheckIsBackground = false;
-    this.patch({
-      phase: 'downloading',
-      progress: {
-        percent: 0,
-        transferred: 0,
-        total: 0,
-        bytesPerSecond: 0,
-      },
-      message: undefined,
-    });
-    this.watchdog.start();
-
-    try {
-      await this.updater.downloadUpdate();
-      if ((this.state.phase as string) === 'downloading') {
-        this.watchdog.stop();
-        this.patch({
-          phase: 'downloaded',
-          availableVersion: this.state.availableVersion,
-          message: undefined,
-        });
-      }
-    } catch (error) {
-      this.watchdog.stop();
-      this.fail(error);
+  async retryDownload(): Promise<UpdateState> {
+    const { phase, errorStage, availableVersion } = this.state;
+    if (!this.packaged || phase !== 'error' || errorStage !== 'download' || !availableVersion) {
+      return this.getState();
     }
-
+    await this.downloadController.retry();
     return this.getState();
   }
 
@@ -292,10 +281,7 @@ export class UpdateService {
       preferences: { ...this.preferences },
     });
     this.persist();
-    if (this.state.phase === 'idle') {
-      return this.check();
-    }
-    return this.getState();
+    return this.state.phase === 'idle' ? this.check() : this.getState();
   }
 
   private applyAvailable(info: UpdateInfoLike): void {
@@ -310,6 +296,7 @@ export class UpdateService {
       releaseUrl: releaseUrlFor(this.releaseBaseUrl, version),
       progress: undefined,
       message: undefined,
+      errorStage: undefined,
     });
     if (!notes && this.fetchReleaseNotes) {
       void hydrateReleaseNotes({
@@ -344,8 +331,16 @@ export class UpdateService {
 
   private fail(error: unknown): void {
     this.installing = false;
-    this.watchdog.stop();
-    const checking = (this.state.phase as string) === 'checking';
+    const phase = this.state.phase as string;
+    const checking = phase === 'checking';
+    const errorStage =
+      checking
+        ? 'check'
+        : phase === 'downloading'
+          ? 'download'
+          : phase === 'installing'
+            ? 'install'
+            : undefined;
     if (checking) this.applyPreferences(markFailure(this.preferences));
     const backgroundCheck = this.currentCheckIsBackground && checking;
     if (backgroundCheck) {
@@ -360,6 +355,7 @@ export class UpdateService {
     this.patch({
       phase: 'error',
       message: `更新失败：${describeUpdateError(error)}`,
+      errorStage,
     });
   }
 

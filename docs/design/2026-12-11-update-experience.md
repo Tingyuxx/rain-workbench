@@ -26,7 +26,7 @@
 - 稍后提醒：针对当前可用版本 24 小时内不再自动提示；手动检查仍可看到。
 - 跳过此版本：隐藏该版本，直到出现更高版本；设置页可取消跳过。
 - 更新说明：展示更新元数据中的说明（纯文本，最多 4000 字）；没有说明时提供 GitHub Release 链接。
-- 下载保护：下载进度 30 秒无变化判定超时，可重新检查/下载。
+- 下载保护：下载进度 90 秒无变化判定超时；网络类中断自动重试一次，失败后可「重试下载」。
 - 安装保护：点击「重启并安装」先确认；安装中状态防重复；失败给出错误。
 - 已更新提示：升级后首次启动显示一次「已更新到 vX（原 vY）」。
 - 进度详情：百分比、已下载/总大小、速度、剩余时间。
@@ -71,13 +71,13 @@ interface UpdatePreferences {
 - 自动下载：仅当 `autoDownload=true` 且检查结果为 available 时触发一次，不递归。
 - 稍后提醒：记录版本与 24 小时截止时间；自动检查命中同版本时进入 snoozed。
 - 跳过版本：同版本自动检查进入 skipped；更高版本正常提示。
-- 下载停滞：最后进度时间超过 30 秒且未完成 → error「下载超时，请重试」。
+- 下载停滞：最后进度时间超过 90 秒且未完成 → error「下载超时，请重试」；网络类失败自动重试一次。
 - 安装：确认后设置 installing，再调用 `quitAndInstall(false, true)`；重复点击无效；同步异常转 error。
 - 已更新：构造服务时若 `lastRunVersion` 与当前版本不同，记录 `updatedFromVersion`，并更新 `lastRunVersion`。
 
 ## 五、IPC 与 UI
 
-IPC（仅主窗口 mainFrame）：`get-state`、`check`、`download`、`install`、`set-preferences`、`snooze`、`skip`、`unskip`、`open-release`。
+IPC（仅主窗口 mainFrame）：`get-state`、`check`、`download`、`retry-download`、`install`、`set-preferences`、`snooze`、`skip`、`unskip`、`open-release`。
 
 - 设置页：更新说明/发布时间/大小；进度详情；上次检查时间；自动检查/自动下载开关；稍后提醒、跳过此版本、取消跳过、查看 Release。
 - 侧边栏：available/downloaded 显示红点；skipped/snoozed/installing 文案。
@@ -104,4 +104,13 @@ IPC（仅主窗口 mainFrame）：`get-state`、`check`、`download`、`install`
 3. 测试：
    - 假 updater 增加 `error` 场景；E2E 覆盖检查失败、升级完成提示与 Release 链接。
    - 产物校验脚本补单测；发布工作流冒烟由 `pnpm test:e2e` 承担。
+
+## 八、第三批：下载容错（2026-12-11）
+
+用户反馈：应用更新下载偶尔很慢或中断（代理与直连都出现过）。
+
+1. 停滞超时从 30 秒放宽到 90 秒，避免慢网被误判超时。
+2. 网络类下载错误（ECONNRESET/ETIMEDOUT/ENOTFOUND/EPIPE/socket hang up/checksum 等）自动重试一次，间隔 3 秒；磁盘/权限错误不重试。
+3. 下载失败（`errorStage=download`）提供「重试下载」；重试前取消并等待挂起请求结束，确保真正发起新下载，而不是复用 electron-updater 的挂起 Promise。
+4. 下载器拆分为 `DownloadController`；旧尝试迟到的结果按代际丢弃，不覆盖重新检查后的状态。
 

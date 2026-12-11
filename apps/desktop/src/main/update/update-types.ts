@@ -44,8 +44,14 @@ export interface UpdaterLike {
   channel?: string | null;
   on(event: string, listener: (...args: any[]) => void): unknown;
   checkForUpdates(): Promise<unknown>;
-  downloadUpdate(): Promise<unknown>;
+  downloadUpdate(cancellationToken?: unknown): Promise<unknown>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
+}
+
+/** electron-updater 的 CancellationToken 最小封装，便于纯逻辑层注入与测试。 */
+export interface DownloadCancellation {
+  token: unknown;
+  cancel: () => void;
 }
 
 export interface ReleaseNotesResult {
@@ -66,7 +72,18 @@ export interface UpdateServiceOptions {
   ) => Promise<ReleaseNotesResult | null>;
   now?: () => number;
   downloadStallMs?: number;
+  downloadRetryDelayMs?: number;
+  maxDownloadAttempts?: number;
+  createCancellationToken?: () => DownloadCancellation;
   snoozeMs?: number;
+}
+
+/** 网络抖动或下载损坏值得自动重试；磁盘/权限错误不重试。 */
+export function isRetryableDownloadError(error: unknown): boolean {
+  const raw = error instanceof Error ? error.message : String(error);
+  return /ECONNRESET|ECONNABORTED|ETIMEDOUT|ENOTFOUND|EPIPE|socket hang up|net::|ERR_INTERNET|aborted|checksum|sha512/i.test(
+    raw,
+  );
 }
 
 export function describeUpdateError(error: unknown): string {
