@@ -93,6 +93,8 @@ export interface ChatService {
 
 export function createChatService(deps: ChatServiceDeps): ChatService {
   const active = new Map<string, AbortController>();
+  // 模型通常按 token 推送，合并后再发给界面，避免每个字都过一次 IPC
+  const DELTA_FLUSH_MS = 40;
 
   async function runTurn(
     sessionId: string,
@@ -100,6 +102,20 @@ export function createChatService(deps: ChatServiceDeps): ChatService {
     controller: AbortController,
   ): Promise<void> {
     let text = '';
+    let pendingDelta = '';
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const flushDelta = (): void => {
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      if (!pendingDelta) return;
+      const chunk = pendingDelta;
+      pendingDelta = '';
+      deps.emit({ type: 'delta', sessionId, text: chunk });
+    };
+
     try {
       const history = await deps.sessions.load(sessionId);
       if (controller.signal.aborted) throw new Error('已停止');
@@ -120,12 +136,17 @@ export function createChatService(deps: ChatServiceDeps): ChatService {
         {
           onDelta: (delta) => {
             text += delta;
-            deps.emit({ type: 'delta', sessionId, text: delta });
+            pendingDelta += delta;
+            if (!flushTimer) {
+              flushTimer = setTimeout(flushDelta, DELTA_FLUSH_MS);
+            }
           },
         },
         controller.signal,
       );
 
+      // 结束前把最后一段增量发出去，保证界面拿到的文字完整
+      flushDelta();
       const message: StoredMessage = {
         role: 'assistant',
         text: result.text,
@@ -135,6 +156,7 @@ export function createChatService(deps: ChatServiceDeps): ChatService {
       await deps.sessions.append(sessionId, message);
       deps.emit({ type: 'done', sessionId, message });
     } catch (error) {
+      flushDelta();
       // 保留已经流出的部分，避免刷新后内容凭空消失
       if (text.length > 0) {
         try {
@@ -154,6 +176,10 @@ export function createChatService(deps: ChatServiceDeps): ChatService {
         error: error instanceof Error ? error.message : String(error),
       });
     } finally {
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
       if (active.get(sessionId) === controller) active.delete(sessionId);
     }
   }

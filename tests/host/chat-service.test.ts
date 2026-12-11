@@ -108,14 +108,16 @@ describe('chat service', () => {
     );
 
     expect(events[0]).toEqual({ type: 'start', sessionId });
+    const deltas = events.filter(
+      (event) => event.type === 'delta' && event.sessionId === sessionId,
+    );
     expect(
-      events
-        .filter(
-          (event) => event.type === 'delta' && event.sessionId === sessionId,
-        )
+      deltas
         .map((event) => (event.type === 'delta' ? event.text : ''))
         .join(''),
     ).toBe('你好，世界');
+    // 同一批收到的多个 token 合并成一次增量推送
+    expect(deltas).toHaveLength(1);
 
     const messages = await sessions.load(sessionId);
     expect(messages.map((message) => message.role)).toEqual([

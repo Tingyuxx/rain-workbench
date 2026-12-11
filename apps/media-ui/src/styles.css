@@ -207,6 +207,9 @@
 }
 
 .media-card {
+  /* 图片多时跳过视口外卡片的绘制 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 168px;
   position: relative;
   display: flex;
   flex-direction: column;

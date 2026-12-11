@@ -59,6 +59,9 @@
 }
 
 .note-item {
+  /* 列表变长后跳过屏幕外笔记的布局与绘制 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
   display: flex;
   flex-direction: column;
   gap: 3px;

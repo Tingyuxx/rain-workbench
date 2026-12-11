@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Bot, Plus, Send, Square, User } from 'lucide-react';
 import type {
   AiChatMessage,
@@ -25,6 +25,25 @@ async function invokeAi<T>(
   if (response.error) throw new Error(response.error.message ?? '调用失败');
   return response.result;
 }
+
+// 流式输出时只有末尾气泡在变，历史消息不再跟着整页重渲染
+const MessageRow = memo(function MessageRow({
+  message,
+}: {
+  message: AiChatMessage;
+}) {
+  return (
+    <div
+      className={`ai-message ${message.role}`}
+      data-testid={`ai-message-${message.role}`}
+    >
+      <span className="ai-avatar">
+        {message.role === 'user' ? <User size={14} /> : <Bot size={14} />}
+      </span>
+      <div className="ai-bubble">{message.text}</div>
+    </div>
+  );
+});
 
 export function AiPage({ aiEnabled, onOpenSettings }: AiPageProps) {
   const [sessions, setSessions] = useState<AiSessionSummary[]>([]);
@@ -243,20 +262,10 @@ export function AiPage({ aiEnabled, onOpenSettings }: AiPageProps) {
                 <div className="ai-empty">问点什么吧。</div>
               )}
               {messages.map((message, index) => (
-                <div
+                <MessageRow
                   key={`${message.at}-${index}`}
-                  className={`ai-message ${message.role}`}
-                  data-testid={`ai-message-${message.role}`}
-                >
-                  <span className="ai-avatar">
-                    {message.role === 'user' ? (
-                      <User size={14} />
-                    ) : (
-                      <Bot size={14} />
-                    )}
-                  </span>
-                  <div className="ai-bubble">{message.text}</div>
-                </div>
+                  message={message}
+                />
               ))}
               {streaming && (
                 <div
