@@ -188,6 +188,11 @@ async function main(): Promise<void> {
     'notes.tasks': (params) => kernel.invoke('notes.tasks', params),
     'notes.history': (params) => kernel.invoke('notes.history', params),
     'media.import': (params) => kernel.invoke('media.import', params),
+    'media.importBegin': (params) => kernel.invoke('media.importBegin', params),
+    'media.importChunk': (params) => kernel.invoke('media.importChunk', params),
+    'media.importFinish': (params) =>
+      kernel.invoke('media.importFinish', params),
+    'media.importAbort': (params) => kernel.invoke('media.importAbort', params),
     'media.list': (params) => kernel.invoke('media.list', params),
     'media.search': (params) => kernel.invoke('media.search', params),
     'media.update': (params) => kernel.invoke('media.update', params),

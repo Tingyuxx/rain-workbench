@@ -40,8 +40,10 @@ export interface AssetRow {
   duration: number | null;
 }
 
+/** 单个媒体文件上限 */
+export const MAX_MEDIA_BYTES = 200 * 1024 * 1024;
 // 单文件 base64 上限，对应 200MB 二进制（含 padding 的 4*ceil(n/3)）
-const MAX_IMPORT_BASE64 = 4 * Math.ceil((200 * 1024 * 1024) / 3);
+const MAX_IMPORT_BASE64 = 4 * Math.ceil(MAX_MEDIA_BYTES / 3);
 
 export const importSchema = z.object({
   kind: z.enum(['image', 'video']),
@@ -51,6 +53,31 @@ export const importSchema = z.object({
   data: z.string().min(1).max(MAX_IMPORT_BASE64),
   thumb: z.string().max(8 * 1024 * 1024).optional(),
   duration: z.number().finite().nonnegative().optional(),
+});
+
+// 分片导入：单块 base64 上限 6MB，对应约 4MB 二进制
+const MAX_CHUNK_BASE64 = 6 * 1024 * 1024;
+
+export const importBeginSchema = z.object({
+  kind: z.enum(['image', 'video']),
+  name: z.string().min(1).max(200),
+  mime: z.string().min(1).max(100),
+  title: z.string().max(200).optional(),
+});
+
+export const importChunkSchema = z.object({
+  uploadId: z.string().min(1).max(64),
+  data: z.string().min(1).max(MAX_CHUNK_BASE64),
+});
+
+export const importFinishSchema = z.object({
+  uploadId: z.string().min(1).max(64),
+  thumb: z.string().max(8 * 1024 * 1024).optional(),
+  duration: z.number().finite().nonnegative().optional(),
+});
+
+export const importAbortSchema = z.object({
+  uploadId: z.string().min(1).max(64),
 });
 
 export const listSchema = z.object({

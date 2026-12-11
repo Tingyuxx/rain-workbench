@@ -11,8 +11,13 @@ import {
 } from '@workbench/storage';
 import {
   deleteSchema,
+  importAbortSchema,
+  importBeginSchema,
+  importChunkSchema,
+  importFinishSchema,
   importSchema,
   listSchema,
+  MAX_MEDIA_BYTES,
   mediaExtensions,
   normalizeTags,
   parseTags,
@@ -27,11 +32,15 @@ import {
 } from './media-format';
 import { mediaMigrations } from './media-schema';
 import { matchesMediaMagic } from './media-magic';
+import {
+  MediaUploadManager,
+  type MediaUploadBeginInput,
+  type MediaUploadFinishInput,
+} from './media-upload';
 import { batchMedia, batchSchema } from './media-batch';
 import { manageTags, tagsSchema } from './media-tags';
 import { collectUsage, collectUsageForAsset } from './media-usage';
 
-const MAX_BYTES = 200 * 1024 * 1024;
 const MAX_THUMB_BYTES = 5 * 1024 * 1024;
 const MANAGED_FILE_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -62,6 +71,7 @@ function runInTransaction<T>(db: SqliteDatabase, work: () => T): T {
 export class MediaStore {
   private readonly root: string;
   private readonly notesDir: string;
+  private readonly uploader: MediaUploadManager;
   private db: SqliteDatabase | null = null;
 
   constructor(dataDir: string, notesDir?: string) {
@@ -69,6 +79,28 @@ export class MediaStore {
     this.notesDir =
       notesDir ??
       path.join(path.dirname(dataDir), 'notes-store', 'notes');
+    this.uploader = new MediaUploadManager(this.root, {
+      validateType: (kind, mime) => {
+        this.resolveType(kind, mime);
+      },
+      findExisting: (sha256, kind) => this.findExisting(sha256, kind),
+      commit: (input) =>
+        this.createAsset({
+          kind: input.kind,
+          name: input.name,
+          mime: input.mime,
+          extension: this.resolveType(input.kind, input.mime).extension,
+          title: input.title,
+          thumb: input.thumb,
+          duration: input.duration,
+          size: input.size,
+          sha256: input.sha256,
+          write: async (file) => {
+            await fs.mkdir(path.dirname(file), { recursive: true });
+            await fs.rename(input.tempPath, file);
+          },
+        }),
+    });
   }
 
   get dataDir(): string {
@@ -85,6 +117,7 @@ export class MediaStore {
     await fs.mkdir(path.join(this.root, 'thumbs', 'videos'), {
       recursive: true,
     });
+    await this.uploader.reset();
 
     this.db = openDatabase(
       path.join(this.root, 'media.db'),
@@ -114,6 +147,26 @@ export class MediaStore {
     return this.db;
   }
 
+  private resolveType(
+    kind: MediaKind,
+    mimeInput: string,
+  ): { mime: string; extension: string } {
+    const mime = mimeInput.toLowerCase();
+    const extension = mediaExtensions[mime];
+    if (!extension) throw new Error(`不支持的媒体类型：${mimeInput}`);
+    if (!mime.startsWith(`${kind}/`)) {
+      throw new Error(`媒体类型与分类不匹配：${kind} / ${mimeInput}`);
+    }
+    return { mime, extension };
+  }
+
+  private findExisting(sha256: string, kind: MediaKind): MediaAsset | undefined {
+    const row = this.database()
+      .prepare('SELECT * FROM assets WHERE sha256 = ? AND kind = ? LIMIT 1')
+      .get(sha256, kind) as AssetRow | undefined;
+    return row ? rowToAsset(row) : undefined;
+  }
+
   async import(input: {
     kind: MediaKind;
     name: string;
@@ -125,28 +178,75 @@ export class MediaStore {
   }): Promise<MediaAsset> {
     await this.init();
 
-    const mime = input.mime.toLowerCase();
-    const extension = mediaExtensions[mime];
-    if (!extension) throw new Error(`不支持的媒体类型：${input.mime}`);
-    if (!mime.startsWith(`${input.kind}/`)) {
-      throw new Error(`媒体类型与分类不匹配：${input.kind} / ${input.mime}`);
-    }
-
+    const { mime, extension } = this.resolveType(input.kind, input.mime);
     const base64 = input.data.replace(/^data:[^;]+;base64,/, '');
     const bytes = Buffer.from(base64, 'base64');
     if (bytes.length === 0) throw new Error('媒体内容为空');
-    if (bytes.length > MAX_BYTES) throw new Error('媒体文件过大（上限 200MB）');
+    if (bytes.length > MAX_MEDIA_BYTES) {
+      throw new Error('媒体文件过大（上限 200MB）');
+    }
     if (!matchesMediaMagic(mime, bytes)) {
       throw new Error('文件内容与声明类型不匹配');
     }
 
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const db = this.database();
-    const existing = db
-      .prepare('SELECT * FROM assets WHERE sha256 = ? AND kind = ? LIMIT 1')
-      .get(sha256, input.kind) as AssetRow | undefined;
-    if (existing) return rowToAsset(existing);
+    const existing = this.findExisting(sha256, input.kind);
+    if (existing) return existing;
 
+    return this.createAsset({
+      kind: input.kind,
+      name: input.name,
+      mime,
+      extension,
+      title: input.title,
+      thumb: input.thumb,
+      duration: input.duration,
+      size: bytes.length,
+      sha256,
+      write: async (file) => {
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, bytes);
+      },
+    });
+  }
+
+  /** 开始分片上传：先建临时文件，避免整段内容驻留内存。 */
+  async importBegin(
+    input: MediaUploadBeginInput,
+  ): Promise<{ uploadId: string }> {
+    await this.init();
+    return this.uploader.begin(input);
+  }
+
+  importChunk(input: {
+    uploadId: string;
+    data: string;
+  }): Promise<{ size: number }> {
+    return this.uploader.chunk(input);
+  }
+
+  async importFinish(input: MediaUploadFinishInput): Promise<MediaAsset> {
+    await this.init();
+    return this.uploader.finish(input);
+  }
+
+  importAbort(input: { uploadId: string }): Promise<void> {
+    return this.uploader.abort(input);
+  }
+
+  private async createAsset(input: {
+    kind: MediaKind;
+    name: string;
+    mime: string;
+    extension: string;
+    title?: string;
+    thumb?: string;
+    duration?: number;
+    size: number;
+    sha256: string;
+    write: (file: string) => Promise<void>;
+  }): Promise<MediaAsset> {
+    const db = this.database();
     const id = randomUUID();
     const now = new Date();
     const folder = path.join(
@@ -154,10 +254,12 @@ export class MediaStore {
       String(now.getFullYear()),
       String(now.getMonth() + 1).padStart(2, '0'),
     );
-    const relative = path.join(folder, `${id}-${safeFilename(input.name, extension)}`);
+    const relative = path.join(
+      folder,
+      `${id}-${safeFilename(input.name, input.extension)}`,
+    );
     const file = path.join(this.root, relative);
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, bytes);
+    await input.write(file);
 
     const thumbPath = await this.writeThumb(input.kind, id, input.thumb);
     const duration =
@@ -184,9 +286,9 @@ export class MediaStore {
         title,
         input.name,
         relative,
-        mime,
-        bytes.length,
-        sha256,
+        input.mime,
+        input.size,
+        input.sha256,
         created,
         '[]',
         0,
@@ -201,6 +303,13 @@ export class MediaStore {
           .rm(path.join(this.root, thumbPath), { force: true })
           .catch(() => {});
       }
+      // 并发导入相同内容会撞 (sha256, kind) 唯一索引，复用已存在的那条
+      try {
+        const existing = this.findExisting(input.sha256, input.kind);
+        if (existing) return existing;
+      } catch {
+        // 查询也失败时保留原始错误
+      }
       throw error;
     }
 
@@ -210,9 +319,9 @@ export class MediaStore {
       title,
       original_name: input.name,
       relative_path: relative,
-      mime,
-      size: bytes.length,
-      sha256,
+      mime: input.mime,
+      size: input.size,
+      sha256: input.sha256,
       created,
       tags: '[]',
       favorite: 0,
@@ -506,6 +615,34 @@ export async function mediaStorePlugin(
 
   config.register('media.import', (params) =>
     store.import(importSchema.parse(params) as Parameters<MediaStore['import']>[0]),
+  );
+  config.register('media.importBegin', (params) =>
+    store.importBegin(
+      importBeginSchema.parse(params) as Parameters<
+        MediaStore['importBegin']
+      >[0],
+    ),
+  );
+  config.register('media.importChunk', (params) =>
+    store.importChunk(
+      importChunkSchema.parse(params) as Parameters<
+        MediaStore['importChunk']
+      >[0],
+    ),
+  );
+  config.register('media.importFinish', (params) =>
+    store.importFinish(
+      importFinishSchema.parse(params) as Parameters<
+        MediaStore['importFinish']
+      >[0],
+    ),
+  );
+  config.register('media.importAbort', (params) =>
+    store.importAbort(
+      importAbortSchema.parse(params) as Parameters<
+        MediaStore['importAbort']
+      >[0],
+    ),
   );
   config.register('media.list', async (params) => ({
     assets: await store.list(listSchema.parse(params ?? {}).kind),

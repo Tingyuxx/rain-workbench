@@ -1,3 +1,4 @@
+import { readFile } from './media-utils';
 import type { MediaKind } from './types';
 
 const MAX_EDGE = 480;
@@ -56,9 +57,20 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-async function imageThumbnail(source: string): Promise<string | undefined> {
-  const image = await loadImage(source);
-  return drawToJpeg(image, image.naturalWidth, image.naturalHeight);
+async function decodeImage(file: File): Promise<string | undefined> {
+  try {
+    // createImageBitmap 直接解码 File，不经过 URL，也不受 CSP 限制
+    const bitmap = await createImageBitmap(file);
+    try {
+      return drawToJpeg(bitmap, bitmap.width, bitmap.height);
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    // 极少数图片 createImageBitmap 解不了，退回浏览器 <img> 解码
+    const image = await loadImage(await readFile(file));
+    return drawToJpeg(image, image.naturalWidth, image.naturalHeight);
+  }
 }
 
 function waitForVideo(
@@ -132,14 +144,10 @@ async function videoThumbnail(file: File): Promise<ThumbnailResult> {
 export async function createThumbnail(
   file: File,
   kind: MediaKind,
-  imageDataUrl?: string,
 ): Promise<ThumbnailResult> {
   try {
     if (kind === 'image') {
-      if (!imageDataUrl) return {};
-      return {
-        thumb: await withTimeout(imageThumbnail(imageDataUrl), TIMEOUT_MS),
-      };
+      return { thumb: await withTimeout(decodeImage(file), TIMEOUT_MS) };
     }
     return await videoThumbnail(file);
   } catch (error) {

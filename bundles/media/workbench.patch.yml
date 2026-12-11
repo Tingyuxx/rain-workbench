@@ -9,6 +9,10 @@
         slot: sidebar
         methods:
           - media.import
+          - media.importBegin
+          - media.importChunk
+          - media.importFinish
+          - media.importAbort
           - media.list
           - media.search
           - media.update

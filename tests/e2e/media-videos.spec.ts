@@ -90,7 +90,8 @@ test('video library: import, play, seek, range and delete', async () => {
     await plugin.getByTestId('media-delete').click();
     await plugin.getByTestId('media-delete-confirm').click();
     await expect(cards).toHaveCount(0);
-    await expect(plugin.getByTestId('media-empty')).toBeVisible();
+    // 标签筛选仍生效，删空后显示无结果态
+    await expect(plugin.getByTestId('media-no-result')).toBeVisible();
   } finally {
     await app.close();
   }

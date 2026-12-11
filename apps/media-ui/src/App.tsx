@@ -133,8 +133,8 @@ export default function App() {
   async function importFiles(files: File[]): Promise<void> {
     setImporting(true);
     setError('');
-    const outcome = await importMediaFiles(files, kind, (name) =>
-      setStatus(`正在导入 ${name}…`),
+    const outcome = await importMediaFiles(files, kind, (name, percent) =>
+      setStatus(`正在导入 ${name}… ${percent}%`),
     );
     setImporting(false);
     if (outcome.rejected) {

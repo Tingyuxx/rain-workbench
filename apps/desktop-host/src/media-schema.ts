@@ -44,4 +44,15 @@ export const mediaMigrations: Migration[] = [
       db.exec('ALTER TABLE assets ADD COLUMN duration REAL');
     }
   },
+  // 查重靠 (sha256, kind) 唯一索引兜底，避免并发导入同内容时各插一行
+  (db) => {
+    db.exec(`
+      DELETE FROM assets
+      WHERE rowid NOT IN (
+        SELECT MIN(rowid) FROM assets GROUP BY kind, sha256
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_assets_sha_kind
+        ON assets(sha256, kind);
+    `);
+  },
 ];
