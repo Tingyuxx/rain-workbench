@@ -240,6 +240,8 @@
 .nav-dialog-box {
   width: 420px;
   max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
