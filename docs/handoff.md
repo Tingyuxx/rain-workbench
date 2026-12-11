@@ -1,8 +1,8 @@
 # 项目交接
 
-- 最后更新：2026-12-10
-- 当前开发：`1d09035`（AI 流式对话，未发版）
-- 上次发布：`v2026.12.10.1`（package `2026.12.10-1`，提交 `8ea33f4`）
+- 最后更新：2026-12-11
+- 当前开发：`feat/habits-v4`（打卡模块 v4 重构，批次 1–5 完成，待合并；未发版）
+- 上次发布：`v2026.12.10.2`（package `2026.12.10-2`，提交 `5776525`）
 - 仓库：<https://github.com/Tingyuxx/rain-workbench>（公开）
 
 ## 一、当前状态
@@ -12,7 +12,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 已上线可用：
 
 - 工作台首页：今日概览（未完成任务 / 最近笔记 / 常用站点 / 最近媒体 / 今日打卡）、运行状态、插件概览
-- 打卡：清爽卡片的今日清单（整体进度环、完成项置底、按项一键/数量/时长/备注）；打卡项由代码内置并带生效日期；保留 12 周热力图与补卡，新增月报（完成率、日均、趋势、月历）
+- 打卡 v4：所有打卡项统一为用户可管理习惯（名称/图标/颜色/分组、每天/指定星期/每周 N 次/每隔 N 天；完成/至少 N/不超过 N/时长/自由数值）；今日页支持完成/数值/跳过/备注/快捷记录/即时撤销/键盘；管理页含模板库、排序、停用与删除撤销；回顾页含月历、单习惯月历、完成率、连续天数与年度热力图；数据页支持 JSON 导出导入（预览/合并/替换）、CSV 导出与自动备份；旧 v3 数据首次启动自动迁移并备份
 - 财务：现金/银行卡/信用卡/贷款/投资账户与净资产；支出/收入/转账快速记账；月度收支、分类占比、每日趋势、净资产趋势、账单日历；CSV 导入（UTF-8/GBK/UTF-16、列映射、去重、批次撤销）；首页暂未加财务卡片
 - AI（未发版）：设置页「AI 模型」配置（Base URL / 模型 / API Key / 超时）+ 一键连通测试；侧边栏「AI」页支持流式多轮对话、停止、会话列表与本地保存；API Key 用系统安全存储加密；工具调用（读写笔记/财务）留到下一阶段
 - 侧边栏：工作台 / AI / 笔记 / 媒体 / 导航 / 打卡 / 财务 / 设置，可收起为图标栏；插件入口顺序固定，不受目录名影响
@@ -30,7 +30,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 
 注：示例插件（ping/greeter/demo/echo-worker 与 `bundles/example-*`）已删除，设置页「开发调试」面板同步移除。
 
-注：新增的 `habits` 与 `finance` 功能包不会出现在旧 profile 里，升级后需在设置页「功能包」勾选启用并重启。内置打卡项在 `apps/desktop-host/src/habits-presets.ts` 维护；临时/自用项目走打卡页「自由打卡」，可存为常用项，无需改代码。
+注：新增的 `habits` 与 `finance` 功能包不会出现在旧 profile 里，升级后需在设置页「功能包」勾选启用并重启。打卡 v4 不再依赖代码内置项：模板库与自定义习惯都在界面完成；旧 v3 数据首次启动自动迁移到 `data/habits-store/data.json`（version 4），迁移前生成 `data.v3.backup.*.json`。`WORKBENCH_HABITS_E2E=1` 仅用于 E2E 注入测试项。
 
 ## 二、目录地图
 
@@ -49,9 +49,10 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `bundles/notes/` | 笔记功能包：`notes-store` + `notes-ui`（RPC 白名单在 `workbench.patch.yml`） |
 | `bundles/media/` | 媒体功能包：`media-store` + 单个「媒体」UI（页内图片/视频标签） |
 | `bundles/navigation/` | 导航功能包：`nav-store` + `navigation-ui` |
-| `bundles/habits/` | 打卡功能包：`habits-store` + `habits-ui` |
-| `apps/desktop-host/src/habits-*.ts` | 打卡后端：`types`（模型）、`presets`（内置项）、`store`（只存记录）、`stats`（今日视图/连续）、`month`（月报）、`plugin`（路由） |
-| `apps/habits-ui/src/` | 打卡 UI：`HabitCard`（今日卡片）、`MonthView`/`MonthCalendar`（月报）、`Heatmap`（12 周补卡）、`CheckInDialog`、`ProgressRing` |
+| `bundles/habits/` | 打卡功能包：`habits-store`（v4 宿主插件）+ `habits-ui` |
+| `apps/desktop-host/src/habits-v4-*.ts` | 打卡 v4 后端：`types`（领域模型）、`migrate`/`parse`（v3→v4）、`store`（读写/CRUD/备份）、`schedule`（频率/完成/连续）、`stats`（今日/月/年）、`export`（JSON/CSV/导入合并）、`plugin`（RPC） |
+| `apps/desktop-host/src/habits-{types,presets,parse}.ts` | 旧 v3 兼容：类型、预设与解析，仅用于迁移旧数据 |
+| `apps/habits-ui/src/` | 打卡 UI：`TodayView`/`HabitCardV4`/`QuickLogPanel`/`ValueDialog`（今日）、`ManageView`/`HabitEditorDialog`/`v4-templates`（管理）、`ReviewView`（回顾）、`DataView`（数据）、`ProgressRing` |
 | `bundles/finance/` | 财务功能包：`finance-store` + `finance-ui` |
 | `apps/desktop-host/src/finance-*.ts` | 财务后端：`format`（金额/日期）、`schema`（SQLite 迁移）、`accounts`（账户/分类/余额）、`ledger`（交易/分录/调整）、`import`（导入批次）、`report`（月报/趋势）、`csv`（解析/映射/去重）、`plugin`/`store` |
 | `apps/finance-ui/src/` | 财务 UI：概览、流水、资产、报表、记一笔、账户/分类管理、CSV 导入、账单日历 |
@@ -60,8 +61,8 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `apps/desktop/src/main/ai/` | AI 主进程：`safeStorage` 密钥、连通测试、流式对话（`llm-stream`/`chat-service`/`session-store`）、`LOCAL_AI*_METHODS` |
 | `apps/web/src/pages/AiPage.tsx` | 内置 AI 对话页（流式渲染、会话列表、停止生成） |
 | `apps/navigation-ui/src/` | 网址导航 UI（分组区块、卡片、跨组拖拽、编辑弹窗） |
-| `tests/host/` | 宿主/纯逻辑单测（Vitest，49 个文件 330 例） |
-| `tests/e2e/` | Playwright Electron 端到端（16 个 spec） |
+| `tests/host/` | 宿主/纯逻辑单测（Vitest，51 个文件 330 例） |
+| `tests/e2e/` | Playwright Electron 端到端（19 个 spec，其中打卡 4 条） |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |
 | `docs/specs/` | 架构与功能规格；笔记分批 `2026-12-07-notes-batch1..4.md`、图片库 `2026-12-07-image-library-batch1.md`、打卡重做 `2026-12-10-habits-redesign.md`、财务 `2026-12-10-finance.md` |
 | `docs/research/` | 外部调研报告（Obsidian/Notion 全景、媒体库同类工具、习惯打卡、个人财务等） |
@@ -78,7 +79,9 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
   data/<插件id>/config.json                 # 插件配置（使用 configService 的插件）
   data/_shared/storage.db                   # 跨插件 KV（workbench.storage 服务）
   data/nav-store/data.json                 # 导航分组与站点（图标为 data URL）
-  data/habits-store/data.json              # 打卡记录（打卡项定义在代码中）
+  data/habits-store/data.json              # 打卡 v4：习惯/记录/快捷记录/分组/设置
+  data/habits-store/data.backup.*.json     # 导入前自动备份
+  data/habits-store/data.v3.backup.*.json  # v3→v4 迁移前自动备份
   data/finance-store/finance.db            # 财务 SQLite（账户/分类/交易/分录，WAL 模式）
   data/ai-core/config.json                 # AI 模型配置（Base URL/模型/超时，不含 Key）
   data/ai-core/sessions/<id>.jsonl         # AI 对话会话（一行一条消息）
@@ -139,33 +142,22 @@ pnpm package:win                                                           # 改
 ## 六、最近提交
 
 ```text
-1d09035 feat(ai): 流式对话、会话保存与内置 AI 页
-e70809e feat(ai): 新增 AI 基础插件（模型配置与连通测试）
-71912d9 docs: 交接更新至 v2026.12.10.1
-8ea33f4 chore(release): v2026.12.10.1
-6ba561d feat(finance): 个人资产管理与记账功能
+5912207 feat(habits): 回顾页与数据导出导入（批次 4）
+0f4e480 feat(habits): 管理页与习惯编辑器（批次 3）
+6c773f3 feat(habits): 新今日页与 v4 宿主接入（批次 2）
+54732d6 feat(habits): v4 领域模型与存储地基（批次 1）
+2523479 docs: 打卡模块 v4 重构方案（已确认）
+5d171eb docs: 调研主流打卡与习惯追踪产品功能
+6ba29a2 feat(habits): 自由打卡支持临时项与常用项
+5776525 chore(release): v2026.12.10.2
+67b71c4 chore: 提速开发反馈且不降低检查范围
+de76ab4 fix: 完成剩余设计型 P2（一致性、安全与启动）
+a52d228 fix: 清理剩余 P2（数据正确性、竞态与性能）
+a1b8732 fix: 修复代码逻辑审查发现的数据与流式问题
 c14b60a feat(habits): 重做为清爽卡片今日清单并新增月报
 3cd4ebb docs: 交接更新至 v2026.12.08.1
 f85a196 chore(release): v2026.12.08.1
 9c132bf feat(habits): 自定义打卡、热力图与首页今日打卡
-bc75a5a docs: 补今日概览变更记录与后续路线图
-1a2bb12 feat(workbench): 首页今日概览
-0e11c8c feat(navigation): 支持本地程序、文件夹与文件
-80f4e08 chore(release): v2026.12.07.2
-63626bc fix(notes): 看板键盘编辑与失败回写修正
-e3fc6f7 feat(notes): 看板卡片内联改分组值与拖拽换列
-6ff10e3 fix(notes): 清理四项小限制
-fb5365f feat(notes): 属性表格与看板视图，表格支持内联编辑
-2968dc7 feat(notes): 搜索语法、未链接提及与历史快照
-61ac265 feat(notes): 自定义属性、模板与日记、任务清单
-36e8687 docs: Obsidian 与 Notion 功能全景调研
-94bfc1a docs: 提交前 E2E 收敛为最相关 1 条，全量留到发版前
-8a84927 feat(notes): 拖拽图片进编辑器自动存入图片库
-896c589 chore: 删除示例插件与开发调试面板
-1742890 chore(release): v2026.12.07.1
-b8e97fd fix(media): 批量删除加确认、超 500 项分块、拆分样式文件
-e0404c4 feat(media): 图片库第一批——灯箱/文件操作/排序/批量/标签管理
-76c35a7 perf(notes): 缓存笔记读取并常驻插件 iframe
 ```
 
 ## 七、待办与优先级
@@ -217,17 +209,17 @@ e0404c4 feat(media): 图片库第一批——灯箱/文件操作/排序/批量/�
 15. **笔记数据缓存**：`notes-cache` 按 mtime+size 增量读取；保存与删除会主动失效。改动笔记磁盘格式时要同步检查缓存失效路径。
 16. **属性原子更新**：表格/看板内联编辑统一走 `notes.setProperty`（宿主原子更新单个属性），不要在 UI 读整篇再写回，否则会覆盖并发改动。
 17. **看板拖拽**：`dataTransfer` 优先于组件状态，避免 dragstart 状态尚未提交时丢事件；编辑中卡片禁用拖拽。
-18. **打卡项内置**：新增/修改打卡项改 `apps/desktop-host/src/habits-presets.ts`，`since` 设为上线日；界面没有自助新增。月报总览只统计每日/指定星期项，周频率按项单独计算；`WORKBENCH_HABITS_E2E=1` 仅用于 E2E 注入测试项。
+18. **打卡 v4**：数据在 `data/habits-store/data.json`（version 4），习惯通过界面管理，模板定义在 `apps/habits-ui/src/v4-templates.ts`；旧 v3 自动迁移并写 `data.v3.backup.*.json`，导入前写 `data.backup.*.json`。新增 RPC 要同步 `bundles/habits/workbench.patch.yml` 与 `apps/desktop-host/src/index.ts`。月报总览与年度热力图只统计每日/指定星期项，周频率按项单独计算；`WORKBENCH_HABITS_E2E=1` 仅用于 E2E 注入测试项。
 19. **财务 SQLite**：数据在 `data/finance-store/finance.db`，迁移在 `finance-schema.ts`；打开后启用 WAL 与 `foreign_keys`。金额一律整数「分」，信用卡/贷款在宿主统一存负数。运行中不要直接复制 WAL 库备份，关闭应用后复制 `profile/`，或后续用 `VACUUM INTO`。
 20. **AI 密钥、网络与对话**：API Key 用主进程 `safeStorage` 加密存 `userData/ai/key.bin`（宿主子进程用不了 safeStorage）；模型配置存 `data/ai-core/config.json`；会话存 `data/ai-core/sessions/<id>.jsonl`。连通测试与对话都走主进程（`LOCAL_AI_METHODS` / `LOCAL_AI_CHAT_METHODS`），流式事件经 `workbench:ai:stream` 推送，不改 CSP。新增的 `ai` bundle 不会自动进入旧 profile，需在设置页启用并重启。
 
 ## 九、接手检查清单
 
 - [ ] `pnpm install` 成功
-- [ ] `pnpm dev` 能打开窗口，侧边栏有笔记/图片/视频/导航/打卡/财务
+- [ ] `pnpm dev` 能打开窗口，侧边栏有笔记/媒体/导航/打卡/财务
 - [ ] `pnpm typecheck:host && pnpm typecheck:web && pnpm lint && pnpm test --run` 通过
 - [ ] `pnpm build` 后跑相关 E2E 通过（发版前全量）
-- [ ] 阅读 `docs/specs/2026-12-06-workbench-architecture.md`、`2026-12-06-notes-plugin.md`、`2026-12-06-media-library.md`、`2026-12-07-storage.md`、`2026-12-10-habits-redesign.md`、`2026-12-10-finance.md`
+- [ ] 阅读 `docs/specs/2026-12-06-workbench-architecture.md`、`2026-12-06-notes-plugin.md`、`2026-12-06-media-library.md`、`2026-12-07-storage.md`、`2026-12-10-finance.md`；打卡看 `docs/design/2026-12-10-habits-rewrite-plan.md`
 - [ ] 笔记功能看 `docs/specs/2026-12-07-notes-batch1..4.md` 与 `docs/research/2026-12-07-obsidian-notion-features.md`
 - [ ] 打卡与财务看 `docs/research/2026-12-07-habit-checkin.md`、`docs/research/2026-12-10-personal-finance-bookkeeping.md`
 - [ ] 旧 profile 升级后，在设置页启用 `habits`、`finance` 与 `ai` 功能包并重启
