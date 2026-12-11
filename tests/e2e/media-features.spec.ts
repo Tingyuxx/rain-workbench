@@ -21,9 +21,10 @@ test('media features: sort, lightbox, batch tag, tag manager and batch delete', 
     window.setDefaultTimeout(15_000);
     await window.waitForTimeout(600);
 
-    await window.getByTestId('nav-plugin-media-images').click();
+    await window.getByTestId('nav-plugin-media-ui').click();
     const plugin = window.frameLocator('iframe.plugin-frame');
     await expect(plugin.getByTestId('media-library')).toBeVisible();
+    await plugin.getByTestId('media-tab-images').click();
 
     await plugin.getByTestId('media-import').setInputFiles([
       {

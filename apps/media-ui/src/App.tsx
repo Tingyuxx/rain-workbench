@@ -11,6 +11,7 @@ import { BatchBar } from './BatchBar';
 import { Lightbox } from './Lightbox';
 import { MediaDetail } from './MediaDetail';
 import { MediaGrid } from './MediaGrid';
+import { MediaTabs } from './MediaTabs';
 import { MediaToolbar } from './MediaToolbar';
 import { invoke } from './rpc';
 import { TagManager } from './TagManager';
@@ -20,11 +21,9 @@ import { splitIntoChunks } from './media-chunks';
 import { errorMessage } from './media-utils';
 import type { MediaAsset, MediaKind } from './types';
 
-const kind: MediaKind =
-  import.meta.env.MODE === 'video' ? 'video' : 'image';
-const isVideo = kind === 'video';
-
 export default function App() {
+  const [kind, setKind] = useState<MediaKind>('image');
+  const isVideo = kind === 'video';
   const [assets, setAssets] = useState<MediaAsset[]>([]);
   const [tagOptions, setTagOptions] = useState<string[]>([]);
   const [query, setQuery] = useState('');
@@ -43,6 +42,7 @@ export default function App() {
   const [tagManagerOpen, setTagManagerOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const loadSeqRef = useRef(0);
+  const tagsSeqRef = useRef(0);
 
   const sortedAssets = useMemo(() => sortAssets(assets, sort), [assets, sort]);
 
@@ -57,10 +57,13 @@ export default function App() {
   }, [sortedAssets]);
 
   const loadTags = useCallback(async () => {
+    const seq = ++tagsSeqRef.current;
     try {
       const result = await invoke<{
         tags: Array<{ tag: string; count: number }>;
       }>('media.tags', { action: 'summary', kind });
+      // 快速切标签时只采纳当前类型的结果
+      if (seq !== tagsSeqRef.current) return;
       setTagOptions(
         (result?.tags ?? [])
           .map((item) => item.tag)
@@ -69,7 +72,7 @@ export default function App() {
     } catch {
       // 标签加载失败不影响主列表
     }
-  }, []);
+  }, [kind]);
 
   const loadAssets = useCallback(async () => {
     const seq = ++loadSeqRef.current;
@@ -90,7 +93,7 @@ export default function App() {
       if (seq !== loadSeqRef.current) return;
       setError(errorMessage(loadError));
     }
-  }, [query, tagFilter, favoriteOnly]);
+  }, [kind, query, tagFilter, favoriteOnly]);
 
   useEffect(() => {
     void loadTags();
@@ -100,6 +103,25 @@ export default function App() {
     const timer = setTimeout(() => void loadAssets(), 200);
     return () => clearTimeout(timer);
   }, [loadAssets]);
+
+  function changeKind(next: MediaKind): void {
+    if (next === kind) return;
+    // 让在途的旧库请求失效，避免切标签后闪现另一类内容
+    loadSeqRef.current += 1;
+    setKind(next);
+    setAssets([]);
+    setSelected(null);
+    setLightboxId(null);
+    setTagManagerOpen(false);
+    setSelectionMode(false);
+    setSelectedIds(new Set());
+    setTagOptions([]);
+    setQuery('');
+    setTagFilter('');
+    setFavoriteOnly(false);
+    setError('');
+    setStatus('正在加载…');
+  }
 
   async function importFiles(files: File[]): Promise<void> {
     setImporting(true);
@@ -229,7 +251,9 @@ export default function App() {
 
   return (
     <div
-      className={`media-app${dragging ? ' dragging' : ''}`}
+      className={`media-app${dragging ? ' dragging' : ''}${
+        isVideo ? ' video-mode' : ''
+      }`}
       data-testid="media-library"
       onDragOver={(event) => {
         event.preventDefault();
@@ -238,6 +262,7 @@ export default function App() {
       onDragLeave={() => setDragging(false)}
       onDrop={onDrop}
     >
+      <MediaTabs kind={kind} onChange={changeKind} />
       <MediaToolbar
         isVideo={isVideo}
         status={status}

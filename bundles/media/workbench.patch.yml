@@ -1,29 +1,11 @@
 - insert:
     - id: media-store
       name: "@workbench/plugin-media-store"
-    - id: media-images
-      name: "@workbench/plugin-media-images"
+    - id: media-ui
+      name: "@workbench/plugin-media-ui"
       ui:
         entry: index.html
-        title: 图片
-        slot: sidebar
-        methods:
-          - media.import
-          - media.list
-          - media.search
-          - media.update
-          - media.usage
-          - media.delete
-          - media.batch
-          - media.tags
-          - media.reveal
-          - media.copyPath
-          - media.open
-    - id: media-videos
-      name: "@workbench/plugin-media-videos"
-      ui:
-        entry: index.html
-        title: 视频
+        title: 媒体
         slot: sidebar
         methods:
           - media.import

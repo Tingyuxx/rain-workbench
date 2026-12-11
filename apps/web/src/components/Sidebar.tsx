@@ -2,7 +2,6 @@ import {
   Bot,
   CalendarCheck,
   CircleCheck,
-  Clapperboard,
   Compass,
   Download,
   Home,
@@ -27,8 +26,7 @@ import type { PluginInfo, Tab } from '../types';
 
 const PLUGIN_NAV_ICONS: Record<string, LucideIcon> = {
   'notes-ui': NotebookText,
-  'media-images': ImageIcon,
-  'media-videos': Clapperboard,
+  'media-ui': ImageIcon,
   'navigation-ui': Compass,
   'habits-ui': CalendarCheck,
   'finance-ui': Wallet,
@@ -37,8 +35,7 @@ const PLUGIN_NAV_ICONS: Record<string, LucideIcon> = {
 // 侧边栏入口的固定顺序，避免受 bundle 目录名字母序影响
 const PLUGIN_NAV_ORDER = [
   'notes-ui',
-  'media-images',
-  'media-videos',
+  'media-ui',
   'navigation-ui',
   'habits-ui',
   'finance-ui',

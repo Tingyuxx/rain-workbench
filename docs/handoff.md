@@ -47,7 +47,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `apps/shared-ui/src/` | 插件 UI 共享：iframe RPC、弹层行为 hook、基础样式 |
 | `packages/` | kernel、app-boot、ipc、storage、shared 等基础设施 |
 | `bundles/notes/` | 笔记功能包：`notes-store` + `notes-ui`（RPC 白名单在 `workbench.patch.yml`） |
-| `bundles/media/` | 媒体功能包：`media-store` + 图片/视频 UI |
+| `bundles/media/` | 媒体功能包：`media-store` + 单个「媒体」UI（页内图片/视频标签） |
 | `bundles/navigation/` | 导航功能包：`nav-store` + `navigation-ui` |
 | `bundles/habits/` | 打卡功能包：`habits-store` + `habits-ui` |
 | `apps/desktop-host/src/habits-*.ts` | 打卡后端：`types`（模型）、`presets`（内置项）、`store`（只存记录）、`stats`（今日视图/连续）、`month`（月报）、`plugin`（路由） |

@@ -238,13 +238,7 @@ export function TodayOverview({
             {media.map((asset) => (
               <li key={asset.id}>
                 <button
-                  onClick={() =>
-                    onOpenPlugin(
-                      asset.kind === 'video'
-                        ? 'media-videos'
-                        : 'media-images',
-                    )
-                  }
+                  onClick={() => onOpenPlugin('media-ui')}
                 >
                   <span className="today-site">
                     {asset.kind === 'video' ? (
@@ -261,7 +255,7 @@ export function TodayOverview({
         )}
         <button
           className="today-more"
-          onClick={() => onOpenPlugin('media-images')}
+          onClick={() => onOpenPlugin('media-ui')}
         >
           <ImageIcon size={13} />
           打开媒体库

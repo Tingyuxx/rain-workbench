@@ -23,9 +23,10 @@ test('notes: insert image and video from media library', async () => {
     await window.waitForTimeout(600);
 
     // 先往图片库和视频库各放一个素材
-    await window.getByTestId('nav-plugin-media-images').click();
+    await window.getByTestId('nav-plugin-media-ui').click();
     let plugin = window.frameLocator('iframe.plugin-frame');
     await expect(plugin.getByTestId('media-library')).toBeVisible();
+    await plugin.getByTestId('media-tab-images').click();
     await plugin.getByTestId('media-import').setInputFiles({
       name: 'note-image.png',
       mimeType: 'image/png',
@@ -33,8 +34,7 @@ test('notes: insert image and video from media library', async () => {
     });
     await expect(plugin.locator('[data-testid^="media-card-"]')).toHaveCount(1);
 
-    await window.getByTestId('nav-plugin-media-videos').click();
-    plugin = window.frameLocator('iframe.plugin-frame');
+    await plugin.getByTestId('media-tab-videos').click();
     await expect(plugin.getByTestId('media-library')).toBeVisible();
     await plugin
       .getByTestId('media-import')
@@ -214,8 +214,9 @@ test('notes: dropping an image imports it into the image library', async () => {
       .toContain('workbench-media://asset/images/');
 
     // 拖拽的图片已经进入媒体库
-    await window.getByTestId('nav-plugin-media-images').click();
+    await window.getByTestId('nav-plugin-media-ui').click();
     const mediaPlugin = window.frameLocator('iframe.plugin-frame');
+    await mediaPlugin.getByTestId('media-tab-images').click();
     await expect(
       mediaPlugin.locator('[data-testid^="media-card-"]'),
     ).toHaveCount(1);

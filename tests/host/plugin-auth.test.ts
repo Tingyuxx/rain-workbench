@@ -8,7 +8,7 @@ const references = {
   'nav-store': ['navigation'],
   'navigation-ui': ['navigation'],
   'media-store': ['media'],
-  'media-images': ['media'],
+  'media-ui': ['media'],
   'notes-store': ['notes'],
   'notes-ui': ['notes'],
   'fake-ui': ['user'],
@@ -78,7 +78,7 @@ describe('plugin ui authorization', () => {
     ).toEqual([]);
     expect(
       filterUiMethods({
-        uiId: 'media-images',
+        uiId: 'media-ui',
         methods: ['finance.state'],
         references,
         methodOwner: owner,
@@ -96,7 +96,7 @@ describe('local path guard', () => {
     expect(isAllowedRequestOrigin(null, { isPackaged: true })).toBe(true);
     expect(isAllowedRequestOrigin('null', { isPackaged: true })).toBe(true);
     expect(
-      isAllowedRequestOrigin('workbench-plugin://media-images', {
+      isAllowedRequestOrigin('workbench-plugin://media-ui', {
         isPackaged: true,
       }),
     ).toBe(true);

@@ -18,9 +18,10 @@ test('video library: import, play, seek, range and delete', async () => {
     window.setDefaultTimeout(15_000);
     await window.waitForTimeout(600);
 
-    await window.getByTestId('nav-plugin-media-videos').click();
+    await window.getByTestId('nav-plugin-media-ui').click();
     const plugin = window.frameLocator('iframe.plugin-frame');
     await expect(plugin.getByTestId('media-library')).toBeVisible();
+    await plugin.getByTestId('media-tab-videos').click();
     await expect(plugin.getByTestId('media-empty')).toBeVisible();
 
     await plugin.getByTestId('media-import').setInputFiles(videoFixture);

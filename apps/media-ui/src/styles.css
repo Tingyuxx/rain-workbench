@@ -24,6 +24,45 @@
   pointer-events: none;
 }
 
+.media-app.dragging.video-mode::after {
+  content: '松开导入视频';
+}
+
+.media-tabs {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border, #d6d6d6);
+  border-radius: 7px;
+  background: #f1f1f1;
+}
+
+.media-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted, #5c5c5c);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.media-tab:hover {
+  color: var(--text, #1b1b1b);
+}
+
+.media-tab.active {
+  background: #fff;
+  color: var(--accent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+}
+
 .media-header {
   display: flex;
   flex-direction: column;
