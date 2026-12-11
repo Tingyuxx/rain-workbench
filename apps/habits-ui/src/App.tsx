@@ -1,9 +1,17 @@
 import { useRef, useState } from 'react';
+import { ManageView } from './ManageView';
+import type { HabitSaveDraft } from './HabitEditorDialog';
 import { ProgressRing } from './ProgressRing';
 import { TodayView } from './TodayView';
 import { invoke } from './rpc';
 import { useHabitsV4 } from './useHabitsV4';
-import type { HabitTodaySummary, QuickLogV4 } from './v4-types';
+import type {
+  HabitGroupV4,
+  HabitLogV4,
+  HabitTodaySummary,
+  HabitV4,
+  QuickLogV4,
+} from './v4-types';
 import { errorMessage, formatDateLabel } from './utils';
 
 type Tab = 'today' | 'review' | 'manage';
@@ -124,6 +132,105 @@ export default function App() {
     });
   }
 
+  async function saveHabit(draft: HabitSaveDraft): Promise<void> {
+    const previous = draft.id
+      ? state?.habits.find((habit) => habit.id === draft.id)
+      : null;
+    const saved = await invoke<HabitV4>('habits.saveHabit', draft);
+    await reload();
+    showToast(`已保存「${draft.name}」`, async () => {
+      if (previous) {
+        await invoke('habits.saveHabit', {
+          id: previous.id,
+          name: previous.name,
+          icon: previous.icon,
+          color: previous.color,
+          groupId: previous.groupId,
+          schedule: previous.schedule,
+          goal: previous.goal,
+          noteEnabled: previous.noteEnabled,
+        });
+      } else {
+        await invoke('habits.deleteHabit', { id: saved.id });
+      }
+      await reload();
+    });
+  }
+
+  async function archiveHabit(habit: HabitV4, archived: boolean): Promise<void> {
+    await invoke('habits.archiveHabit', { id: habit.id, archived });
+    await reload();
+    showToast(archived ? `已停用「${habit.name}」` : `已恢复「${habit.name}」`, async () => {
+      await invoke('habits.archiveHabit', { id: habit.id, archived: !archived });
+      await reload();
+    });
+  }
+
+  async function deleteHabit(habit: HabitV4): Promise<void> {
+    const removed = await invoke<{ logs: HabitLogV4[] }>('habits.deleteHabit', {
+      id: habit.id,
+    });
+    await reload();
+    showToast(`已删除「${habit.name}」`, async () => {
+      await invoke('habits.saveHabit', {
+        id: habit.id,
+        name: habit.name,
+        icon: habit.icon,
+        color: habit.color,
+        groupId: habit.groupId,
+        schedule: habit.schedule,
+        goal: habit.goal,
+        noteEnabled: habit.noteEnabled,
+      });
+      for (const log of removed.logs) {
+        await invoke('habits.saveLog', {
+          habitId: log.habitId,
+          date: log.date,
+          value: log.value,
+          note: log.note,
+          skipped: log.skipped,
+        });
+      }
+      if (habit.archivedAt) {
+        await invoke('habits.archiveHabit', { id: habit.id, archived: true });
+      }
+      await reload();
+    });
+  }
+
+  async function saveGroup(input: { id?: string; name: string }): Promise<void> {
+    await invoke('habits.saveGroup', input);
+    await reload();
+  }
+
+  async function deleteGroup(group: HabitGroupV4): Promise<void> {
+    const removed = await invoke<{ habits: HabitV4[] }>('habits.deleteGroup', {
+      id: group.id,
+    });
+    await reload();
+    showToast(`已删除分组「${group.name}」`, async () => {
+      await invoke('habits.saveGroup', { id: group.id, name: group.name });
+      for (const habit of removed.habits) {
+        await invoke('habits.saveHabit', {
+          id: habit.id,
+          name: habit.name,
+          icon: habit.icon,
+          color: habit.color,
+          groupId: habit.groupId,
+          schedule: habit.schedule,
+          goal: habit.goal,
+          noteEnabled: habit.noteEnabled,
+        });
+      }
+      await reload();
+    });
+  }
+
+  async function reorderHabits(ids: string[]): Promise<void> {
+    await invoke('habits.reorderHabits', { ids });
+    await reload();
+  }
+
   const visibleHabits = state?.habits.filter((habit) => !habit.archivedAt) ?? [];
   const due = visibleHabits.filter((habit) => habit.todayDue);
   const done = due.filter((habit) => habit.todayDone || habit.todaySkipped);
@@ -187,14 +294,21 @@ export default function App() {
               onQuickRemove={removeQuick}
             />
           )
+        ) : tab === 'manage' && state ? (
+          <ManageView
+            habits={state.habits}
+            groups={state.groups}
+            onSaveHabit={saveHabit}
+            onArchive={archiveHabit}
+            onDelete={deleteHabit}
+            onSaveGroup={saveGroup}
+            onDeleteGroup={deleteGroup}
+            onReorder={reorderHabits}
+          />
         ) : (
-          <div className="hv-placeholder" data-testid={`habits-${tab}-placeholder`}>
-            <strong>{tab === 'review' ? '回顾' : '管理'}</strong>
-            <p>
-              {tab === 'review'
-                ? '月历、年度热力图与统计将在批次 4 完成。'
-                : '习惯编辑、分组、模板与排序将在批次 3 完成。'}
-            </p>
+          <div className="hv-placeholder" data-testid="habits-review-placeholder">
+            <strong>回顾</strong>
+            <p>月历、年度热力图与统计将在批次 4 完成。</p>
           </div>
         )}
       </main>

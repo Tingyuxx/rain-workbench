@@ -167,23 +167,25 @@ export class HabitsV4Store {
     const today = logicalTodayKey(new Date(), data.settings.dayStartHour);
 
     if (input.id) {
-      const existing = this.ensureHabit(input.id);
-      existing.name = name;
-      existing.icon = input.icon ?? existing.icon;
-      existing.color = input.color ?? existing.color;
-      existing.groupId =
-        input.groupId === undefined ? existing.groupId : input.groupId;
-      existing.schedule = input.schedule;
-      existing.goal = input.goal;
-      if (input.noteEnabled !== undefined) {
-        existing.noteEnabled = input.noteEnabled;
+      const existing = data.habits.find((item) => item.id === input.id);
+      if (existing) {
+        existing.name = name;
+        existing.icon = input.icon ?? existing.icon;
+        existing.color = input.color ?? existing.color;
+        existing.groupId =
+          input.groupId === undefined ? existing.groupId : input.groupId;
+        existing.schedule = input.schedule;
+        existing.goal = input.goal;
+        if (input.noteEnabled !== undefined) {
+          existing.noteEnabled = input.noteEnabled;
+        }
+        await this.persist();
+        return structuredClone(existing);
       }
-      await this.persist();
-      return structuredClone(existing);
     }
 
     const habit: HabitV4 = {
-      id: `habit-${randomUUID()}`,
+      id: input.id ?? `habit-${randomUUID()}`,
       name,
       icon: input.icon ?? 'circle',
       color: input.color ?? '#3f7d95',
@@ -211,12 +213,16 @@ export class HabitsV4Store {
     return structuredClone(habit);
   }
 
-  async deleteHabit(id: string): Promise<void> {
+  async deleteHabit(
+    id: string,
+  ): Promise<{ habit: HabitV4; logs: HabitLogV4[] }> {
     const data = this.load();
-    this.ensureHabit(id);
+    const habit = this.ensureHabit(id);
+    const logs = data.logs.filter((log) => log.habitId === id);
     data.habits = data.habits.filter((item) => item.id !== id);
     data.logs = data.logs.filter((log) => log.habitId !== id);
     await this.persist();
+    return { habit: structuredClone(habit), logs: structuredClone(logs) };
   }
 
   async reorderHabits(ids: string[]): Promise<void> {
@@ -241,13 +247,14 @@ export class HabitsV4Store {
     const name = normalizeName(input.name);
     if (input.id) {
       const group = data.groups.find((item) => item.id === input.id);
-      if (!group) throw new Error('分组不存在');
-      group.name = name;
-      await this.persist();
-      return { ...group };
+      if (group) {
+        group.name = name;
+        await this.persist();
+        return { ...group };
+      }
     }
     const group: HabitGroupV4 = {
-      id: `group-${randomUUID()}`,
+      id: input.id ?? `group-${randomUUID()}`,
       name,
       sort: data.groups.reduce((max, item) => Math.max(max, item.sort + 1), 0),
     };
@@ -256,13 +263,21 @@ export class HabitsV4Store {
     return { ...group };
   }
 
-  async deleteGroup(id: string): Promise<void> {
+  async deleteGroup(
+    id: string,
+  ): Promise<{ group: HabitGroupV4; habits: HabitV4[] }> {
     const data = this.load();
+    const group = data.groups.find((item) => item.id === id);
+    if (!group) throw new Error('分组不存在');
+    const habits = structuredClone(
+      data.habits.filter((habit) => habit.groupId === id),
+    );
     data.groups = data.groups.filter((item) => item.id !== id);
     for (const habit of data.habits) {
       if (habit.groupId === id) habit.groupId = null;
     }
     await this.persist();
+    return { group: { ...group }, habits };
   }
 
   async saveLog(input: SaveLogInput): Promise<HabitLogV4> {

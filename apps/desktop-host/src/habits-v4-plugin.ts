@@ -138,10 +138,9 @@ export async function habitsV4Plugin(
   config.register('habits.saveHabit', (params) =>
     store.saveHabit(habitSaveSchema.parse(params)),
   );
-  config.register('habits.deleteHabit', async (params) => {
-    await store.deleteHabit(habitIdSchema.parse(params).id);
-    return { ok: true };
-  });
+  config.register('habits.deleteHabit', (params) =>
+    store.deleteHabit(habitIdSchema.parse(params).id),
+  );
   config.register('habits.archiveHabit', (params) => {
     const input = archiveSchema.parse(params);
     return store.archiveHabit(input.id, input.archived);
@@ -154,10 +153,9 @@ export async function habitsV4Plugin(
   config.register('habits.saveGroup', (params) =>
     store.saveGroup(groupSchema.parse(params)),
   );
-  config.register('habits.deleteGroup', async (params) => {
-    await store.deleteGroup(habitIdSchema.parse(params).id);
-    return { ok: true };
-  });
+  config.register('habits.deleteGroup', (params) =>
+    store.deleteGroup(habitIdSchema.parse(params).id),
+  );
 
   config.register('habits.saveLog', (params) =>
     store.saveLog(logSchema.parse(params)),

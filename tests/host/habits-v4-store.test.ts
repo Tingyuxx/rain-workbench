@@ -171,4 +171,52 @@ describe('habits v4 store', () => {
     await store.deleteGroup(group.id);
     expect((await store.state()).habits[0].groupId).toBeNull();
   });
+
+  it('restores deleted habits, logs and group membership by id', async () => {
+    const group = await store.saveGroup({ name: '训练' });
+    const habit = await store.saveHabit({
+      name: '拉伸',
+      schedule: { type: 'daily' },
+      goal: { type: 'duration', minutes: 15 },
+      groupId: group.id,
+    });
+    await store.saveLog({ habitId: habit.id, date: today(), value: 15 });
+    const removedHabit = await store.deleteHabit(habit.id);
+    expect((await store.state()).logs).toHaveLength(0);
+
+    const { habit: snapshot } = removedHabit;
+    await store.saveHabit({
+      id: snapshot.id,
+      name: snapshot.name,
+      icon: snapshot.icon,
+      color: snapshot.color,
+      groupId: snapshot.groupId,
+      schedule: snapshot.schedule,
+      goal: snapshot.goal,
+      noteEnabled: snapshot.noteEnabled,
+    });
+    for (const log of removedHabit.logs) await store.saveLog(log);
+    let state = await store.state();
+    expect(state.habits[0].id).toBe(habit.id);
+    expect(state.logs).toHaveLength(1);
+
+    const removedGroup = await store.deleteGroup(group.id);
+    expect((await store.state()).habits[0].groupId).toBeNull();
+    await store.saveGroup({ id: group.id, name: '训练' });
+    for (const member of removedGroup.habits) {
+      await store.saveHabit({
+        id: member.id,
+        name: member.name,
+        icon: member.icon,
+        color: member.color,
+        groupId: member.groupId,
+        schedule: member.schedule,
+        goal: member.goal,
+        noteEnabled: member.noteEnabled,
+      });
+    }
+    state = await store.state();
+    expect(state.groups[0].id).toBe(group.id);
+    expect(state.habits[0].groupId).toBe(group.id);
+  });
 });
