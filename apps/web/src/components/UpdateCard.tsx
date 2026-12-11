@@ -60,7 +60,7 @@ export function UpdateCard({
         </StatusPill>
         {update?.preferences.lastCheckedAt && (
           <span className="muted" data-testid="update-last-check">
-            上次检查 {formatUpdateTime(update.preferences.lastCheckedAt)}
+            上次成功检查 {formatUpdateTime(update.preferences.lastCheckedAt)}
           </span>
         )}
       </div>
