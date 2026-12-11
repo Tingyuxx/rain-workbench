@@ -5,6 +5,7 @@ export function PluginFrame({ plugin }: { plugin: PluginInfo }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const nonceRef = useRef<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [frameSrc, setFrameSrc] = useState<string | null>(null);
   if (!nonceRef.current) {
     nonceRef.current = crypto.randomUUID();
   }
@@ -70,7 +71,10 @@ export function PluginFrame({ plugin }: { plugin: PluginInfo }) {
       );
     };
 
+    // 先挂上消息监听再让 iframe 开始加载，避免插件启动即发的请求被漏收
     window.addEventListener('message', onMessage);
+    setLoaded(false);
+    setFrameSrc(`${origin}/${ui.entry}?nonce=${nonce}`);
     return () => window.removeEventListener('message', onMessage);
   }, [plugin.id, plugin.ui?.entry]);
 
@@ -86,10 +90,13 @@ export function PluginFrame({ plugin }: { plugin: PluginInfo }) {
       <iframe
         ref={iframeRef}
         className="plugin-frame"
-        src={`workbench-plugin://${plugin.id}/${plugin.ui.entry}?nonce=${nonceRef.current}`}
+        src={frameSrc ?? undefined}
         title={plugin.ui.title ?? plugin.id}
         sandbox="allow-scripts allow-same-origin"
-        onLoad={() => setLoaded(true)}
+        onLoad={() => {
+          // 忽略初始 about:blank 的 load 事件
+          if (frameSrc) setLoaded(true);
+        }}
       />
     </div>
   );

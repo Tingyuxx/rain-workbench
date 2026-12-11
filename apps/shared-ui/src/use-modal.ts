@@ -48,7 +48,11 @@ export function useModalProps(
       }
       const first = items[0];
       const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if (!node.contains(document.activeElement)) {
+        // 焦点在弹窗外（例如首个元素被禁用）时拉回弹窗
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {

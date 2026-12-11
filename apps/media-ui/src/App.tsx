@@ -33,6 +33,7 @@ export default function App() {
   const [status, setStatus] = useState('正在加载…');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [importing, setImporting] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [sort, setSort] = useState<SortKey>('created-desc');
@@ -78,6 +79,7 @@ export default function App() {
   const loadAssets = useCallback(async () => {
     const seq = ++loadSeqRef.current;
     setLoading(true);
+    setLoadError('');
     try {
       const result = await invoke<{ assets: MediaAsset[] }>('media.search', {
         kind,
@@ -90,10 +92,9 @@ export default function App() {
       const list = result?.assets ?? [];
       setAssets(list);
       setStatus(`共 ${list.length} ${isVideo ? '段视频' : '张图片'}`);
-      setError('');
-    } catch (loadError) {
+    } catch (loadErr) {
       if (seq !== loadSeqRef.current) return;
-      setError(errorMessage(loadError));
+      setLoadError(errorMessage(loadErr));
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
     }
@@ -124,6 +125,8 @@ export default function App() {
     setTagFilter('');
     setFavoriteOnly(false);
     setError('');
+    setLoadError('');
+    setLoading(true);
     setStatus('正在加载…');
   }
 
@@ -291,7 +294,9 @@ export default function App() {
         fileInputRef={fileInputRef}
       />
 
-      {error && <p className="media-error">{error}</p>}
+      {(error || loadError) && (
+        <p className="media-error">{error || loadError}</p>
+      )}
 
       {selectionMode && (
         <BatchBar
@@ -316,7 +321,7 @@ export default function App() {
           <div className="media-empty" data-testid="media-loading">
             <p>正在加载…</p>
           </div>
-        ) : error ? (
+        ) : loadError ? (
           <div className="media-empty" data-testid="media-load-error">
             <p>加载失败，请重试</p>
             <button className="media-primary" onClick={() => void loadAssets()}>

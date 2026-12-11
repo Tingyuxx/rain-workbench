@@ -73,7 +73,9 @@ export function NotesOverlays({
   useEffect(() => {
     if (!mediaPreview) return;
     function onKey(event: KeyboardEvent): void {
-      if (event.key === 'Escape') onCloseMediaPreview();
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        onCloseMediaPreview();
+      }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
