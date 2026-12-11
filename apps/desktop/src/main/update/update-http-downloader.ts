@@ -144,7 +144,10 @@ export class HttpUpdateDownloader implements UpdateDownloaderLike {
     this.slowSince = null;
     this.slowReconnects = 0;
     if (descriptor) {
-      void fs.rm(this.partPath(descriptor.fileName), { force: true }).catch(() => {});
+      // 等写入流关闭后再删，避免 Windows 上句柄占用导致残留
+      void this.streamClosed
+        .then(() => fs.rm(this.partPath(descriptor.fileName), { force: true }))
+        .catch(() => {});
     }
   }
 

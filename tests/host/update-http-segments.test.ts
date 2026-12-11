@@ -262,11 +262,16 @@ describe('SegmentedHttpDownloader', () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 40));
     downloader.cancel();
-    await new Promise((resolve) => setTimeout(resolve, 60));
 
-    const leftovers = (await fs.readdir(cacheDir)).filter((name) =>
-      name.includes('.part'),
-    );
+    // 取消后的清理是异步的（要等写入流关闭），轮询等待而不是固定睡眠
+    let leftovers: string[] = [];
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      leftovers = (await fs.readdir(cacheDir)).filter((name) =>
+        name.includes('.part'),
+      );
+      if (leftovers.length === 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
     expect(leftovers).toEqual([]);
   });
 });

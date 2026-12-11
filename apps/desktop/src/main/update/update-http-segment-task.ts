@@ -58,7 +58,10 @@ export class SegmentTask {
 
   cancel(): void {
     this.pause();
-    void fs.rm(this.partPath, { force: true }).catch(() => {});
+    // Windows 上文件句柄未关闭时删除会失败，等写入流真正关闭再清理
+    void this.streamClosed
+      .then(() => fs.rm(this.partPath, { force: true }))
+      .catch(() => {});
   }
 
   /** 暂停后等待写入流真正关闭，避免继续时按未落盘的偏移续传。 */

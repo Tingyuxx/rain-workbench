@@ -283,9 +283,19 @@ describe('HttpUpdateDownloader', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 30));
     downloader.cancel();
-    await new Promise((resolve) => setTimeout(resolve, 40));
 
-    await expect(fs.access(path.join(cacheDir, 'Setup.exe.part'))).rejects.toThrow();
+    // 取消后的清理是异步的（要等写入流关闭），轮询等待而不是固定睡眠
+    let removed = false;
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      try {
+        await fs.access(path.join(cacheDir, 'Setup.exe.part'));
+      } catch {
+        removed = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(removed).toBe(true);
   });
 
   it('rejects a checksum mismatch and removes the partial file', async () => {
