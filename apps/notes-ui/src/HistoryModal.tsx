@@ -94,7 +94,11 @@ export function HistoryModal({
       <div className="notes-modal-box wide">
         <div className="notes-modal-head">
           <strong>历史快照</strong>
-          <button data-testid="notes-history-close" onClick={onClose}>
+          <button
+            data-testid="notes-history-close"
+            aria-label="关闭"
+            onClick={onClose}
+          >
             ×
           </button>
         </div>

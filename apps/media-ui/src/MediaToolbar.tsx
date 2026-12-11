@@ -99,6 +99,7 @@ export function MediaToolbar({
           className={`media-favorite-filter${favoriteOnly ? ' active' : ''}`}
           data-testid="media-favorite-filter"
           title="只看收藏"
+          aria-label="只看收藏"
           onClick={onToggleFavorite}
         >
           <Star size={15} />
@@ -107,6 +108,7 @@ export function MediaToolbar({
           className={`media-favorite-filter${selectionMode ? ' active' : ''}`}
           data-testid="media-select-toggle"
           title="批量选择"
+          aria-label="批量选择"
           onClick={onToggleSelection}
         >
           <ListChecks size={15} />
@@ -115,6 +117,7 @@ export function MediaToolbar({
           className="media-refresh"
           data-testid="media-tags-manage"
           title="标签管理"
+          aria-label="标签管理"
           onClick={onManageTags}
         >
           <Tags size={15} />
@@ -123,6 +126,7 @@ export function MediaToolbar({
           className="media-refresh"
           data-testid="media-refresh"
           title="刷新"
+          aria-label="刷新"
           onClick={onRefresh}
         >
           <RefreshCw size={15} />

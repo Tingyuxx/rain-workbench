@@ -158,7 +158,11 @@ export function LinkDialog({
       <div className="nav-dialog-box">
         <header className="nav-dialog-head">
           <strong>{link ? '编辑站点' : '新增站点'}</strong>
-          <button data-testid="nav-link-dialog-close" onClick={onClose}>
+          <button
+            data-testid="nav-link-dialog-close"
+            aria-label="关闭"
+            onClick={onClose}
+          >
             ×
           </button>
         </header>

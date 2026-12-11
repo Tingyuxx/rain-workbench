@@ -70,6 +70,7 @@ export function TemplateManager({
           <strong>模板管理</strong>
           <button
             data-testid="notes-template-manager-close"
+            aria-label="关闭"
             onClick={onClose}
           >
             ×

@@ -58,7 +58,7 @@ export function ValueDialog({ habit, onClose, onSave }: ValueDialogProps) {
             {habit.name}
             {unit ? ` · ${unit}` : ''}
           </strong>
-          <button onClick={onClose}>×</button>
+          <button onClick={onClose} aria-label="关闭">×</button>
         </header>
         {error && <p className="hv-error">{error}</p>}
         <label className="hv-field">

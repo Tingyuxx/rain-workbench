@@ -6,9 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { MediaPicker } from './MediaPicker';
-import { DatabaseView } from './DatabaseView';
-import { HistoryModal } from './HistoryModal';
+import { NotesOverlays } from './NotesOverlays';
 
 // 编辑器依赖较大，按需加载，避免笔记插件首屏解析整块编辑器代码
 const NoteEditor = lazy(async () => {
@@ -20,8 +18,6 @@ import { NotesSidebar } from './NotesSidebar';
 import { OutlinePanel } from './OutlinePanel';
 import { NotesToolbar } from './NotesToolbar';
 import { PropertiesPanel } from './PropertiesPanel';
-import { TemplateManager } from './TemplateManager';
-import { TemplatePicker } from './TemplatePicker';
 import { invoke } from './rpc';
 import { applyTemplate, errorMessage, todayTitle } from './notes-utils';
 import { useNotesList } from './useNotesList';
@@ -345,85 +341,36 @@ export default function App() {
         )}
       </section>
 
-      {session.pickerOpen && (
-        <MediaPicker
-          onClose={() => session.setPickerOpen(false)}
-          onInsert={session.insertMedia}
-        />
-      )}
-
-      {templatePickerOpen && (
-        <TemplatePicker
-          templates={templates.templates}
-          onChoose={(template) => void createFromTemplate(template)}
-          onClose={() => setTemplatePickerOpen(false)}
-        />
-      )}
-
-      {templateManagerOpen && (
-        <TemplateManager
-          templates={templates.templates}
-          error={templates.error}
-          onSave={templates.save}
-          onDelete={templates.remove}
-          onClose={() => setTemplateManagerOpen(false)}
-        />
-      )}
-
-      {databaseOpen && (
-        <DatabaseView
-          notes={list.allNotes}
-          busyNoteId={viewBusyId}
-          onOpenNote={(id) => {
-            setDatabaseOpen(false);
-            void session.selectNote(id);
-          }}
-          onEditProperty={(noteId, key, value) =>
-            updateNoteProperty(noteId, key, value)
-          }
-          onRefresh={() => void list.refreshList()}
-          onClose={() => setDatabaseOpen(false)}
-        />
-      )}
-
-      {historyOpen && session.activeNote && (
-        <HistoryModal
-          noteId={session.activeNote.id}
-          onRestore={restoreHistory}
-          onClose={() => setHistoryOpen(false)}
-        />
-      )}
-
-      {session.mediaPreview && (
-        <div
-          className="notes-media-preview"
-          data-testid="notes-media-preview"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) {
-              session.setMediaPreview(null);
-            }
-          }}
-        >
-          <div className="notes-media-preview-box">
-            <div className="notes-media-preview-head">
-              <strong>{session.mediaPreview.title}</strong>
-              <button
-                data-testid="notes-media-preview-close"
-                onClick={() => session.setMediaPreview(null)}
-              >
-                ×
-              </button>
-            </div>
-            <video
-              data-testid="notes-media-preview-video"
-              src={session.mediaPreview.url}
-              controls
-              autoPlay
-              preload="metadata"
-            />
-          </div>
-        </div>
-      )}
+      <NotesOverlays
+        pickerOpen={session.pickerOpen}
+        onClosePicker={() => session.setPickerOpen(false)}
+        onInsertMedia={session.insertMedia}
+        templatePickerOpen={templatePickerOpen}
+        templates={templates.templates}
+        onChooseTemplate={(template) => void createFromTemplate(template)}
+        onCloseTemplatePicker={() => setTemplatePickerOpen(false)}
+        templateManagerOpen={templateManagerOpen}
+        templateError={templates.error}
+        onSaveTemplate={templates.save}
+        onDeleteTemplate={templates.remove}
+        onCloseTemplateManager={() => setTemplateManagerOpen(false)}
+        databaseOpen={databaseOpen}
+        notes={list.allNotes}
+        busyNoteId={viewBusyId}
+        onOpenNote={(id) => {
+          setDatabaseOpen(false);
+          void session.selectNote(id);
+        }}
+        onEditProperty={updateNoteProperty}
+        onRefreshList={() => void list.refreshList()}
+        onCloseDatabase={() => setDatabaseOpen(false)}
+        historyOpen={historyOpen}
+        activeNoteId={session.activeNote?.id ?? null}
+        onRestoreHistory={restoreHistory}
+        onCloseHistory={() => setHistoryOpen(false)}
+        mediaPreview={session.mediaPreview}
+        onCloseMediaPreview={() => session.setMediaPreview(null)}
+      />
     </div>
   );
 }

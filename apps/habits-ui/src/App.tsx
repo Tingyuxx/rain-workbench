@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DataView } from './DataView';
 import { ManageView } from './ManageView';
 import type { HabitSaveDraft } from './HabitEditorDialog';
@@ -35,6 +35,14 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('today');
   const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    function onRejection(event: PromiseRejectionEvent): void {
+      setError(errorMessage(event.reason));
+    }
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => window.removeEventListener('unhandledrejection', onRejection);
+  }, [setError]);
 
   function showToast(message: string, undo: () => Promise<void>): void {
     if (toastTimer.current) clearTimeout(toastTimer.current);

@@ -37,7 +37,11 @@ export function GroupDialog({ group, onClose, onSaved }: GroupDialogProps) {
       <div className="nav-dialog-box">
         <header className="nav-dialog-head">
           <strong>{group ? '重命名分组' : '新增分组'}</strong>
-          <button data-testid="nav-group-dialog-close" onClick={onClose}>
+          <button
+            data-testid="nav-group-dialog-close"
+            aria-label="关闭"
+            onClick={onClose}
+          >
             ×
           </button>
         </header>

@@ -46,6 +46,7 @@ export function Lightbox({ assets, index, onClose, onNavigate }: LightboxProps) 
         className="media-lightbox-close"
         data-testid="media-lightbox-close"
         title="关闭"
+        aria-label="关闭"
         onClick={onClose}
       >
         ×
@@ -55,6 +56,7 @@ export function Lightbox({ assets, index, onClose, onNavigate }: LightboxProps) 
           className="media-lightbox-nav prev"
           data-testid="media-lightbox-prev"
           title="上一张"
+          aria-label="上一张"
           onClick={goPrev}
         >
           ‹
@@ -82,6 +84,7 @@ export function Lightbox({ assets, index, onClose, onNavigate }: LightboxProps) 
           className="media-lightbox-nav next"
           data-testid="media-lightbox-next"
           title="下一张"
+          aria-label="下一张"
           onClick={goNext}
         >
           ›

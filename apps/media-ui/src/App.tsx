@@ -31,6 +31,7 @@ export default function App() {
   const [favoriteOnly, setFavoriteOnly] = useState(false);
   const [selected, setSelected] = useState<MediaAsset | null>(null);
   const [status, setStatus] = useState('正在加载…');
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [importing, setImporting] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -76,6 +77,7 @@ export default function App() {
 
   const loadAssets = useCallback(async () => {
     const seq = ++loadSeqRef.current;
+    setLoading(true);
     try {
       const result = await invoke<{ assets: MediaAsset[] }>('media.search', {
         kind,
@@ -92,6 +94,8 @@ export default function App() {
     } catch (loadError) {
       if (seq !== loadSeqRef.current) return;
       setError(errorMessage(loadError));
+    } finally {
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [kind, query, tagFilter, favoriteOnly]);
 
@@ -308,16 +312,45 @@ export default function App() {
       )}
 
       {assets.length === 0 ? (
-        <div className="media-empty" data-testid="media-empty">
-          <p>{isVideo ? '还没有视频' : '还没有图片'}</p>
-          <button
-            className="media-primary"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {isVideo ? '导入第一段视频' : '导入第一张图片'}
-          </button>
-          <small>{isVideo ? '也可以把视频拖进窗口' : '也可以把图片拖进窗口，或粘贴截图'}</small>
-        </div>
+        loading ? (
+          <div className="media-empty" data-testid="media-loading">
+            <p>正在加载…</p>
+          </div>
+        ) : error ? (
+          <div className="media-empty" data-testid="media-load-error">
+            <p>加载失败，请重试</p>
+            <button className="media-primary" onClick={() => void loadAssets()}>
+              重试
+            </button>
+          </div>
+        ) : query.trim() || tagFilter || favoriteOnly ? (
+          <div className="media-empty" data-testid="media-no-result">
+            <p>没有匹配的内容</p>
+            <button
+              className="media-primary"
+              onClick={() => {
+                setQuery('');
+                setTagFilter('');
+                setFavoriteOnly(false);
+              }}
+            >
+              清除筛选
+            </button>
+          </div>
+        ) : (
+          <div className="media-empty" data-testid="media-empty">
+            <p>{isVideo ? '还没有视频' : '还没有图片'}</p>
+            <button
+              className="media-primary"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {isVideo ? '导入第一段视频' : '导入第一张图片'}
+            </button>
+            <small>
+              {isVideo ? '也可以把视频拖进窗口' : '也可以把图片拖进窗口，或粘贴截图'}
+            </small>
+          </div>
+        )
       ) : (
         <MediaGrid
           assets={sortedAssets}

@@ -57,7 +57,7 @@ export function GroupLayoutDialog({
       <div className="nav-dialog-box">
         <header className="nav-dialog-head">
           <strong>分组设置 · {group.name}</strong>
-          <button onClick={onClose}>×</button>
+          <button onClick={onClose} aria-label="关闭">×</button>
         </header>
 
         {error && <p className="nav-error">{error}</p>}

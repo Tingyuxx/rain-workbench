@@ -32,9 +32,11 @@ export function AiPage({ aiEnabled, onOpenSettings }: AiPageProps) {
   const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [streamText, setStreamText] = useState('');
   const [streaming, setStreaming] = useState(false);
+  const [sessionLoading, setSessionLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [input, setInput] = useState('');
   const sessionRef = useRef<string | null>(null);
+  const loadSeqRef = useRef(0);
   const ignoredSessionsRef = useRef<Set<string>>(new Set());
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -53,11 +55,14 @@ export function AiPage({ aiEnabled, onOpenSettings }: AiPageProps) {
     id: string,
     keepNotice = false,
   ): Promise<void> {
+    const seq = ++loadSeqRef.current;
+    setSessionLoading(true);
     try {
       const result = await invokeAi<{ messages: AiChatMessage[] }>(
         'ai.session',
         { id },
       );
+      if (seq !== loadSeqRef.current) return;
       if (result) {
         sessionRef.current = id;
         setSessionId(id);
@@ -67,7 +72,11 @@ export function AiPage({ aiEnabled, onOpenSettings }: AiPageProps) {
         if (!keepNotice) setNotice('');
       }
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : String(error));
+      if (seq === loadSeqRef.current) {
+        setNotice(error instanceof Error ? error.message : String(error));
+      }
+    } finally {
+      if (seq === loadSeqRef.current) setSessionLoading(false);
     }
   }
 
@@ -218,8 +227,19 @@ export function AiPage({ aiEnabled, onOpenSettings }: AiPageProps) {
           </aside>
 
           <section className="ai-chat">
-            <div className="ai-messages" ref={scrollRef} data-testid="ai-messages">
-              {messages.length === 0 && !streaming && (
+            <div
+              className="ai-messages"
+              ref={scrollRef}
+              data-testid="ai-messages"
+              role="log"
+              aria-live="polite"
+            >
+              {sessionLoading && (
+                <div className="ai-empty" data-testid="ai-session-loading">
+                  正在加载对话…
+                </div>
+              )}
+              {messages.length === 0 && !streaming && !sessionLoading && (
                 <div className="ai-empty">问点什么吧。</div>
               )}
               {messages.map((message, index) => (
@@ -263,6 +283,7 @@ export function AiPage({ aiEnabled, onOpenSettings }: AiPageProps) {
             <div className="ai-composer">
               <textarea
                 data-testid="ai-input"
+                aria-label="输入消息"
                 value={input}
                 rows={3}
                 placeholder="输入消息，Enter 发送，Shift+Enter 换行"

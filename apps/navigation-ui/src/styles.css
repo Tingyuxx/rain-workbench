@@ -194,8 +194,14 @@
   border-color: var(--danger);
 }
 
-.nav-card:hover .nav-card-actions {
+.nav-card:hover .nav-card-actions,
+.nav-card:focus-within .nav-card-actions {
   display: flex;
+}
+
+.nav-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .nav-section-empty {

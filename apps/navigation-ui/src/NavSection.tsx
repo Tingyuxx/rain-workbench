@@ -150,6 +150,16 @@ export function NavSection({
                 onLinkDrop(event, section.id, index, section.links)
               }
               onClick={() => onOpenLink(link)}
+              onKeyDown={(event) => {
+                // 卡片内编辑/删除按钮的回车不应顺带打开站点
+                if (event.target !== event.currentTarget) return;
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onOpenLink(link);
+                }
+              }}
+              role="link"
+              tabIndex={0}
               title={link.description || link.url}
             >
               <span className="nav-card-icon-wrap">

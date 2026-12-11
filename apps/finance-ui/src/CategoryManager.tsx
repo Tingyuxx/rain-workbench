@@ -68,7 +68,7 @@ export function CategoryManager({
       <div className="fin-dialog-box wide">
         <header className="fin-dialog-head">
           <strong>分类管理</strong>
-          <button onClick={onClose}>×</button>
+          <button onClick={onClose} aria-label="关闭">×</button>
         </header>
         {error && <p className="fin-error">{error}</p>}
 

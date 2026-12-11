@@ -188,7 +188,7 @@ export function HabitEditorDialog({
       <div className="hv-dialog-box hv-editor-box">
         <header className="hv-dialog-head">
           <strong>{habit ? '编辑习惯' : '新建习惯'}</strong>
-          <button onClick={onClose}>×</button>
+          <button onClick={onClose} aria-label="关闭">×</button>
         </header>
         {error && <p className="hv-error">{error}</p>}
 

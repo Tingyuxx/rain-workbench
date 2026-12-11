@@ -60,7 +60,7 @@ export function AdjustDialog({
       <div className="fin-dialog-box">
         <header className="fin-dialog-head">
           <strong>调整余额 · {account.name}</strong>
-          <button onClick={onClose}>×</button>
+          <button onClick={onClose} aria-label="关闭">×</button>
         </header>
         {error && <p className="fin-error">{error}</p>}
         <p className="fin-hint">

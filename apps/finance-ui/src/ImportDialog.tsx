@@ -215,7 +215,7 @@ export function ImportDialog({
       <div className="fin-dialog-box wide">
         <header className="fin-dialog-head">
           <strong>导入 CSV</strong>
-          <button onClick={onClose}>×</button>
+          <button onClick={onClose} aria-label="关闭">×</button>
         </header>
         {error && <p className="fin-error">{error}</p>}
 

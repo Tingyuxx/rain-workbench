@@ -43,7 +43,8 @@ test('media library: import, edit, filter and delete', async () => {
 
     await plugin.getByTestId('media-search').fill('不存在');
     await expect(cards).toHaveCount(0);
-    await expect(plugin.getByTestId('media-empty')).toBeVisible();
+    // 有筛选条件但无命中时走「无结果」态，而不是导入引导
+    await expect(plugin.getByTestId('media-no-result')).toBeVisible();
     await plugin.getByTestId('media-search').fill('pixel');
     await expect(cards).toHaveCount(1);
 
@@ -75,7 +76,8 @@ test('media library: import, edit, filter and delete', async () => {
     await plugin.getByTestId('media-delete').click();
     await plugin.getByTestId('media-delete-confirm').click();
     await expect(cards).toHaveCount(0);
-    await expect(plugin.getByTestId('media-empty')).toBeVisible();
+    // 搜索框仍有关键字，删空后应显示无结果态
+    await expect(plugin.getByTestId('media-no-result')).toBeVisible();
   } finally {
     await app.close();
   }
