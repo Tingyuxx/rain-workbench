@@ -23,6 +23,7 @@ export function QuickLogPanel({ items, onAdd, onRemove }: QuickLogPanelProps) {
   const [error, setError] = useState('');
 
   async function add(): Promise<void> {
+    if (busy) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError('请填写项目名称');

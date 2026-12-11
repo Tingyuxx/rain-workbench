@@ -160,7 +160,7 @@ export function DataView({ onImported }: DataViewProps) {
           <>
             <div className="hv-data-actions">
               <button onClick={() => void copy(csvText)}>复制 CSV</button>
-              <small>{csvText.split('\n').length - 1} 行记录</small>
+              <small>{csvText.trim().split('\n').length - 1} 行记录</small>
             </div>
             <textarea
               readOnly

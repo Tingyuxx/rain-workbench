@@ -228,7 +228,6 @@ export function buildMonthState(
           let active = 0;
           for (let offset = 0; offset < 7; offset += 1) {
             const date = addDays(start, offset);
-            if (date > today) break;
             if (!isDue(habit, date)) continue;
             if (logs.get(date)?.skipped) continue;
             active += 1;

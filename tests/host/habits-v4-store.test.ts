@@ -168,6 +168,13 @@ describe('habits v4 store', () => {
     expect(state.habits[0].groupId).toBe(group.id);
     expect(state.habits[1].archivedAt).toBe(today());
 
+    await store.archiveHabit(first.id, false);
+    const restored = (await store.state()).habits.find(
+      (item) => item.id === first.id,
+    );
+    expect(restored?.archivedAt).toBeNull();
+    expect(restored?.pauses).toContainEqual({ from: today(), to: today() });
+
     await store.deleteGroup(group.id);
     expect((await store.state()).habits[0].groupId).toBeNull();
   });
@@ -192,6 +199,9 @@ describe('habits v4 store', () => {
       schedule: { type: 'daily' },
       goal: { type: 'duration', minutes: 15 },
       groupId: group.id,
+      createdAt: '2026-12-01',
+      sort: 5,
+      pauses: [{ from: '2026-12-02', to: '2026-12-03' }],
     });
     await store.saveLog({ habitId: habit.id, date: today(), value: 15 });
     const removedHabit = await store.deleteHabit(habit.id);
@@ -207,10 +217,19 @@ describe('habits v4 store', () => {
       schedule: snapshot.schedule,
       goal: snapshot.goal,
       noteEnabled: snapshot.noteEnabled,
+      createdAt: snapshot.createdAt,
+      archivedAt: snapshot.archivedAt,
+      pauses: snapshot.pauses,
+      sort: snapshot.sort,
     });
     for (const log of removedHabit.logs) await store.saveLog(log);
     let state = await store.state();
-    expect(state.habits[0].id).toBe(habit.id);
+    expect(state.habits[0]).toMatchObject({
+      id: habit.id,
+      createdAt: '2026-12-01',
+      sort: 5,
+      pauses: [{ from: '2026-12-02', to: '2026-12-03' }],
+    });
     expect(state.logs).toHaveLength(1);
 
     const removedGroup = await store.deleteGroup(group.id);

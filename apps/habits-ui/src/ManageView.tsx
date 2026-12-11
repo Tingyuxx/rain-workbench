@@ -38,6 +38,7 @@ export function ManageView({
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [groupName, setGroupName] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
   const ordered = habits.slice().sort((a, b) => a.sort - b.sort);
@@ -45,15 +46,19 @@ export function ManageView({
     groups.find((group) => group.id === id)?.name ?? '未分组';
 
   async function move(id: string, delta: number): Promise<void> {
+    if (pending) return;
     const index = ordered.findIndex((habit) => habit.id === id);
     const target = index + delta;
     if (index < 0 || target < 0 || target >= ordered.length) return;
     const ids = ordered.map((habit) => habit.id);
     [ids[index], ids[target]] = [ids[target], ids[index]];
+    setPending(true);
     try {
       await onReorder(ids);
     } catch (moveError) {
       setError(moveError instanceof Error ? moveError.message : String(moveError));
+    } finally {
+      setPending(false);
     }
   }
 
@@ -72,13 +77,17 @@ export function ManageView({
   }
 
   async function addGroup(): Promise<void> {
+    if (pending) return;
     const name = groupName.trim();
     if (!name) return;
+    setPending(true);
     try {
       await onSaveGroup({ name });
       setGroupName('');
     } catch (groupError) {
       setError(groupError instanceof Error ? groupError.message : String(groupError));
+    } finally {
+      setPending(false);
     }
   }
 
@@ -148,7 +157,7 @@ export function ManageView({
                       aria-label="上移"
                       data-testid={`habit-move-up-${habit.id}`}
                       onClick={() => void move(habit.id, -1)}
-                      disabled={index === 0}
+                      disabled={pending || index === 0}
                     >
                       <ArrowUp size={13} />
                     </button>
@@ -156,7 +165,7 @@ export function ManageView({
                       aria-label="下移"
                       data-testid={`habit-move-down-${habit.id}`}
                       onClick={() => void move(habit.id, 1)}
-                      disabled={index === ordered.length - 1}
+                      disabled={pending || index === ordered.length - 1}
                     >
                       <ArrowDown size={13} />
                     </button>
@@ -213,7 +222,11 @@ export function ManageView({
               if (event.key === 'Enter') void addGroup();
             }}
           />
-          <button data-testid="habits-group-add" onClick={() => void addGroup()}>
+          <button
+            data-testid="habits-group-add"
+            disabled={pending}
+            onClick={() => void addGroup()}
+          >
             添加
           </button>
         </div>

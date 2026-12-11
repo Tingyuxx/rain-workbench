@@ -90,8 +90,8 @@ export function countCompletedInWeek(
   for (let offset = 0; offset < 7; offset += 1) {
     const key = addDays(start, offset);
     if (key > todayKey) break;
-    if (key < habit.createdAt.slice(0, 10)) continue;
-    if (isPausedOn(habit, key)) continue;
+    // isDue 覆盖创建前、归档后与暂停区间，停用期的记录不再计入周目标
+    if (!isDue(habit, key)) continue;
     const log = logs.get(key);
     if (!log || log.skipped) continue;
     if (isCompleted(habit.goal, log.value)) count += 1;
@@ -118,7 +118,8 @@ export function weeklyRequirement(
   let inactive = 0;
   for (let offset = 0; offset < 7; offset += 1) {
     const key = addDays(start, offset);
-    if (isPausedOn(habit, key)) inactive += 1;
+    // 创建前、归档后、暂停中都算非活跃，避免首周/停用周目标虚高
+    if (!isDue(habit, key)) inactive += 1;
     else if (logs.get(key)?.skipped) inactive += 1;
   }
   const active = 7 - inactive;

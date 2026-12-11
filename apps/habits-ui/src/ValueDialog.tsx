@@ -33,6 +33,7 @@ export function ValueDialog({ habit, onClose, onSave }: ValueDialogProps) {
         : '';
 
   async function save(): Promise<void> {
+    if (busy) return;
     const parsed = Number(value);
     if (!Number.isFinite(parsed) || parsed < 0) {
       setError('请填写有效数值');

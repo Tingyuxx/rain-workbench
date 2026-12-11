@@ -118,6 +118,7 @@ export function ReviewView({ today }: ReviewViewProps) {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setMonthState(null);
     invoke<HabitsMonthState>('habits.month', { month })
       .then((next) => {
         if (cancelled) return;
@@ -137,6 +138,7 @@ export function ReviewView({ today }: ReviewViewProps) {
 
   useEffect(() => {
     let cancelled = false;
+    setYearState(null);
     invoke<HabitsYearState>('habits.year', { year })
       .then((next) => {
         if (!cancelled) setYearState(next);

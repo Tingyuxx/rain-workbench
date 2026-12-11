@@ -49,6 +49,15 @@ const v3: HabitDataV3 = {
       sort: 0,
       created: '2026-12-01T00:00:00.000Z',
     },
+    {
+      id: 'custom-2',
+      name: '已停用',
+      unit: '个',
+      since: '2026-11-01',
+      pauses: [{ from: '2026-12-01', to: null }],
+      sort: 1,
+      created: '2026-11-01T00:00:00.000Z',
+    },
   ],
 };
 
@@ -57,7 +66,7 @@ describe('habits v4 migration', () => {
     const data = migrateV3ToV4(v3, [builtin], new Date('2026-12-10T00:00:00Z'));
 
     expect(data.version).toBe(4);
-    expect(data.habits).toHaveLength(2);
+    expect(data.habits).toHaveLength(3);
 
     const water = data.habits.find((habit) => habit.id === 'water');
     expect(water).toMatchObject({
@@ -75,6 +84,13 @@ describe('habits v4 migration', () => {
       goal: { type: 'free', unit: '个' },
       createdAt: '2026-12-01',
       pauses: [{ from: '2026-12-05', to: '2026-12-06' }],
+    });
+
+    // 旧版「停用中」等价于 v4 归档，迁移后可在管理页恢复
+    const archived = data.habits.find((habit) => habit.id === 'custom-2');
+    expect(archived).toMatchObject({
+      archivedAt: '2026-12-01',
+      pauses: [],
     });
 
     expect(data.logs).toEqual([

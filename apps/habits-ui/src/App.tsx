@@ -190,6 +190,10 @@ export default function App() {
         schedule: habit.schedule,
         goal: habit.goal,
         noteEnabled: habit.noteEnabled,
+        createdAt: habit.createdAt,
+        archivedAt: habit.archivedAt,
+        pauses: habit.pauses,
+        sort: habit.sort,
       });
       for (const log of removed.logs) {
         await invoke('habits.saveLog', {
@@ -199,9 +203,6 @@ export default function App() {
           note: log.note,
           skipped: log.skipped,
         });
-      }
-      if (habit.archivedAt) {
-        await invoke('habits.archiveHabit', { id: habit.id, archived: true });
       }
       await reload();
     });

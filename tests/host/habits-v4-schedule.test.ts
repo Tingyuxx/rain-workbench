@@ -105,6 +105,27 @@ describe('habits v4 schedule', () => {
     expect(weeklyRequirement(paused, logs, '2026-12-07')).toBe(4);
   });
 
+  it('narrows weekly quotas to active days for mid-week creation and archive', () => {
+    const logs = mapOf([
+      log('2026-12-11'),
+      log('2026-12-12'),
+      log('2026-12-13'),
+    ]);
+    const created = habit({
+      schedule: { type: 'timesPerWeek', times: 5 },
+      createdAt: '2026-12-11',
+    });
+    expect(weeklyRequirement(created, logs, '2026-12-07')).toBe(3);
+    expect(weekValue(created, logs, '2026-12-13')).toBe(3);
+
+    const archived = habit({
+      schedule: { type: 'timesPerWeek', times: 5 },
+      archivedAt: '2026-12-11',
+    });
+    expect(weeklyRequirement(archived, logs, '2026-12-07')).toBe(4);
+    expect(weekValue(archived, logs, '2026-12-13')).toBe(0);
+  });
+
   it('keeps daily streak across skipped and paused days', () => {
     const paused = habit({ pauses: [{ from: '2026-12-06', to: null }] });
     const logs = mapOf([log('2026-12-05'), log('2026-12-04')]);

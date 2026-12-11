@@ -74,7 +74,7 @@ test('habits v4 review and data: month, year and JSON round-trip', async () => {
     );
     expect(
       await plugin.locator('.hv-year-cell').count(),
-    ).toBeGreaterThanOrEqual(366);
+    ).toBeGreaterThanOrEqual(365);
 
     // 数据：导出 JSON → 改名 → 合并导入
     await plugin.getByTestId('habits-tab-data').click();

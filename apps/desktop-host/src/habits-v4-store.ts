@@ -3,12 +3,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { JsonStore } from '@workbench/storage';
 import type { HabitPreset } from './habits-types';
-import { parseHabitData } from './habits-parse';
+import { writeHabitBackup } from './habits-v4-backup';
+import { normalizeName, normalizeValue, parseHabitData } from './habits-parse';
 import type {
   HabitDataV4,
   HabitGoalV4,
   HabitGroupV4,
   HabitLogV4,
+  HabitPauseV4,
   HabitScheduleV4,
   HabitSettingsV4,
   HabitV4,
@@ -32,6 +34,11 @@ export interface SaveHabitInput {
   schedule: HabitScheduleV4;
   goal: HabitGoalV4;
   noteEnabled?: boolean;
+  /** 仅用于按快照恢复被删除的习惯，普通保存不会传这些字段 */
+  createdAt?: string;
+  archivedAt?: string | null;
+  pauses?: HabitPauseV4[];
+  sort?: number;
 }
 
 export interface SaveLogInput {
@@ -49,18 +56,6 @@ export interface SaveQuickInput {
   value: number;
   unit?: string;
   note?: string;
-}
-
-function normalizeName(value: unknown): string {
-  const name = typeof value === 'string' ? value.trim() : '';
-  if (!name) throw new Error('名称不能为空');
-  return name.slice(0, 40);
-}
-
-function normalizeValue(value: unknown): number {
-  const raw = Number(value);
-  if (!Number.isFinite(raw) || raw < 0) throw new Error('数值无效');
-  return Math.min(raw, 1_000_000);
 }
 
 function normalizeNote(value: unknown): string {
@@ -115,19 +110,16 @@ export class HabitsV4Store {
     if (this.backupDone || !this.migratedFromV3) return;
     try {
       const raw = await fs.readFile(this.dataPath, 'utf8');
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const target = path.join(
-        path.dirname(this.dataPath),
-        `data.v3.backup.${stamp}.json`,
-      );
-      await fs.writeFile(target, raw, 'utf8');
+      await writeHabitBackup(this.dataPath, 'data.v3.backup', raw);
       this.backupDone = true;
     } catch (error) {
-      // 原文件不存在或读取失败时不阻断迁移；没有旧数据也就无需备份
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        console.warn('[habits-v4] 迁移备份失败:', error);
+      // 原文件不存在时无需备份；其它失败必须中止写入，绝不能覆盖唯一的 v3 原件
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        this.backupDone = true;
+        return;
       }
-      this.backupDone = true;
+      console.warn('[habits-v4] 迁移备份失败，已中止写入:', error);
+      throw error;
     }
   }
 
@@ -193,10 +185,12 @@ export class HabitsV4Store {
       schedule: input.schedule,
       goal: input.goal,
       noteEnabled: input.noteEnabled ?? true,
-      createdAt: today,
-      archivedAt: null,
-      pauses: [],
-      sort: data.habits.reduce((max, item) => Math.max(max, item.sort + 1), 0),
+      createdAt: input.createdAt ?? today,
+      archivedAt: input.archivedAt ?? null,
+      pauses: input.pauses ? structuredClone(input.pauses) : [],
+      sort:
+        input.sort ??
+        data.habits.reduce((max, item) => Math.max(max, item.sort + 1), 0),
     };
     data.habits.push(habit);
     await this.persist();
@@ -206,9 +200,14 @@ export class HabitsV4Store {
   async archiveHabit(id: string, archived: boolean): Promise<HabitV4> {
     const data = this.load();
     const habit = this.ensureHabit(id);
-    habit.archivedAt = archived
-      ? logicalTodayKey(new Date(), data.settings.dayStartHour)
-      : null;
+    const today = logicalTodayKey(new Date(), data.settings.dayStartHour);
+    if (archived) {
+      habit.archivedAt ??= today;
+    } else if (habit.archivedAt) {
+      // 恢复时把停用区间转成已结束的暂停，避免停用期被回填成漏打卡
+      habit.pauses.push({ from: habit.archivedAt, to: today });
+      habit.archivedAt = null;
+    }
     await this.persist();
     return structuredClone(habit);
   }
@@ -369,9 +368,11 @@ export class HabitsV4Store {
     mode: 'merge' | 'replace',
   ): Promise<HabitDataV4> {
     // 导入前先落一份完整备份，替换模式尤其需要可回退
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const target = path.join(path.dirname(this.dataPath), `data.backup.${stamp}.json`);
-    await fs.writeFile(target, JSON.stringify(this.load(), null, 2), 'utf8');
+    await writeHabitBackup(
+      this.dataPath,
+      'data.backup',
+      JSON.stringify(this.load(), null, 2),
+    );
     this.data = applyImportData(this.load(), incoming, mode);
     await this.persist();
     return this.state();

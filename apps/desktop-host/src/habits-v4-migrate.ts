@@ -45,7 +45,21 @@ function pausesFromV3(pauses: HabitPause[] | undefined): HabitPauseV4[] {
   }));
 }
 
+/** v3 的未结束暂停等价于 v4 的归档；转成 archivedAt，避免迁移后永久无法恢复 */
+function archiveStateFromV3(pauses: HabitPause[] | undefined): {
+  archivedAt: string | null;
+  pauses: HabitPauseV4[];
+} {
+  const list = pausesFromV3(pauses);
+  const open = list.find((pause) => pause.to === null);
+  return {
+    archivedAt: open ? open.from : null,
+    pauses: open ? list.filter((pause) => pause !== open) : list,
+  };
+}
+
 function fromPreset(preset: HabitPreset): HabitV4 {
+  const archive = archiveStateFromV3(preset.pauses);
   return {
     id: preset.id,
     name: preset.name,
@@ -56,13 +70,14 @@ function fromPreset(preset: HabitPreset): HabitV4 {
     goal: goalFromV3(preset.target),
     noteEnabled: preset.note,
     createdAt: preset.since,
-    archivedAt: null,
-    pauses: pausesFromV3(preset.pauses),
+    archivedAt: archive.archivedAt,
+    pauses: archive.pauses,
     sort: preset.sort,
   };
 }
 
 function fromCustom(custom: CustomHabit): HabitV4 {
+  const archive = archiveStateFromV3(custom.pauses);
   return {
     id: custom.id,
     name: custom.name,
@@ -73,8 +88,8 @@ function fromCustom(custom: CustomHabit): HabitV4 {
     goal: { type: 'free', unit: custom.unit },
     noteEnabled: true,
     createdAt: custom.created.slice(0, 10) || custom.since,
-    archivedAt: null,
-    pauses: pausesFromV3(custom.pauses),
+    archivedAt: archive.archivedAt,
+    pauses: archive.pauses,
     sort: 1000 + custom.sort,
   };
 }

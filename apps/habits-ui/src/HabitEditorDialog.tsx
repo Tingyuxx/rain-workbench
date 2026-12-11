@@ -138,6 +138,7 @@ export function HabitEditorDialog({
   }
 
   async function save(): Promise<void> {
+    if (busy) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError('请填写习惯名称');

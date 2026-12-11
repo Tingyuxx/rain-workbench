@@ -15,9 +15,13 @@ import {
   parseImportBundle,
   previewImport,
 } from './habits-v4-export';
-import { logicalTodayKey } from './habits-v4-types';
+import { isValidDateKey, logicalTodayKey } from './habits-v4-types';
 
-const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const dateSchema = z.string().refine(isValidDateKey, '日期无效');
+const pauseSchema = z.object({
+  from: dateSchema,
+  to: dateSchema.nullable(),
+});
 const monthSchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
 });
@@ -70,6 +74,10 @@ const habitSaveSchema = z.object({
   schedule: scheduleSchema,
   goal: goalSchema,
   noteEnabled: z.boolean().optional(),
+  createdAt: dateSchema.optional(),
+  archivedAt: dateSchema.nullable().optional(),
+  pauses: z.array(pauseSchema).max(200).optional(),
+  sort: z.number().int().min(0).max(1_000_000).optional(),
 });
 
 const habitIdSchema = z.object({ id: z.string().min(1) });

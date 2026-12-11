@@ -185,6 +185,31 @@ describe('habits v4 month and year state', () => {
     ).toBe(2);
   });
 
+  it('counts a weekly quota over the habit active days only', () => {
+    const source = data();
+    source.habits = [
+      habit('weekly-mid', {
+        name: '读书',
+        schedule: { type: 'timesPerWeek', times: 5 },
+        createdAt: '2026-12-11',
+      }),
+    ];
+    source.logs = ['2026-12-11', '2026-12-12', '2026-12-13'].map((date) => ({
+      habitId: 'weekly-mid',
+      date,
+      value: 1,
+      note: '',
+      skipped: false,
+      updated: '',
+    }));
+    const month = buildMonthState(source, '2026-12', '2026-12-13');
+    expect(month.habits[0]).toMatchObject({
+      unit: 'week',
+      due: 1,
+      done: 1,
+    });
+  });
+
   it('builds a year heatmap from day habits', () => {
     const year = buildYearState(data(), 2026, '2026-12-10');
     expect(year.days).toHaveLength(365);
