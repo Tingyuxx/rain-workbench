@@ -21,6 +21,7 @@ import {
 } from './habits-v4-types';
 import { parseHabitDataV4 } from './habits-v4-parse';
 import { migrateV3ToV4 } from './habits-v4-migrate';
+import { applyImport as applyImportData } from './habits-v4-export';
 
 export interface SaveHabitInput {
   id?: string;
@@ -329,7 +330,7 @@ export class HabitsV4Store {
     }
 
     const quick: QuickLogV4 = {
-      id: `quick-${randomUUID()}`,
+      id: input.id ?? `quick-${randomUUID()}`,
       date,
       name,
       value,
@@ -346,6 +347,15 @@ export class HabitsV4Store {
     const data = this.load();
     data.quickLogs = data.quickLogs.filter((item) => item.id !== id);
     await this.persist();
+  }
+
+  async importData(
+    incoming: HabitDataV4,
+    mode: 'merge' | 'replace',
+  ): Promise<HabitDataV4> {
+    this.data = applyImportData(this.load(), incoming, mode);
+    await this.persist();
+    return this.state();
   }
 
   async saveSettings(patch: Partial<HabitSettingsV4>): Promise<HabitSettingsV4> {

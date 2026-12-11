@@ -26,7 +26,7 @@ import {
 } from './profile-store';
 import { aiCorePlugin } from './ai-plugin';
 import { financeStorePlugin } from './finance-plugin';
-import { habitsStorePlugin } from './habits-plugin';
+import { habitsV4Plugin } from './habits-v4-plugin';
 import { mediaStorePlugin } from './media-store';
 import { navigationStorePlugin } from './navigation-plugin';
 import { PluginConfigStore } from './plugin-config';
@@ -40,7 +40,7 @@ const pluginRegistry: Record<string, KernelPlugin> = {
   '@workbench/plugin-notes-ui': notesUiPlugin,
   '@workbench/plugin-media-store': mediaStorePlugin,
   '@workbench/plugin-nav-store': navigationStorePlugin,
-  '@workbench/plugin-habits-store': habitsStorePlugin,
+  '@workbench/plugin-habits-store': habitsV4Plugin,
   '@workbench/plugin-finance-store': financeStorePlugin,
   '@workbench/plugin-ai-core': aiCorePlugin,
 };
@@ -211,15 +211,29 @@ async function main(): Promise<void> {
       kernel.invoke('nav.fetchIconPack', params),
 
     'habits.state': (params) => kernel.invoke('habits.state', params),
-    'habits.month': (params) => kernel.invoke('habits.month', params),
-    'habits.checkIn': (params) => kernel.invoke('habits.checkIn', params),
-    'habits.uncheck': (params) => kernel.invoke('habits.uncheck', params),
-    'habits.quickAdd': (params) => kernel.invoke('habits.quickAdd', params),
-    'habits.free.save': (params) => kernel.invoke('habits.free.save', params),
-    'habits.free.delete': (params) =>
-      kernel.invoke('habits.free.delete', params),
-    'habits.custom.archive': (params) =>
-      kernel.invoke('habits.custom.archive', params),
+    'habits.saveHabit': (params) => kernel.invoke('habits.saveHabit', params),
+    'habits.deleteHabit': (params) =>
+      kernel.invoke('habits.deleteHabit', params),
+    'habits.archiveHabit': (params) =>
+      kernel.invoke('habits.archiveHabit', params),
+    'habits.reorderHabits': (params) =>
+      kernel.invoke('habits.reorderHabits', params),
+    'habits.saveGroup': (params) => kernel.invoke('habits.saveGroup', params),
+    'habits.deleteGroup': (params) =>
+      kernel.invoke('habits.deleteGroup', params),
+    'habits.saveLog': (params) => kernel.invoke('habits.saveLog', params),
+    'habits.removeLog': (params) => kernel.invoke('habits.removeLog', params),
+    'habits.saveQuick': (params) => kernel.invoke('habits.saveQuick', params),
+    'habits.removeQuick': (params) =>
+      kernel.invoke('habits.removeQuick', params),
+    'habits.saveSettings': (params) =>
+      kernel.invoke('habits.saveSettings', params),
+    'habits.exportJson': (params) => kernel.invoke('habits.exportJson', params),
+    'habits.exportCsv': (params) => kernel.invoke('habits.exportCsv', params),
+    'habits.importPreview': (params) =>
+      kernel.invoke('habits.importPreview', params),
+    'habits.importApply': (params) =>
+      kernel.invoke('habits.importApply', params),
 
     'finance.state': (params) => kernel.invoke('finance.state', params),
     'finance.month': (params) => kernel.invoke('finance.month', params),

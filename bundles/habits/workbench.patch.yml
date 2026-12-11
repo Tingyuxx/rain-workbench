@@ -9,10 +9,18 @@
         slot: sidebar
         methods:
           - habits.state
-          - habits.month
-          - habits.checkIn
-          - habits.uncheck
-          - habits.quickAdd
-          - habits.free.save
-          - habits.free.delete
-          - habits.custom.archive
+          - habits.saveHabit
+          - habits.deleteHabit
+          - habits.archiveHabit
+          - habits.reorderHabits
+          - habits.saveGroup
+          - habits.deleteGroup
+          - habits.saveLog
+          - habits.removeLog
+          - habits.saveQuick
+          - habits.removeQuick
+          - habits.saveSettings
+          - habits.exportJson
+          - habits.exportCsv
+          - habits.importPreview
+          - habits.importApply

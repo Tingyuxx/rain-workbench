@@ -1,263 +1,211 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckInDialog } from './CheckInDialog';
-import { FreeCheckIn } from './FreeCheckIn';
-import { HabitCard } from './HabitCard';
-import { MonthView } from './MonthView';
+import { useRef, useState } from 'react';
 import { ProgressRing } from './ProgressRing';
+import { TodayView } from './TodayView';
 import { invoke } from './rpc';
-import type { HabitRecord, HabitState, MonthReport } from './types';
-import {
-  currentMonthKey,
-  errorMessage,
-  formatDateLabel,
-  isHabitPaused,
-  recordKey,
-  shiftMonth,
-  toDateKey,
-} from './utils';
+import { useHabitsV4 } from './useHabitsV4';
+import type { HabitTodaySummary, QuickLogV4 } from './v4-types';
+import { errorMessage, formatDateLabel } from './utils';
 
-type Tab = 'today' | 'month';
+type Tab = 'today' | 'review' | 'manage';
+
+interface Toast {
+  message: string;
+  undo: () => Promise<void>;
+}
 
 export default function App() {
-  const [state, setState] = useState<HabitState | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const { state, loading, error, reload, setError } = useHabitsV4();
   const [tab, setTab] = useState<Tab>('today');
-  const [month, setMonth] = useState(currentMonthKey(toDateKey(new Date())));
-  const [report, setReport] = useState<MonthReport | null>(null);
-  const [monthLoading, setMonthLoading] = useState(false);
-  const [checkIn, setCheckIn] = useState<{
-    habitId: string;
-    date: string;
-  } | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const stateSeq = useRef(0);
-  const monthSeq = useRef(0);
+  function showToast(message: string, undo: () => Promise<void>): void {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast({ message, undo });
+    toastTimer.current = setTimeout(() => setToast(null), 6000);
+  }
 
-  const load = useCallback(async () => {
-    const seq = stateSeq.current + 1;
-    stateSeq.current = seq;
+  async function runUndo(): Promise<void> {
+    if (!toast) return;
+    const action = toast.undo;
+    setToast(null);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
     try {
-      const next = await invoke<HabitState>('habits.state');
-      if (seq !== stateSeq.current) return;
-      setState(
-        next ?? {
-          habits: [],
-          records: [],
-          freeRecords: [],
-          customHabits: [],
-          today: '',
-        },
-      );
-      setError('');
-    } catch (loadError) {
-      if (seq !== stateSeq.current) return;
-      setError(errorMessage(loadError));
-    } finally {
-      if (seq === stateSeq.current) setLoading(false);
+      await action();
+    } catch (undoError) {
+      setError(errorMessage(undoError));
     }
-  }, []);
+  }
 
-  const loadMonth = useCallback(async (key: string) => {
-    const seq = monthSeq.current + 1;
-    monthSeq.current = seq;
-    setMonthLoading(true);
-    try {
-      const next = await invoke<MonthReport>('habits.month', { month: key });
-      if (seq !== monthSeq.current) return;
-      setReport(next ?? null);
-      setError('');
-    } catch (loadError) {
-      if (seq !== monthSeq.current) return;
-      setError(errorMessage(loadError));
-    } finally {
-      if (seq === monthSeq.current) setMonthLoading(false);
+  async function saveLog(
+    habit: HabitTodaySummary,
+    value: number,
+    note: string,
+    skipped = false,
+  ): Promise<void> {
+    if (!state) return;
+    const previous = habit.todayLog;
+    await invoke('habits.saveLog', {
+      habitId: habit.id,
+      date: state.today,
+      value,
+      note,
+      skipped,
+    });
+    await reload();
+    showToast(
+      skipped ? `已跳过「${habit.name}」` : `已记录「${habit.name}」`,
+      async () => {
+        if (previous) {
+          await invoke('habits.saveLog', {
+            habitId: previous.habitId,
+            date: previous.date,
+            value: previous.value,
+            note: previous.note,
+            skipped: previous.skipped,
+          });
+        } else {
+          await invoke('habits.removeLog', {
+            habitId: habit.id,
+            date: state.today,
+          });
+        }
+        await reload();
+      },
+    );
+  }
+
+  async function removeLog(habit: HabitTodaySummary): Promise<void> {
+    if (!state) return;
+    const previous = habit.todayLog;
+    await invoke('habits.removeLog', {
+      habitId: habit.id,
+      date: state.today,
+    });
+    await reload();
+    if (previous) {
+      showToast(`已撤销「${habit.name}」`, async () => {
+        await invoke('habits.saveLog', {
+          habitId: previous.habitId,
+          date: previous.date,
+          value: previous.value,
+          note: previous.note,
+          skipped: previous.skipped,
+        });
+        await reload();
+      });
     }
-  }, []);
+  }
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  async function saveQuick(input: {
+    name: string;
+    value: number;
+    unit: string;
+    note: string;
+  }): Promise<void> {
+    if (!state) return;
+    const quick = await invoke<QuickLogV4>('habits.saveQuick', {
+      date: state.today,
+      ...input,
+    });
+    await reload();
+    showToast(`已记录「${input.name}」`, async () => {
+      await invoke('habits.removeQuick', { id: quick.id });
+      await reload();
+    });
+  }
 
-  useEffect(() => {
-    if (tab === 'month') void loadMonth(month);
-  }, [tab, month, loadMonth]);
+  async function removeQuick(item: QuickLogV4): Promise<void> {
+    await invoke('habits.removeQuick', { id: item.id });
+    await reload();
+    showToast(`已删除「${item.name}」`, async () => {
+      await invoke('habits.saveQuick', item);
+      await reload();
+    });
+  }
 
-  // 跨过午夜后自动刷新，避免继续给昨天打卡
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (state && state.today !== toDateKey(new Date())) {
-        void load();
-        if (tab === 'month') void loadMonth(month);
-      }
-    }, 60_000);
-    return () => window.clearInterval(timer);
-  }, [state, tab, month, load, loadMonth]);
-
-  const refreshAll = useCallback(async () => {
-    await load();
-    if (tab === 'month') await loadMonth(month);
-  }, [load, loadMonth, tab, month]);
-
-  const records = useMemo(() => {
-    const map = new Map<string, HabitRecord>();
-    for (const record of state?.records ?? []) {
-      map.set(recordKey(record.habitId, record.date), record);
-    }
-    return map;
-  }, [state]);
-
-  const today = state?.today || toDateKey(new Date());
-  const habits = state?.habits ?? [];
-  const freeRecords = state?.freeRecords ?? [];
-  const customHabits = state?.customHabits ?? [];
-  const due = habits.filter((habit) => habit.todayDue);
-  const doneCount = due.filter((habit) => habit.todayDone).length;
-  const pending = due.filter((habit) => !habit.todayDone);
-  const completed = due.filter((habit) => habit.todayDone);
-  const visibleHabits = habits.filter((habit) => !isHabitPaused(habit));
-  const rest = visibleHabits.filter(
-    (habit) => !habit.todayDue && habit.since <= today,
-  );
-  const checkInHabit = checkIn
-    ? habits.find((habit) => habit.id === checkIn.habitId)
-    : undefined;
-  const checkInRecord = checkIn
-    ? records.get(recordKey(checkIn.habitId, checkIn.date))
-    : undefined;
+  const visibleHabits = state?.habits.filter((habit) => !habit.archivedAt) ?? [];
+  const due = visibleHabits.filter((habit) => habit.todayDue);
+  const done = due.filter((habit) => habit.todayDone || habit.todaySkipped);
 
   return (
-    <div className="habits-app" data-testid="habits-app">
-      <header className="habits-header">
-        <div className="habits-heading">
-          <strong>{formatDateLabel(today)}</strong>
+    <div className="habits-app hv-app" data-testid="habits-app">
+      <header className="hv-header">
+        <div className="hv-heading">
+          <strong>{state ? formatDateLabel(state.today) : '打卡'}</strong>
           <small>
-            {due.length === 0
-              ? '今天没有需要打卡的项'
-              : `今天还有 ${due.length - doneCount} 项`}
+            {loading
+              ? '正在加载…'
+              : due.length === 0
+                ? '今天没有需要打卡的项'
+                : `今天还有 ${due.length - done.length} 项`}
           </small>
         </div>
 
-        <div className="habits-tabs" role="tablist">
-          <button
-            role="tab"
-            aria-selected={tab === 'today'}
-            className={tab === 'today' ? 'active' : ''}
-            data-testid="habits-tab-today"
-            onClick={() => setTab('today')}
-          >
-            今日
-          </button>
-          <button
-            role="tab"
-            aria-selected={tab === 'month'}
-            className={tab === 'month' ? 'active' : ''}
-            data-testid="habits-tab-month"
-            onClick={() => setTab('month')}
-          >
-            月报
-          </button>
+        <div className="hv-tabs" role="tablist">
+          {(['today', 'review', 'manage'] as Tab[]).map((item) => (
+            <button
+              key={item}
+              role="tab"
+              aria-selected={tab === item}
+              className={tab === item ? 'active' : ''}
+              data-testid={`habits-tab-${item}`}
+              onClick={() => setTab(item)}
+            >
+              {item === 'today' ? '今日' : item === 'review' ? '回顾' : '管理'}
+            </button>
+          ))}
         </div>
 
         <ProgressRing
-          value={doneCount}
+          value={done.length}
           max={due.length}
-          size={64}
+          size={62}
           stroke={7}
-          label={`${doneCount}/${due.length}`}
+          label={`${done.length}/${due.length}`}
         />
       </header>
 
-      {error && <p className="habits-error">{error}</p>}
+      {error && <p className="hv-error">{error}</p>}
 
-      {tab === 'today' ? (
-        <div className="habits-today">
-          {loading ? (
-            <p className="habits-empty">正在加载…</p>
+      <main className="hv-main">
+        {tab === 'today' ? (
+          loading || !state ? (
+            <p className="hv-empty-text">正在加载…</p>
           ) : (
-            <>
-              <FreeCheckIn
-                today={today}
-                records={freeRecords}
-                customHabits={customHabits}
-                onChanged={refreshAll}
-              />
+            <TodayView
+              state={state}
+              onLog={saveLog}
+              onRemoveLog={removeLog}
+              onNote={(habit, note) =>
+                saveLog(habit, habit.todayValue, note, habit.todaySkipped)
+              }
+              onSkip={(habit) =>
+                saveLog(habit, 0, habit.todayLog?.note ?? '', true)
+              }
+              onQuickAdd={saveQuick}
+              onQuickRemove={removeQuick}
+            />
+          )
+        ) : (
+          <div className="hv-placeholder" data-testid={`habits-${tab}-placeholder`}>
+            <strong>{tab === 'review' ? '回顾' : '管理'}</strong>
+            <p>
+              {tab === 'review'
+                ? '月历、年度热力图与统计将在批次 4 完成。'
+                : '习惯编辑、分组、模板与排序将在批次 3 完成。'}
+            </p>
+          </div>
+        )}
+      </main>
 
-              {visibleHabits.length === 0 ? (
-                <div className="habits-empty-card">
-                  <strong>还没有固定打卡项</strong>
-                  <p>日常习惯可以告诉开发内置；临时项目直接用上面的自由打卡。</p>
-                </div>
-              ) : (
-                <>
-                  <section className="habits-grid">
-                    {pending.map((habit) => (
-                      <HabitCard
-                        key={habit.id}
-                        habit={habit}
-                        records={records}
-                        today={today}
-                        onChanged={refreshAll}
-                        onPickDate={(habitId, date) =>
-                          setCheckIn({ habitId, date })
-                        }
-                      />
-                    ))}
-                  </section>
-
-                  {completed.length > 0 && (
-                    <section className="habits-done">
-                      <h2>已完成</h2>
-                      <div className="habits-grid">
-                        {completed.map((habit) => (
-                          <HabitCard
-                            key={habit.id}
-                            habit={habit}
-                            records={records}
-                            today={today}
-                            onChanged={refreshAll}
-                            onPickDate={(habitId, date) =>
-                              setCheckIn({ habitId, date })
-                            }
-                          />
-                        ))}
-                      </div>
-                    </section>
-                  )}
-
-                  {rest.length > 0 && (
-                    <p className="habits-rest">
-                      今天休息：{rest.map((habit) => habit.name).join('、')}
-                    </p>
-                  )}
-                </>
-              )}
-            </>
-          )}
+      {toast && (
+        <div className="hv-toast" data-testid="habits-toast">
+          <span>{toast.message}</span>
+          <button data-testid="habits-toast-undo" onClick={() => void runUndo()}>
+            撤销
+          </button>
         </div>
-      ) : (
-        <MonthView
-          month={month}
-          report={report}
-          freeRecords={report?.freeRecords ?? []}
-          loading={monthLoading}
-          canGoNext={month < currentMonthKey(today)}
-          onShiftMonth={(delta) => {
-            const next = shiftMonth(month, delta);
-            if (next <= currentMonthKey(today)) setMonth(next);
-          }}
-          onPickDate={(habitId, date) => setCheckIn({ habitId, date })}
-        />
-      )}
-
-      {checkIn && checkInHabit && (
-        <CheckInDialog
-          habit={checkInHabit}
-          date={checkIn.date}
-          record={checkInRecord}
-          onClose={() => setCheckIn(null)}
-          onSaved={refreshAll}
-        />
       )}
     </div>
   );
