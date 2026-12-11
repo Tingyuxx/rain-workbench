@@ -125,16 +125,7 @@ export function AccountsView({
             <small>{assets.length} 个账户</small>
           </header>
           {assets.length === 0 ? (
-            <div className="fin-empty">
-              <p>还没有资产账户</p>
-              <button
-                className="fin-primary"
-                data-testid="finance-account-empty-add"
-                onClick={onAdd}
-              >
-                + 新增账户
-              </button>
-            </div>
+            <p className="fin-empty">还没有资产账户</p>
           ) : (
             <ul className="account-list">
               {assets.map((account) => (

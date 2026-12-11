@@ -166,7 +166,9 @@ export default function App() {
             data-testid="finance-error-retry"
             onClick={() => {
               void loadState();
-              if (tab === 'reports') void loadMonth(month);
+              if (tab === 'ledger' || tab === 'reports') {
+                void loadMonth(month);
+              }
             }}
           >
             重试

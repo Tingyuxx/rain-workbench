@@ -258,6 +258,7 @@
 .nav-dialog-head button {
   border: none;
   background: transparent;
+  min-height: 0;
   font-size: 18px;
   padding: 0 4px;
 }

@@ -54,7 +54,9 @@ export const NotesSidebar = memo(function NotesSidebar({
   onToggleTask,
   onOpenTaskNote,
 }: NotesSidebarProps) {
-  const filtering = Boolean(query || tagFilter || propertyKey || propertyValue);
+  const filtering = Boolean(
+    query.trim() || tagFilter || propertyKey || propertyValue.trim(),
+  );
   function clearFilters(): void {
     onQueryChange('');
     onTagFilter('');
