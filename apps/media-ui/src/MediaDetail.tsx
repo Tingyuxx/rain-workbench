@@ -243,7 +243,7 @@ export function MediaDetail({
               <dt>引用</dt>
               <dd data-testid="media-usage">
                 {usage.length === 0
-                  ? '暂无笔记引用'
+                  ? '还没有笔记引用'
                   : `${usage.length} 篇笔记引用`}
               </dd>
             </div>

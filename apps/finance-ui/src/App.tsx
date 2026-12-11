@@ -158,7 +158,21 @@ export default function App() {
         </nav>
       </header>
 
-      {error && <p className="fin-error">{error}</p>}
+      {error && (
+        <p className="fin-error">
+          {error}
+          <button
+            className="fin-error-retry"
+            data-testid="finance-error-retry"
+            onClick={() => {
+              void loadState();
+              if (tab === 'reports') void loadMonth(month);
+            }}
+          >
+            重试
+          </button>
+        </p>
+      )}
 
       <div className="finance-body">
         {!state && loading ? (

@@ -45,7 +45,7 @@ export function CategoryBars({
 }) {
   const total = items.reduce((sum, item) => sum + item.amountMinor, 0);
   if (items.length === 0) {
-    return <p className="fin-empty">本月没有数据</p>;
+    return <p className="fin-empty">本月还没有数据</p>;
   }
   return (
     <ul className="category-bars">

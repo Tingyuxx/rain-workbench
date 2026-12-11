@@ -148,7 +148,7 @@ test('finance: accounts, ledger, reports, calendar and csv import', async () => 
     await expect(plugin.getByTestId('finance-import-result')).toHaveCount(0);
     await plugin
       .getByTestId('finance-import-dialog')
-      .getByRole('button', { name: '关闭' })
+      .getByLabel('关闭')
       .click();
   } finally {
     await app.close();

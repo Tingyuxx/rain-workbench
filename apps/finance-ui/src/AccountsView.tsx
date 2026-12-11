@@ -125,7 +125,16 @@ export function AccountsView({
             <small>{assets.length} 个账户</small>
           </header>
           {assets.length === 0 ? (
-            <p className="fin-empty">还没有资产账户，点「新增账户」添加。</p>
+            <div className="fin-empty">
+              <p>还没有资产账户</p>
+              <button
+                className="fin-primary"
+                data-testid="finance-account-empty-add"
+                onClick={onAdd}
+              >
+                + 新增账户
+              </button>
+            </div>
           ) : (
             <ul className="account-list">
               {assets.map((account) => (
@@ -147,7 +156,7 @@ export function AccountsView({
             <small>{debts.length} 个账户</small>
           </header>
           {debts.length === 0 ? (
-            <p className="fin-empty">没有信用卡或贷款。</p>
+            <p className="fin-empty">还没有负债账户</p>
           ) : (
             <ul className="account-list">
               {debts.map((account) => (

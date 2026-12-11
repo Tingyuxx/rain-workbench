@@ -330,7 +330,7 @@ export default function App() {
           </div>
         ) : query.trim() || tagFilter || favoriteOnly ? (
           <div className="media-empty" data-testid="media-no-result">
-            <p>没有匹配的内容</p>
+            <p>没有匹配的媒体</p>
             <button
               className="media-primary"
               onClick={() => {

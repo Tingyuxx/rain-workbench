@@ -130,7 +130,7 @@ export function ManageView({
       <section className="hv-manage-list">
         <h3>我的习惯</h3>
         {ordered.length === 0 ? (
-          <p className="hv-empty-text">还没有习惯，从模板库选一个或新建。</p>
+          <p className="hv-empty-text">还没有习惯，从模板库选一个或新建</p>
         ) : (
           <ul>
             {ordered.map((habit, index) => {

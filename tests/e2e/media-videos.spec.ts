@@ -80,7 +80,7 @@ test('video library: import, play, seek, range and delete', async () => {
     await plugin.getByTestId('media-tag-input').fill('片段');
     await plugin.getByTestId('media-tag-input').press('Enter');
     await plugin.getByTestId('media-favorite').click();
-    await expect(plugin.getByTestId('media-usage')).toContainText('暂无');
+    await expect(plugin.getByTestId('media-usage')).toContainText('还没有');
     await plugin.getByTestId('media-detail-close').click();
 
     await plugin.getByTestId('media-tag-filter').selectOption('片段');

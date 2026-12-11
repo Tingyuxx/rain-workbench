@@ -90,6 +90,10 @@
   padding: 6px 0;
 }
 
+.fin-empty p {
+  margin: 0 0 8px;
+}
+
 .fin-error {
   margin: 0;
   padding: 8px 12px;
@@ -97,6 +101,17 @@
   background: #fdecea;
   color: var(--danger);
   font-size: 12px;
+}
+
+.fin-error-retry {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .fin-card {
@@ -141,12 +156,14 @@
 .fin-primary {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
+  min-height: 30px;
   border: 1px solid var(--fin-primary);
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--fin-primary);
   color: #fff;
-  padding: 7px 12px;
+  padding: 0 12px;
   font-size: 12px;
 }
 

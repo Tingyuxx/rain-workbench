@@ -109,7 +109,7 @@ export function HistoryModal({
           <p className="notes-template-empty">正在加载…</p>
         ) : snapshots.length === 0 ? (
           <p className="notes-template-empty">
-            暂无快照。保存后每 5 分钟最多生成一份，保留 7 天。
+            还没有快照。保存后每 5 分钟最多生成一份，保留 7 天。
           </p>
         ) : (
           <div className="notes-history-layout">

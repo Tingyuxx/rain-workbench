@@ -244,7 +244,7 @@ export function ReviewView({ today }: ReviewViewProps) {
                 );
               })}
               {monthState.habits.length === 0 && (
-                <p className="hv-empty-text">还没有习惯。</p>
+                <p className="hv-empty-text">还没有习惯</p>
               )}
             </div>
           </>

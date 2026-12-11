@@ -291,6 +291,14 @@ export default function App() {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+        {query.trim() && (
+          <button
+            data-testid="nav-clear-search"
+            onClick={() => setQuery('')}
+          >
+            清除搜索
+          </button>
+        )}
         <button
           className="nav-primary"
           data-testid="nav-add-link"
@@ -314,7 +322,18 @@ export default function App() {
         </button>
       </header>
 
-      {error && <p className="nav-error">{error}</p>}
+      {error && (
+        <p className="nav-error">
+          {error}
+          <button
+            className="nav-error-retry"
+            data-testid="nav-error-retry"
+            onClick={() => void reload()}
+          >
+            重试
+          </button>
+        </p>
+      )}
 
       {loading ? (
         <p className="nav-empty">正在加载…</p>

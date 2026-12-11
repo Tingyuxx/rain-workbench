@@ -54,6 +54,14 @@ export const NotesSidebar = memo(function NotesSidebar({
   onToggleTask,
   onOpenTaskNote,
 }: NotesSidebarProps) {
+  const filtering = Boolean(query || tagFilter || propertyKey || propertyValue);
+  function clearFilters(): void {
+    onQueryChange('');
+    onTagFilter('');
+    onPropertyKey('');
+    onPropertyValue('');
+  }
+
   return (
     <aside className="notes-sidebar">
       <div className="notes-sidebar-head">
@@ -148,7 +156,18 @@ export const NotesSidebar = memo(function NotesSidebar({
         {loading ? (
           <p className="notes-empty">正在加载…</p>
         ) : notes.length === 0 ? (
-          <p className="notes-empty">没有找到笔记</p>
+          <div className="notes-empty">
+            <p>{filtering ? '没有匹配的笔记' : '还没有笔记'}</p>
+            {filtering && (
+              <button
+                className="notes-clear-filter"
+                data-testid="notes-clear-filter"
+                onClick={clearFilters}
+              >
+                清除筛选
+              </button>
+            )}
+          </div>
         ) : (
           notes.map((note) => (
             <button
