@@ -75,6 +75,12 @@ test('update experience: check, notes, snooze, skip, auto download and install',
       '下载完成，点击「重启并安装」',
     );
 
+    // 退出时安装与立即安装都可用
+    await window.getByTestId('update-install-quit').click();
+    await expect(window.getByTestId('update-status')).toHaveText(
+      '将在退出应用时安装更新',
+    );
+
     // 安装需二次确认，且假 updater 不会真的退出
     await window.getByTestId('update-install').click();
     await expect(window.getByTestId('update-install-confirm')).toBeVisible();
@@ -94,6 +100,60 @@ test('update experience: check, notes, snooze, skip, auto download and install',
     await expect(window.getByTestId('update-status')).toHaveText(
       '尚未检查更新',
     );
+  } finally {
+    await app.close();
+  }
+});
+
+test('update failure is visible and retryable', async () => {
+  const profileDir = path.resolve('test-results/e2e-update-error-profile');
+  fs.rmSync(profileDir, { recursive: true, force: true });
+
+  const app = await launchWorkbench(profileDir, {
+    WORKBENCH_UPDATE_E2E: '1',
+    WORKBENCH_UPDATE_E2E_SCENARIO: 'error',
+  });
+
+  try {
+    const window = await app.firstWindow();
+    window.setDefaultTimeout(15_000);
+    await window.waitForTimeout(600);
+    await window.getByTestId('nav-settings').click();
+    await window.getByTestId('update-check').click();
+    await expect(window.getByTestId('update-status')).toContainText(
+      '更新失败',
+    );
+    await expect(window.getByTestId('update-check')).toBeEnabled();
+  } finally {
+    await app.close();
+  }
+});
+
+test('updated banner links to the current release notes', async () => {
+  const profileDir = path.resolve('test-results/e2e-update-upgraded-profile');
+  fs.rmSync(profileDir, { recursive: true, force: true });
+  const settingsDir = path.join(profileDir, 'data', 'update');
+  fs.mkdirSync(settingsDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(settingsDir, 'settings.json'),
+    JSON.stringify({ lastRunVersion: 'v2026.12.10.2' }),
+    'utf8',
+  );
+
+  const app = await launchWorkbench(profileDir, {
+    WORKBENCH_UPDATE_E2E: '1',
+  });
+
+  try {
+    const window = await app.firstWindow();
+    window.setDefaultTimeout(15_000);
+    await window.waitForTimeout(600);
+    await expect(window.getByTestId('updated-banner')).toContainText(
+      '已更新到',
+    );
+    await expect(window.getByTestId('updated-banner-release')).toBeVisible();
+    await window.getByTestId('updated-banner-close').click();
+    await expect(window.getByTestId('updated-banner')).toHaveCount(0);
   } finally {
     await app.close();
   }

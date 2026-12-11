@@ -14,6 +14,8 @@ const update = {
     ipcRenderer.invoke('workbench:update:download'),
   install: (): Promise<UpdateState> =>
     ipcRenderer.invoke('workbench:update:install'),
+  installOnQuit: (): Promise<UpdateState> =>
+    ipcRenderer.invoke('workbench:update:install-on-quit'),
   setPreferences: (
     patch: Partial<UpdatePreferences>,
   ): Promise<UpdateState> =>
@@ -24,8 +26,8 @@ const update = {
     ipcRenderer.invoke('workbench:update:skip'),
   unskip: (): Promise<UpdateState> =>
     ipcRenderer.invoke('workbench:update:unskip'),
-  openRelease: (): Promise<unknown> =>
-    ipcRenderer.invoke('workbench:update:open-release'),
+  openRelease: (options?: { current?: boolean }): Promise<unknown> =>
+    ipcRenderer.invoke('workbench:update:open-release', options),
   onState: (listener: (state: UpdateState) => void): (() => void) => {
     const handler = (_event: IpcRendererEvent, state: UpdateState): void => {
       listener(state);

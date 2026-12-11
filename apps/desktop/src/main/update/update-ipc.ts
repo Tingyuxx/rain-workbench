@@ -41,14 +41,19 @@ export function registerUpdateIpc({
   handle('workbench:update:check', () => service.check());
   handle('workbench:update:download', () => service.download());
   handle('workbench:update:install', () => service.install());
+  handle('workbench:update:install-on-quit', () => service.installOnQuit());
   handle('workbench:update:set-preferences', (params) =>
     service.setPreferences((params ?? {}) as Partial<UpdatePreferences>),
   );
   handle('workbench:update:snooze', () => service.snooze());
   handle('workbench:update:skip', () => service.skipVersion());
   handle('workbench:update:unskip', () => service.unskip());
-  handle('workbench:update:open-release', async () => {
-    const url = service.getState().releaseUrl;
+  handle('workbench:update:open-release', async (params) => {
+    const state = service.getState();
+    const current = (params as { current?: boolean } | undefined)?.current;
+    const url = current
+      ? state.currentReleaseUrl
+      : (state.releaseUrl ?? state.currentReleaseUrl);
     if (!url) throw new Error('没有可打开的更新说明');
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:' || parsed.hostname !== 'github.com') {

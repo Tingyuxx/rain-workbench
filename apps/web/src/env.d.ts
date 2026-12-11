@@ -15,13 +15,14 @@ declare global {
         check: () => Promise<UpdateState>;
         download: () => Promise<UpdateState>;
         install: () => Promise<UpdateState>;
+        installOnQuit: () => Promise<UpdateState>;
         setPreferences: (
           patch: Partial<UpdatePreferences>,
         ) => Promise<UpdateState>;
         snooze: () => Promise<UpdateState>;
         skipVersion: () => Promise<UpdateState>;
         unskip: () => Promise<UpdateState>;
-        openRelease: () => Promise<unknown>;
+        openRelease: (options?: { current?: boolean }) => Promise<unknown>;
         onState: (listener: (state: UpdateState) => void) => () => void;
       };
       window?: {

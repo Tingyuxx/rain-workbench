@@ -48,6 +48,7 @@ export interface UpdateState {
   releaseDate?: string;
   updateSize?: number;
   releaseUrl?: string;
+  currentReleaseUrl?: string;
   updatedFromVersion?: string;
   preferences: UpdatePreferences;
 }

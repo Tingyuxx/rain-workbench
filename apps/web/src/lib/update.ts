@@ -75,7 +75,7 @@ export function updateStatusText(state: UpdateState | null): string {
     case 'downloading':
       return `正在下载更新 ${state.progress?.percent ?? 0}%`;
     case 'downloaded':
-      return '下载完成，点击「重启并安装」';
+      return state.message ?? '下载完成，点击「重启并安装」';
     case 'installing':
       return '正在重启并安装…';
     case 'error':

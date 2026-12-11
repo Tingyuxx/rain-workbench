@@ -43,6 +43,7 @@ interface SettingsPageProps {
       | 'check'
       | 'download'
       | 'install'
+      | 'install-on-quit'
       | 'snooze'
       | 'skip'
       | 'unskip'

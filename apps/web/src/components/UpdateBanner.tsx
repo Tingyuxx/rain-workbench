@@ -4,7 +4,9 @@ import type { UpdateState } from '@workbench/shared/update/update';
 interface UpdateBannerProps {
   update: UpdateState | null;
   showPrompt: boolean;
-  onAction: (action: 'download' | 'snooze') => void;
+  onAction: (
+    action: 'download' | 'snooze' | 'open-release' | 'open-current-release',
+  ) => void;
   onOpenSettings: () => void;
 }
 
@@ -36,6 +38,15 @@ export function UpdateBanner({
           <span>
             已更新到 {update.currentVersion}（原 {update.updatedFromVersion}）
           </span>
+          {update.currentReleaseUrl && (
+            <button
+              className="btn secondary"
+              data-testid="updated-banner-release"
+              onClick={() => onAction('open-current-release')}
+            >
+              查看本次更新内容
+            </button>
+          )}
           <button
             className="btn secondary"
             data-testid="updated-banner-close"

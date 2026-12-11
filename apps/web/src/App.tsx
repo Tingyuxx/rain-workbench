@@ -163,10 +163,12 @@ export default function App() {
       | 'check'
       | 'download'
       | 'install'
+      | 'install-on-quit'
       | 'snooze'
       | 'skip'
       | 'unskip'
-      | 'open-release',
+      | 'open-release'
+      | 'open-current-release',
   ): Promise<void> {
     const api = window.workbench?.update;
     if (!api) return;
@@ -175,12 +177,16 @@ export default function App() {
     try {
       if (action === 'check' || action === 'download' || action === 'install') {
         setUpdate(await api[action]());
+      } else if (action === 'install-on-quit') {
+        setUpdate(await api.installOnQuit());
       } else if (action === 'snooze') {
         setUpdate(await api.snooze());
       } else if (action === 'skip') {
         setUpdate(await api.skipVersion());
       } else if (action === 'unskip') {
         setUpdate(await api.unskip());
+      } else if (action === 'open-current-release') {
+        await api.openRelease({ current: true });
       } else {
         await api.openRelease();
       }

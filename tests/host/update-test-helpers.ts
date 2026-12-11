@@ -61,6 +61,13 @@ export function createService(
     savePreferences?: (preferences: UpdatePreferences) => void;
     downloadStallMs?: number;
     now?: () => number;
+    fetchReleaseNotes?: (
+      version: string,
+    ) => Promise<{
+      notes?: string[];
+      publishedAt?: string;
+      size?: number;
+    } | null>;
   } = {},
 ): UpdateService {
   return new UpdateService({
@@ -74,6 +81,7 @@ export function createService(
     savePreferences: options.savePreferences,
     downloadStallMs: options.downloadStallMs,
     now: options.now,
+    fetchReleaseNotes: options.fetchReleaseNotes,
     releaseBaseUrl: 'https://github.com/example/releases/tag',
   });
 }

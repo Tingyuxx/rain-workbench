@@ -9,6 +9,11 @@ export class E2eUpdater extends EventEmitter implements UpdaterLike {
 
   async checkForUpdates(): Promise<unknown> {
     this.emit('checking-for-update');
+    if (process.env.WORKBENCH_UPDATE_E2E_SCENARIO === 'error') {
+      const error = new Error('simulated network failure');
+      this.emit('error', error);
+      throw error;
+    }
     this.emit('update-available', {
       version: '2026.12.11-9',
       releaseNotes: '修复若干问题\n\n新增更新体验测试说明',

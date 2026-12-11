@@ -16,6 +16,7 @@ type UpdateAction =
   | 'check'
   | 'download'
   | 'install'
+  | 'install-on-quit'
   | 'snooze'
   | 'skip'
   | 'unskip'
@@ -153,13 +154,22 @@ export function UpdateCard({
               确认重启并安装
             </button>
           ) : (
-            <button
-              className="btn primary"
-              data-testid="update-install"
-              onClick={() => setConfirmInstall(true)}
-            >
-              重启并安装
-            </button>
+            <>
+              <button
+                className="btn primary"
+                data-testid="update-install"
+                onClick={() => setConfirmInstall(true)}
+              >
+                重启并安装
+              </button>
+              <button
+                className="btn secondary"
+                data-testid="update-install-quit"
+                onClick={() => onAction('install-on-quit')}
+              >
+                退出时安装
+              </button>
+            </>
           ))}
         {(update?.phase === 'skipped' || update?.phase === 'snoozed') && (
           <button
@@ -182,6 +192,23 @@ export function UpdateCard({
       </div>
 
       <div className="update-preferences">
+        {update?.preferences.skippedVersion &&
+          update.phase !== 'skipped' &&
+          update.phase !== 'snoozed' && (
+            <div className="setting-row" data-testid="update-skipped-row">
+              <div className="setting-text">
+                <strong>已跳过 {update.preferences.skippedVersion}</strong>
+                <small>出现更高版本时会重新提示</small>
+              </div>
+              <button
+                className="btn secondary"
+                data-testid="update-clear-skip"
+                onClick={() => onAction('unskip')}
+              >
+                取消跳过
+              </button>
+            </div>
+          )}
         <div className="setting-row">
           <div className="setting-text">
             <strong>自动检查更新</strong>

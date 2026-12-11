@@ -88,3 +88,20 @@ IPC（仅主窗口 mainFrame）：`get-state`、`check`、`download`、`install`
 - 单测：偏好持久化、自动检查节流逻辑、后台失败静默、跳过/稍后/取消、自动下载、下载停滞、安装防重入、发布说明与已更新版本。
 - E2E：新增假 updater（仅 `WORKBENCH_UPDATE_E2E=1`），覆盖 available → download（进度）→ downloaded、稍后提醒、跳过版本、自动下载开关；不影响正式包。
 - 门禁：`pnpm check`、`pnpm build`、定向更新 E2E、全量 `pnpm gate`。
+
+## 七、第二批（2026-12-11）
+
+用户选择：发布链路加固、安装体验、补测试与冒烟。
+
+1. 发布链路：
+   - Release 工作流在打包前跑 `pnpm test:e2e`（含构建），不再只跑 `pnpm check`。
+   - 新增 `scripts/check-release-artifacts.mjs`：校验 tag 与 package 版本映射、`latest.yml` 版本一致、安装包/blockmap/`app-update.yml` 存在。
+   - 客户端在更新元数据缺少说明时，调用 GitHub Release API 拉取 `body`、发布时间与安装包大小；失败静默，不影响更新。
+2. 安装体验：
+   - 已下载状态增加「退出时安装」，设置 `autoInstallOnAppQuit`。
+   - 升级完成横幅增加「查看本次更新内容」，使用当前版本 Release 链接。
+   - 设置页显示已跳过版本，并可直接取消跳过。
+3. 测试：
+   - 假 updater 增加 `error` 场景；E2E 覆盖检查失败、升级完成提示与 Release 链接。
+   - 产物校验脚本补单测；发布工作流冒烟由 `pnpm test:e2e` 承担。
+

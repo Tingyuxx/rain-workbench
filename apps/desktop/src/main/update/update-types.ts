@@ -28,6 +28,12 @@ export interface UpdaterLike {
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
 }
 
+export interface ReleaseNotesResult {
+  notes?: string[];
+  publishedAt?: string;
+  size?: number;
+}
+
 export interface UpdateServiceOptions {
   updater: UpdaterLike;
   currentVersion: string;
@@ -35,6 +41,9 @@ export interface UpdateServiceOptions {
   preferences?: UpdatePreferences;
   savePreferences?: (preferences: UpdatePreferences) => Promise<void> | void;
   releaseBaseUrl?: string;
+  fetchReleaseNotes?: (
+    displayVersion: string,
+  ) => Promise<ReleaseNotesResult | null>;
   now?: () => number;
   downloadStallMs?: number;
   snoozeMs?: number;

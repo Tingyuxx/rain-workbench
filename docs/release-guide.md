@@ -38,11 +38,15 @@ git push origin vYYYY.MM.DD.N
 推送 tag 后，GitHub Actions 的 `release.yml` 会在 `windows-latest` 上完成全部构建与发布：
 
 1. 安装依赖；
-2. 执行 `pnpm package:win`（内部先 `pnpm build`，再由 electron-builder 打包，`--publish never`）；
-3. 校验 `release/latest.yml` 与 `release/win-unpacked/resources/app-update.yml`；
-4. 生成 `release/SHA256SUMS.txt`；
-5. 从 `CHANGELOG.md` 提取当前版本说明；
-6. 创建 GitHub Release 并上传安装包、blockmap、`latest.yml` 与校验和。
+2. 执行 `pnpm check` 与全量 `pnpm test:e2e`；
+3. 执行 `pnpm package:win`（内部先 `pnpm build`，再由 electron-builder 打包，`--publish never`）；
+4. 校验 `release/latest.yml` 与 `release/win-unpacked/resources/app-update.yml`；
+5. 生成 `release/SHA256SUMS.txt`；
+6. 运行 `scripts/check-release-artifacts.mjs`，校验 tag/package/latest.yml 版本一致，安装包、blockmap、app-update.yml 与校验和齐全；
+7. 从 `CHANGELOG.md` 提取当前版本说明；
+8. 创建 GitHub Release 并上传安装包、blockmap、`latest.yml` 与校验和。
+
+应用内更新说明优先使用更新元数据；缺失时客户端会读取 GitHub Release 的正文（公开 API，失败静默），因此发布时仍应保证 Release 正文来自 CHANGELOG。
 
 日常发版不需要在本地构建安装包，Release 里的产物就是云端构建的那一份。只有改动打包配置、依赖、更新逻辑，或需要提前验证安装包时，才建议本地执行一次 `pnpm package:win`。
 

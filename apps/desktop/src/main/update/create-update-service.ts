@@ -2,6 +2,7 @@ import path from 'node:path';
 import { autoUpdater } from 'electron-updater';
 import { E2eUpdater } from './update-fake';
 import { UpdateService } from './update-service';
+import { fetchGitHubReleaseNotes } from './update-release-notes';
 import { UpdateSettingsStore } from './update-settings';
 import {
   UPDATE_RELEASE_BASE_URL,
@@ -31,5 +32,6 @@ export async function createUpdateService(
     preferences: await settings.load(),
     savePreferences: (preferences) => settings.save(preferences),
     releaseBaseUrl: UPDATE_RELEASE_BASE_URL,
+    fetchReleaseNotes: fetchGitHubReleaseNotes,
   });
 }

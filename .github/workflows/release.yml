@@ -48,6 +48,9 @@ jobs:
       - name: Fast checks (typecheck, lint, tests in parallel)
         run: pnpm check
 
+      - name: End-to-end checks
+        run: pnpm test:e2e
+
       - name: Package for Windows
         run: pnpm package:win
 
@@ -76,6 +79,9 @@ jobs:
               $relative = $_.Name
               "$hash  $relative"
             } | Set-Content -Path (Join-Path $root 'SHA256SUMS.txt') -Encoding utf8
+
+      - name: Validate release artifacts
+        run: node scripts/check-release-artifacts.mjs release "${{ github.ref_name }}"
 
       - name: Extract release notes
         run: node scripts/extract-release-notes.mjs "${{ github.ref_name }}" --output release-notes.md
