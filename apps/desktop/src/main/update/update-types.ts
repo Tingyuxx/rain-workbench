@@ -3,6 +3,26 @@ import type { UpdatePreferences } from '@workbench/shared/update/update';
 export const UPDATE_RELEASE_BASE_URL =
   'https://github.com/Tingyuxx/rain-workbench/releases/tag';
 
+export function markAttempt(
+  preferences: UpdatePreferences,
+  at: string,
+): UpdatePreferences {
+  return { ...preferences, lastAttemptAt: at };
+}
+
+export function markSuccess(
+  preferences: UpdatePreferences,
+  at: string,
+): UpdatePreferences {
+  return { ...preferences, lastCheckedAt: at, lastCheckFailed: false };
+}
+
+export function markFailure(
+  preferences: UpdatePreferences,
+): UpdatePreferences {
+  return { ...preferences, lastCheckFailed: true };
+}
+
 export interface UpdateInfoLike {
   version: string;
   releaseName?: string;
@@ -76,6 +96,21 @@ export function describeUpdateError(error: unknown): string {
   return raw;
 }
 
+function stripMarkdown(value: string): string {
+  return value
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^>\s?/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '• ')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/~~([^~]+)~~/g, '$1')
+    .replace(/^\s*([-*_])\1{2,}\s*$/gm, '')
+    .replace(/\n{3,}/g, '\n\n');
+}
+
 export function normalizeReleaseNotes(
   value: UpdateInfoLike['releaseNotes'],
 ): string[] | undefined {
@@ -86,11 +121,17 @@ export function normalizeReleaseNotes(
     : typeof value === 'string'
       ? value
       : '';
-  const clean = raw
-    .replace(/<[^>]+>/g, '')
-    .replace(/\r\n/g, '\n')
-    .trim()
-    .slice(0, 4000);
+  const plain = stripMarkdown(
+    raw
+      .replace(/<[^>]+>/g, '')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/\r\n/g, '\n'),
+  ).trim();
+  const clean = plain.slice(0, 4000);
   if (!clean) return undefined;
   return clean
     .split(/\n{2,}/)

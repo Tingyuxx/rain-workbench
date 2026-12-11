@@ -25,6 +25,8 @@ export interface UpdatePreferences {
   snoozeVersion: string | null;
   snoozeUntil: string | null;
   lastCheckedAt: string | null;
+  lastAttemptAt: string | null;
+  lastCheckFailed: boolean;
   lastRunVersion: string | null;
 }
 
@@ -35,6 +37,8 @@ export const DEFAULT_UPDATE_PREFERENCES: UpdatePreferences = {
   snoozeVersion: null,
   snoozeUntil: null,
   lastCheckedAt: null,
+  lastAttemptAt: null,
+  lastCheckFailed: false,
   lastRunVersion: null,
 };
 
@@ -87,6 +91,11 @@ export function normalizeUpdatePreferences(
     snoozeVersion: text(record.snoozeVersion),
     snoozeUntil: text(record.snoozeUntil),
     lastCheckedAt: text(record.lastCheckedAt),
+    lastAttemptAt: text(record.lastAttemptAt),
+    lastCheckFailed:
+      typeof record.lastCheckFailed === 'boolean'
+        ? record.lastCheckFailed
+        : DEFAULT_UPDATE_PREFERENCES.lastCheckFailed,
     lastRunVersion: text(record.lastRunVersion),
   };
 }

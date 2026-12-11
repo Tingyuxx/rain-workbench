@@ -4,6 +4,7 @@ interface UpdateSchedulerOptions {
   delayMs?: number;
   intervalMs?: number;
   minIntervalMs?: number;
+  failureRetryMs?: number;
   now?: () => number;
 }
 
@@ -20,14 +21,21 @@ export function createUpdateScheduler(
   const delayMs = options.delayMs ?? 5_000;
   const intervalMs = options.intervalMs ?? 6 * 60 * 60 * 1000;
   const minIntervalMs = options.minIntervalMs ?? DAY;
+  const failureRetryMs = options.failureRetryMs ?? 15 * 60 * 1000;
   const now = options.now ?? Date.now;
 
   const maybeCheck = (): void => {
     const preferences = service.getState().preferences;
     if (!preferences.autoCheck) return;
-    if (preferences.lastCheckedAt) {
-      const last = Date.parse(preferences.lastCheckedAt);
-      if (Number.isFinite(last) && now() - last < minIntervalMs) return;
+    const stamp = preferences.lastCheckFailed
+      ? preferences.lastAttemptAt
+      : preferences.lastCheckedAt;
+    const interval = preferences.lastCheckFailed
+      ? failureRetryMs
+      : minIntervalMs;
+    if (stamp) {
+      const last = Date.parse(stamp);
+      if (Number.isFinite(last) && now() - last < interval) return;
     }
     void service.check({ background: true });
   };

@@ -7,6 +7,9 @@ import {
 } from '@workbench/shared/update/update';
 import {
   describeUpdateError,
+  markAttempt,
+  markFailure,
+  markSuccess,
   normalizeReleaseNotes,
   updateSizeOf,
   type UpdateInfoLike,
@@ -82,6 +85,7 @@ export class UpdateService {
       this.applyAvailable(info);
     });
     this.updater.on('update-not-available', () => {
+      this.applyPreferences(markSuccess(this.preferences, this.nowIso()));
       this.patch({
         phase: 'not-available',
         availableVersion: undefined,
@@ -132,9 +136,7 @@ export class UpdateService {
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return () => this.listeners.delete(listener);
   }
 
   async setPreferences(
@@ -156,7 +158,7 @@ export class UpdateService {
     if (busy.includes(this.state.phase)) return this.getState();
 
     this.currentCheckIsBackground = options.background === true;
-    this.setLastChecked();
+    this.applyPreferences(markAttempt(this.preferences, this.nowIso()));
     this.patch({
       phase: 'checking',
       availableVersion: undefined,
@@ -174,7 +176,10 @@ export class UpdateService {
         const info = (result as { updateInfo?: UpdateInfoLike } | null)
           ?.updateInfo;
         if (info) this.applyAvailable(info);
-        else this.patch({ phase: 'not-available', message: undefined });
+        else {
+          this.applyPreferences(markSuccess(this.preferences, this.nowIso()));
+          this.patch({ phase: 'not-available', message: undefined });
+        }
       }
     } catch (error) {
       // electron-updater 通常先 emit(error) 再 reject；事件已处理时不要重复报错
@@ -185,9 +190,7 @@ export class UpdateService {
   }
 
   async download(): Promise<UpdateState> {
-    if (!this.packaged || this.state.phase !== 'available') {
-      return this.getState();
-    }
+    if (!this.packaged || this.state.phase !== 'available') return this.getState();
 
     this.currentCheckIsBackground = false;
     this.patch({
@@ -221,11 +224,7 @@ export class UpdateService {
   }
 
   install(): UpdateState {
-    if (
-      !this.packaged ||
-      this.state.phase !== 'downloaded' ||
-      this.installing
-    ) {
+    if (!this.packaged || this.state.phase !== 'downloaded' || this.installing) {
       return this.getState();
     }
 
@@ -248,9 +247,7 @@ export class UpdateService {
   }
 
   async snooze(): Promise<UpdateState> {
-    if (!this.state.availableVersion || this.state.phase !== 'available') {
-      return this.getState();
-    }
+    if (!this.state.availableVersion || this.state.phase !== 'available') return this.getState();
     this.preferences = {
       ...this.preferences,
       snoozeVersion: this.state.availableVersion,
@@ -266,9 +263,7 @@ export class UpdateService {
   }
 
   async skipVersion(): Promise<UpdateState> {
-    if (!this.state.availableVersion || this.state.phase !== 'available') {
-      return this.getState();
-    }
+    if (!this.state.availableVersion || this.state.phase !== 'available') return this.getState();
     this.preferences = {
       ...this.preferences,
       skippedVersion: this.state.availableVersion,
@@ -304,6 +299,7 @@ export class UpdateService {
   }
 
   private applyAvailable(info: UpdateInfoLike): void {
+    this.applyPreferences(markSuccess(this.preferences, this.nowIso()));
     const version = formatDisplayVersion(info.version);
     const notes = normalizeReleaseNotes(info.releaseNotes);
     this.patch({
@@ -349,7 +345,9 @@ export class UpdateService {
   private fail(error: unknown): void {
     this.installing = false;
     this.watchdog.stop();
-    const backgroundCheck = this.currentCheckIsBackground && (this.state.phase as string) === 'checking';
+    const checking = (this.state.phase as string) === 'checking';
+    if (checking) this.applyPreferences(markFailure(this.preferences));
+    const backgroundCheck = this.currentCheckIsBackground && checking;
     if (backgroundCheck) {
       this.patch({
         phase: 'idle',
@@ -365,11 +363,12 @@ export class UpdateService {
     });
   }
 
-  private setLastChecked(): void {
-    this.preferences = {
-      ...this.preferences,
-      lastCheckedAt: new Date(this.now()).toISOString(),
-    };
+  private nowIso(): string {
+    return new Date(this.now()).toISOString();
+  }
+
+  private applyPreferences(preferences: UpdatePreferences): void {
+    this.preferences = preferences;
     this.patch({ preferences: { ...this.preferences } });
     this.persist();
   }

@@ -27,6 +27,49 @@ describe('update service preferences and recovery', () => {
     expect(state.preferences.lastCheckedAt).toBeTruthy();
   });
 
+  it('converts markdown release notes to readable plain text', async () => {
+    const updater = new FakeUpdater();
+    const service = createService(updater);
+    updater.checkImpl = () => {
+      updater.emit('update-available', {
+        version: '2026.12.6-2',
+        releaseNotes:
+          '### 新增\n\n- **修复**若干问题\n- [查看详情](https://example.com)\n\n`v1.2`',
+      });
+    };
+
+    const state = await service.check();
+    const text = (state.releaseNotes ?? []).join('\n');
+
+    expect(text).toContain('新增');
+    expect(text).toContain('• 修复若干问题');
+    expect(text).toContain('• 查看详情');
+    expect(text).not.toContain('###');
+    expect(text).not.toContain('**');
+    expect(text).not.toContain('https://');
+  });
+
+  it('records failed attempts separately from successful checks', async () => {
+    const updater = new FakeUpdater();
+    const service = createService(updater);
+    updater.checkError = new Error('offline');
+
+    await service.check({ background: true });
+    let preferences = service.getState().preferences;
+    expect(preferences.lastCheckFailed).toBe(true);
+    expect(preferences.lastAttemptAt).toBeTruthy();
+    expect(preferences.lastCheckedAt).toBeNull();
+
+    updater.checkError = null;
+    updater.checkImpl = () => {
+      updater.emit('update-not-available', { version: '2026.12.6-1' });
+    };
+    await service.check();
+    preferences = service.getState().preferences;
+    expect(preferences.lastCheckFailed).toBe(false);
+    expect(preferences.lastCheckedAt).toBeTruthy();
+  });
+
   it('skips a version, snoozes it and lets a manual check bypass snooze', async () => {
     const updater = new FakeUpdater();
     const service = createService(updater);

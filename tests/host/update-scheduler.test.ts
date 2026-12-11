@@ -49,6 +49,23 @@ describe('update scheduler', () => {
     expect(checks).toHaveLength(1);
   });
 
+  it('retries a failed check after the short failure interval', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-11T10:00:00.000Z'));
+    const { service, checks } = makeService({
+      lastCheckFailed: true,
+      lastAttemptAt: '2026-12-11T09:55:00.000Z',
+    });
+    const maybeCheck = createUpdateScheduler(service);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(checks).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(11 * 60 * 1000);
+    maybeCheck();
+    expect(checks).toEqual([{ background: true }]);
+  });
+
   it('does nothing when auto check is disabled', async () => {
     vi.useFakeTimers();
     const { service, checks } = makeService({ autoCheck: false });
