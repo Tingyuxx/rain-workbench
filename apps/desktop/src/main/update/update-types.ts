@@ -64,6 +64,7 @@ export interface DownloadDescriptor {
 
 export interface UpdateDownloaderHandlers {
   onProgress: (progress: UpdateProgressLike) => void;
+  onNotice?: (message?: string) => void;
   onDone: (filePath: string) => void;
   onError: (error: unknown) => void;
 }
@@ -149,6 +150,12 @@ export function describeUpdateError(error: unknown): string {
   }
   if (/checksum|sha512/i.test(raw)) {
     return '安装包校验失败，请重新下载';
+  }
+  if (/HTTP\s+4\d\d/i.test(raw)) {
+    return '下载地址不可用（HTTP 4xx），请稍后重试或检查更新源';
+  }
+  if (/HTTP\s+5\d\d/i.test(raw)) {
+    return '更新服务器暂时不可用（HTTP 5xx），请稍后重试';
   }
   if (/ENOSPC|no space/i.test(raw)) {
     return '磁盘空间不足，无法下载更新';

@@ -146,7 +146,10 @@ export class DownloadController {
           total: descriptor.size ?? 0,
           bytesPerSecond: 0,
         },
-        message: attempt > 0 ? '下载中断，正在重试…' : undefined,
+        message:
+          attempt > 0
+            ? `下载中断，正在进行第 ${attempt + 1} 次尝试…`
+            : undefined,
         errorStage: undefined,
       });
       this.watchdog.start();
@@ -188,6 +191,9 @@ export class DownloadController {
             },
           });
         },
+        onNotice: (message) => {
+          if (generation === this.generation) this.options.patch({ message });
+        },
         onDone: (filePath) => {
           if (generation !== this.generation) return settle();
           this.watchdog.stop();
@@ -217,7 +223,7 @@ export class DownloadController {
       this.options.patch({
         phase: 'available',
         progress: undefined,
-        message: '下载中断，即将重试…',
+        message: `下载中断，即将重试（第 ${attempt + 2} 次）…`,
         errorStage: undefined,
       });
       await delay(this.options.retryDelayMs);
@@ -240,7 +246,10 @@ export class DownloadController {
         total: 0,
         bytesPerSecond: 0,
       },
-      message: attempt > 0 ? '下载中断，正在重试…' : undefined,
+      message:
+        attempt > 0
+          ? `下载中断，正在进行第 ${attempt + 1} 次尝试…`
+          : undefined,
       errorStage: undefined,
     });
     this.watchdog.start();
@@ -277,7 +286,7 @@ export class DownloadController {
         this.options.patch({
           phase: 'available',
           progress: undefined,
-          message: '下载中断，即将重试…',
+          message: `下载中断，即将重试（第 ${attempt + 2} 次）…`,
           errorStage: undefined,
         });
         await delay(this.options.retryDelayMs);

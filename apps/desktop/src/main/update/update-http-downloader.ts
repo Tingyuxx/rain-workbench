@@ -34,6 +34,15 @@ export interface HttpRequestLike {
 
 export type HttpRequestFactory = (url: string) => HttpRequestLike;
 
+export interface HttpDownloaderOptions {
+  /** 持续低于该速度视为低速，默认 50 KB/s。 */
+  lowSpeedBps?: number;
+  /** 低速持续多久后重连，默认 20 秒。 */
+  lowSpeedMs?: number;
+  /** 每次下载最多自动重连次数，默认 2。 */
+  maxSlowReconnects?: number;
+}
+
 export function headerValue(
   value: string | string[] | undefined,
 ): string | undefined {
@@ -67,12 +76,23 @@ export class HttpUpdateDownloader implements UpdateDownloaderLike {
   private lastSampleAt = 0;
   private lastSampleBytes = 0;
   private speed = 0;
+  private readonly lowSpeedBps: number;
+  private readonly lowSpeedMs: number;
+  private readonly maxSlowReconnects: number;
+  private slowSince: number | null = null;
+  private slowReconnects = 0;
+  private noticeActive = false;
 
   constructor(
     private readonly cacheDir: string,
     private readonly createRequest: HttpRequestFactory,
     private readonly now: () => number = Date.now,
-  ) {}
+    options: HttpDownloaderOptions = {},
+  ) {
+    this.lowSpeedBps = options.lowSpeedBps ?? 50 * 1024;
+    this.lowSpeedMs = options.lowSpeedMs ?? 20_000;
+    this.maxSlowReconnects = options.maxSlowReconnects ?? 2;
+  }
 
   start(
     descriptor: DownloadDescriptor,
@@ -87,6 +107,9 @@ export class HttpUpdateDownloader implements UpdateDownloaderLike {
     this.lastEmitAt = 0;
     this.lastSampleAt = this.now();
     this.lastSampleBytes = 0;
+    this.slowSince = null;
+    this.slowReconnects = 0;
+    this.noticeActive = false;
     void this.begin(descriptor);
   }
 
@@ -112,6 +135,8 @@ export class HttpUpdateDownloader implements UpdateDownloaderLike {
     this.response = null;
     this.descriptor = null;
     this.handlers = null;
+    this.slowSince = null;
+    this.slowReconnects = 0;
     if (descriptor) {
       void fs.rm(this.partPath(descriptor.fileName), { force: true }).catch(() => {});
     }
@@ -238,12 +263,14 @@ export class HttpUpdateDownloader implements UpdateDownloaderLike {
     this.lastEmitAt = now;
     if (now - this.lastSampleAt >= SPEED_WINDOW_MS) {
       const elapsed = now - this.lastSampleAt;
-      this.speed = Math.max(
+      const instant = Math.max(
         0,
         ((this.offset - this.lastSampleBytes) / elapsed) * 1000,
       );
+      this.speed = this.speed > 0 ? this.speed * 0.6 + instant * 0.4 : instant;
       this.lastSampleAt = now;
       this.lastSampleBytes = this.offset;
+      this.checkLowSpeed(now);
     }
     const progress: UpdateProgressLike = {
       percent:
@@ -255,6 +282,45 @@ export class HttpUpdateDownloader implements UpdateDownloaderLike {
       bytesPerSecond: Math.round(this.speed),
     };
     this.handlers?.onProgress(progress);
+  }
+
+  private checkLowSpeed(now: number): void {
+    if (this.paused || this.finishing || !this.descriptor) return;
+    if (this.speed >= this.lowSpeedBps) {
+      this.slowSince = null;
+      if (this.noticeActive) {
+        this.noticeActive = false;
+        this.handlers?.onNotice?.();
+      }
+      return;
+    }
+    if (this.slowSince === null) {
+      this.slowSince = now;
+      return;
+    }
+    if (now - this.slowSince < this.lowSpeedMs) return;
+    if (this.slowReconnects >= this.maxSlowReconnects) return;
+    this.slowReconnects += 1;
+    this.slowSince = null;
+    this.noticeActive = true;
+    this.handlers?.onNotice?.('网络较慢，正在尝试重连…');
+    this.reconnect();
+  }
+
+  /** 低速时断开当前连接并从断点重新请求，换一条线路。 */
+  private reconnect(): void {
+    const descriptor = this.descriptor;
+    if (!descriptor) return;
+    this.generation += 1;
+    this.request?.abort();
+    this.response?.destroy();
+    this.closeStream();
+    this.request = null;
+    this.response = null;
+    this.speed = 0;
+    this.lastSampleAt = this.now();
+    this.lastSampleBytes = this.offset;
+    void this.begin(descriptor);
   }
 
   private async finish(): Promise<void> {

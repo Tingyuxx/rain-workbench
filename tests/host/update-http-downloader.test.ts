@@ -13,10 +13,11 @@ import {
   cleanupStaleDownloads,
   type HttpRequestLike,
 } from '../../apps/desktop/src/main/update/update-http-downloader';
-import type {
-  DownloadDescriptor,
-  UpdateDownloaderHandlers,
-  UpdateProgressLike,
+import {
+  describeUpdateError,
+  type DownloadDescriptor,
+  type UpdateDownloaderHandlers,
+  type UpdateProgressLike,
 } from '../../apps/desktop/src/main/update/update-types';
 
 const nodeRequestFactory = (url: string): HttpRequestLike =>
@@ -40,6 +41,20 @@ async function sendSlow(
   res.end();
 }
 
+async function sendTrickle(
+  res: ServerResponse,
+  data: Buffer,
+  start: number,
+): Promise<void> {
+  const chunk = 128;
+  for (let offset = start; offset < data.length; offset += chunk) {
+    if (res.destroyed) return;
+    res.write(data.subarray(offset, Math.min(offset + chunk, data.length)));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  res.end();
+}
+
 interface RangeServer {
   url: string;
   rangeStarts: number[];
@@ -48,10 +63,20 @@ interface RangeServer {
 
 async function startServer(
   data: Buffer,
-  options: { ignoreRange?: boolean; slow?: boolean } = {},
+  options: {
+    ignoreRange?: boolean;
+    slow?: boolean;
+    trickle?: boolean;
+    failStatus?: number;
+  } = {},
 ): Promise<RangeServer> {
   const rangeStarts: number[] = [];
   const server = createServer((req, res) => {
+    if (options.failStatus) {
+      res.writeHead(options.failStatus);
+      res.end('error');
+      return;
+    }
     const range = req.headers.range;
     const supportsRange = range !== undefined && !options.ignoreRange;
     let start = 0;
@@ -74,7 +99,9 @@ async function startServer(
       headers['Content-Range'] = `bytes ${start}-${data.length - 1}/${data.length}`;
     }
     res.writeHead(supportsRange ? 206 : 200, headers);
-    if (options.slow) {
+    if (options.trickle) {
+      void sendTrickle(res, data, start);
+    } else if (options.slow) {
       void sendSlow(res, data, start);
     } else {
       res.end(data.subarray(start));
@@ -119,7 +146,12 @@ async function waitFor(
 const servers: RangeServer[] = [];
 async function makeServer(
   data: Buffer,
-  options?: { ignoreRange?: boolean; slow?: boolean },
+  options?: {
+    ignoreRange?: boolean;
+    slow?: boolean;
+    trickle?: boolean;
+    failStatus?: number;
+  },
 ): Promise<RangeServer> {
   const server = await startServer(data, options);
   servers.push(server);
@@ -305,6 +337,62 @@ describe('HttpUpdateDownloader', () => {
     });
 
     expect((await fs.readFile(filePath)).equals(data)).toBe(true);
+  });
+
+  it('reconnects once when the transfer stays below the low-speed threshold', async () => {
+    const data = randomBytes(8 * 1024);
+    const server = await makeServer(data, { trickle: true });
+    const cacheDir = await tempCache();
+    const notices: Array<string | undefined> = [];
+    const downloader = new HttpUpdateDownloader(
+      cacheDir,
+      nodeRequestFactory,
+      Date.now,
+      { lowSpeedBps: 10_000, lowSpeedMs: 40, maxSlowReconnects: 1 },
+    );
+
+    const filePath = await new Promise<string>((resolve, reject) => {
+      downloader.start(
+        {
+          url: server.url,
+          fileName: 'Setup.exe',
+          size: data.length,
+          sha512: sha512(data),
+        },
+        {
+          onProgress: () => {},
+          onNotice: (message) => notices.push(message),
+          onDone: resolve,
+          onError: reject,
+        },
+      );
+    });
+
+    expect(server.rangeStarts.length).toBeGreaterThanOrEqual(1);
+    expect(notices.some((message) => message?.includes('网络较慢'))).toBe(true);
+    expect((await fs.readFile(filePath)).equals(data)).toBe(true);
+  }, 15_000);
+
+  it('reports HTTP errors with readable messages', async () => {
+    const server = await makeServer(Buffer.alloc(0), { failStatus: 500 });
+    const cacheDir = await tempCache();
+    const downloader = new HttpUpdateDownloader(cacheDir, nodeRequestFactory);
+
+    const error = await new Promise<unknown>((resolve) => {
+      downloader.start(
+        { url: server.url, fileName: 'Setup.exe', sha512: 'x' },
+        {
+          onProgress: () => {},
+          onDone: () => resolve(null),
+          onError: resolve,
+        },
+      );
+    });
+
+    expect(describeUpdateError(error)).toContain('服务器暂时不可用');
+    expect(describeUpdateError(new Error('下载失败：HTTP 404'))).toContain(
+      '下载地址不可用',
+    );
   });
 
   it('removes stale partial files and old installers only', async () => {

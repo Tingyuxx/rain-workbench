@@ -107,6 +107,7 @@ export function UpdateCard({
           <p className="muted" data-testid="update-progress-text">
             {progressDetailText(update.progress, update.phase === 'paused')}
           </p>
+          <p className="muted">暂停或关闭应用会保留已下载进度</p>
         </>
       )}
 
