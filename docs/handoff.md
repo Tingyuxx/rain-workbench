@@ -1,7 +1,7 @@
 # 项目交接
 
 - 最后更新：2026-12-11
-- 当前开发：`b545d77`（应用更新体验优化，未发版）
+- 当前开发：`dc12b88`（应用更新发布链路与安装体验，未发版）
 - 上次发布：`v2026.12.10.2`（package `2026.12.10-2`，提交 `5776525`）
 - 仓库：<https://github.com/Tingyuxx/rain-workbench>（公开）
 
@@ -144,6 +144,7 @@ pnpm package:win                                                           # 改
 ## 六、最近提交
 
 ```text
+dc12b88 feat(update): 发布链路加固与安装体验完善
 b545d77 feat(update): 完善更新检查、下载与安装体验
 6ca7bcb chore(release): v2026.12.11.1
 b45dbb1 fix(habits): 修复审查发现的迁移备份、撤销恢复与周目标问题
