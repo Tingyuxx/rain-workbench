@@ -368,10 +368,33 @@ describe('HttpUpdateDownloader', () => {
       );
     });
 
-    expect(server.rangeStarts.length).toBeGreaterThanOrEqual(1);
+    expect(server.rangeStarts).toHaveLength(1);
     expect(notices.some((message) => message?.includes('网络较慢'))).toBe(true);
     expect((await fs.readFile(filePath)).equals(data)).toBe(true);
   }, 15_000);
+
+  it('downloads through a mirror prefix', async () => {
+    const data = randomBytes(8 * 1024);
+    const server = await makeServer(data);
+    const cacheDir = await tempCache();
+    const prefix = `${new URL(server.url).origin}/mirror/`;
+    const downloader = new HttpUpdateDownloader(cacheDir, nodeRequestFactory);
+
+    const filePath = await new Promise<string>((resolve, reject) => {
+      downloader.start(
+        {
+          url: 'https://example.invalid/Setup.exe',
+          fileName: 'Setup.exe',
+          size: data.length,
+          sha512: sha512(data),
+        },
+        { onProgress: () => {}, onDone: resolve, onError: reject },
+        { mirror: prefix },
+      );
+    });
+
+    expect((await fs.readFile(filePath)).equals(data)).toBe(true);
+  });
 
   it('reports HTTP errors with readable messages', async () => {
     const server = await makeServer(Buffer.alloc(0), { failStatus: 500 });

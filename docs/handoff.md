@@ -26,7 +26,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 - 笔记与媒体：从媒体库插入图片/视频、视频卡片预览、粘贴截图与拖拽图片自动入库
 - 网址导航：侧边栏「导航」页，分组与站点增删改、搜索、跨组拖拽排序、favicon 自动抓取与本地缓存、系统浏览器打开；站点在线状态点、图标库选择、分组列数/紧凑/折叠；支持本地程序/文件夹/文件（选择路径后用系统默认方式打开）
 - 性能：笔记数据层按 mtime+size 增量读取（保存/删除即时失效）；笔记/图片/视频 iframe 常驻，切页不卸载
-- 应用更新：electron-updater，安装版启动自动检查 GitHub Release；自动检查默认开启并按 24 小时节流，可切换自动下载；支持稍后提醒、跳过版本、更新说明/发布时间/安装包大小、下载大小/速度/剩余时间、侧边栏红点、全局横幅与升级后提示；安装需二次确认或选择退出时安装，下载 90 秒无进度判超时，网络类中断自动重试一次且失败后可「重试下载」；下载支持暂停/继续/取消与断点续传（应用内下载器走系统代理、完成后校验 sha512 并由应用调起安装）；说明缺失时从 GitHub Release API 补全
+- 应用更新：electron-updater，安装版启动自动检查 GitHub Release；自动检查默认开启并按 24 小时节流，可切换自动下载；支持稍后提醒、跳过版本、更新说明/发布时间/安装包大小、下载大小/速度/剩余时间、侧边栏红点、全局横幅与升级后提示；安装需二次确认或选择退出时安装，下载 90 秒无进度判超时，网络类中断自动重试一次且失败后可「重试下载」；下载支持暂停/继续/取消与断点续传（应用内下载器走系统代理、完成后校验 sha512 并由应用调起安装），默认 4 段并发（设置可调 1–8，不支持时降级单连接），可配置 https 备用镜像前缀（主源失败自动重试一次）；说明缺失时从 GitHub Release API 补全
 
 注：示例插件（ping/greeter/demo/echo-worker 与 `bundles/example-*`）已删除，设置页「开发调试」面板同步移除。
 
@@ -62,7 +62,7 @@ Windows 个人自用「功能聚合型」桌面工作台，Electron + Cordis，�
 | `apps/desktop/src/main/ai/` | AI 主进程：`safeStorage` 密钥、连通测试、流式对话（`llm-stream`/`chat-service`/`session-store`）、`LOCAL_AI*_METHODS` |
 | `apps/web/src/pages/AiPage.tsx` | 内置 AI 对话页（流式渲染、会话列表、停止生成） |
 | `apps/navigation-ui/src/` | 网址导航 UI（分组区块、卡片、跨组拖拽、编辑弹窗） |
-| `tests/host/` | 宿主/纯逻辑单测（Vitest，59 个文件 382 例） |
+| `tests/host/` | 宿主/纯逻辑单测（Vitest，62 个文件 398 例） |
 | `tests/e2e/` | Playwright Electron 端到端（20 个 spec，其中打卡 4 条、更新 4 条） |
 | `tests/fixtures/` | E2E 样本（`flower.mp4` 为 MDN CC0 示例视频） |
 | `docs/specs/` | 架构与功能规格；笔记分批 `2026-12-07-notes-batch1..4.md`、图片库 `2026-12-07-image-library-batch1.md`、打卡重做 `2026-12-10-habits-redesign.md`、财务 `2026-12-10-finance.md` |

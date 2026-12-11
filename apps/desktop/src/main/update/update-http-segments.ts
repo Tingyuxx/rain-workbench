@@ -1,10 +1,11 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type {
-  DownloadDescriptor,
-  UpdateDownloaderHandlers,
-  UpdateDownloaderLike,
-  UpdateProgressLike,
+import {
+  buildMirrorUrl,
+  type DownloadDescriptor,
+  type UpdateDownloaderHandlers,
+  type UpdateDownloaderLike,
+  type UpdateProgressLike,
 } from './update-types';
 import {
   HttpUpdateDownloader,
@@ -21,6 +22,8 @@ const SPEED_WINDOW_MS = 500;
 export class SegmentedHttpDownloader implements UpdateDownloaderLike {
   private descriptor: DownloadDescriptor | null = null;
   private handlers: UpdateDownloaderHandlers | null = null;
+  private requestUrl = '';
+  private mirror: string | undefined;
   private tasks: SegmentTask[] = [];
   private partPaths: string[] = [];
   private transferred = 0;
@@ -28,6 +31,7 @@ export class SegmentedHttpDownloader implements UpdateDownloaderLike {
   private generation = 0;
   private paused = false;
   private finishing = false;
+  private closing: Promise<void> = Promise.resolve();
   private doneCount = 0;
   private lastEmitAt = 0;
   private lastSampleAt = 0;
@@ -56,12 +60,16 @@ export class SegmentedHttpDownloader implements UpdateDownloaderLike {
   start(
     descriptor: DownloadDescriptor,
     handlers: UpdateDownloaderHandlers,
-    options?: { segments?: number },
+    options?: { segments?: number; mirror?: string },
   ): void {
     this.descriptor = descriptor;
     this.handlers = handlers;
+    this.mirror = options?.mirror;
+    this.requestUrl = options?.mirror
+      ? buildMirrorUrl(options.mirror, descriptor.url)
+      : descriptor.url;
     if (this.fallback && this.descriptor.fileName === descriptor.fileName) {
-      this.single?.start(descriptor, handlers);
+      this.single?.start(descriptor, handlers, { mirror: options?.mirror });
       return;
     }
     this.fallback = false;
@@ -92,6 +100,9 @@ export class SegmentedHttpDownloader implements UpdateDownloaderLike {
     this.paused = true;
     this.generation += 1;
     for (const task of this.tasks) task.pause();
+    this.closing = Promise.all(
+      this.tasks.map((task) => task.whenClosed()),
+    ).then(() => {});
   }
 
   cancel(): void {
@@ -99,6 +110,9 @@ export class SegmentedHttpDownloader implements UpdateDownloaderLike {
     const descriptor = this.descriptor;
     this.paused = true;
     this.generation += 1;
+    this.closing = Promise.all(
+      this.tasks.map((task) => task.whenClosed()),
+    ).then(() => {});
     for (const task of this.tasks) task.cancel();
     this.tasks = [];
     this.descriptor = null;
@@ -122,6 +136,7 @@ export class SegmentedHttpDownloader implements UpdateDownloaderLike {
       return;
     }
     try {
+      await this.closing;
       await fs.mkdir(this.cacheDir, { recursive: true });
       const segmentLength = Math.ceil(descriptor.size / segments);
       this.tasks = [];
@@ -135,7 +150,7 @@ export class SegmentedHttpDownloader implements UpdateDownloaderLike {
         const length = Math.min(segmentLength, descriptor.size - start);
         const partPath = path.join(
           this.cacheDir,
-          `${descriptor.fileName}.part.${index}`,
+          `${descriptor.fileName}.${descriptor.size}.part.${segments}.${index}`,
         );
         let size = 0;
         try {
@@ -148,7 +163,7 @@ export class SegmentedHttpDownloader implements UpdateDownloaderLike {
         this.partPaths.push(partPath);
         this.tasks.push(
           new SegmentTask(
-            descriptor.url,
+            this.requestUrl,
             partPath,
             start,
             length,
@@ -191,6 +206,9 @@ export class SegmentedHttpDownloader implements UpdateDownloaderLike {
     if (this.paused) return;
     this.generation += 1;
     for (const task of this.tasks) task.pause();
+    this.closing = Promise.all(
+      this.tasks.map((task) => task.whenClosed()),
+    ).then(() => {});
     this.handlers?.onError(error);
   }
 
@@ -210,7 +228,7 @@ export class SegmentedHttpDownloader implements UpdateDownloaderLike {
       this.now,
       this.options,
     );
-    this.single.start(descriptor, handlers);
+    this.single.start(descriptor, handlers, { mirror: this.mirror });
   }
 
   private emitProgress(force: boolean): void {

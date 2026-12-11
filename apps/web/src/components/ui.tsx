@@ -70,6 +70,7 @@ interface TextFieldProps {
   disabled?: boolean;
   hint?: string;
   testId?: string;
+  onBlur?: () => void;
 }
 
 export function TextField({
@@ -81,6 +82,7 @@ export function TextField({
   disabled,
   hint,
   testId,
+  onBlur,
 }: TextFieldProps) {
   return (
     <label className="field">
@@ -95,6 +97,7 @@ export function TextField({
         autoComplete="off"
         spellCheck={false}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
       />
       {hint && <small className="field-hint">{hint}</small>}
     </label>

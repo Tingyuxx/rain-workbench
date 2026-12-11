@@ -36,6 +36,8 @@ export class DownloadController {
   private settle: (() => void) | null = null;
   /** 每次尝试自增；旧尝试迟到的结果据此丢弃，避免覆盖新状态。 */
   private generation = 0;
+  private useMirror = false;
+  private mirrorUsed = false;
 
   constructor(private readonly options: DownloadControllerOptions) {
     this.watchdog = new DownloadWatchdog({
@@ -47,6 +49,8 @@ export class DownloadController {
   }
 
   download(): Promise<void> {
+    this.useMirror = false;
+    this.mirrorUsed = false;
     return this.start(0);
   }
 
@@ -92,9 +96,15 @@ export class DownloadController {
   async resume(): Promise<void> {
     if (this.options.getState().phase !== 'paused') return;
     if (!this.options.downloader) return;
-    this.options.patch({ phase: 'downloading', message: undefined });
+    const mirror = this.useMirror
+      ? (this.options.getState().preferences.downloadMirror ?? undefined)
+      : undefined;
+    this.options.patch({
+      phase: 'downloading',
+      message: mirror ? '正在通过备用镜像继续下载…' : undefined,
+    });
     this.watchdog.start();
-    await this.run(0);
+    await this.run(0, mirror);
   }
 
   cancel(): void {
@@ -137,6 +147,9 @@ export class DownloadController {
 
     const descriptor = this.options.getDescriptor();
     if (this.options.downloader && descriptor) {
+      const mirror = this.useMirror
+        ? (this.options.getState().preferences.downloadMirror ?? undefined)
+        : undefined;
       this.options.onStart();
       this.options.patch({
         phase: 'downloading',
@@ -148,12 +161,14 @@ export class DownloadController {
         },
         message:
           attempt > 0
-            ? `下载中断，正在进行第 ${attempt + 1} 次尝试…`
+            ? mirror
+              ? '主源下载失败，正在尝试备用镜像…'
+              : `下载中断，正在进行第 ${attempt + 1} 次尝试…`
             : undefined,
         errorStage: undefined,
       });
       this.watchdog.start();
-      await this.run(attempt);
+      await this.run(attempt, mirror);
       return;
     }
 
@@ -161,7 +176,7 @@ export class DownloadController {
   }
 
   /** 自研下载器：事件驱动，支持暂停/继续/取消与断点续传。 */
-  private run(attempt: number): Promise<void> {
+  private run(attempt: number, mirror?: string): Promise<void> {
     const descriptor = this.options.getDescriptor();
     const downloader = this.options.downloader;
     if (!descriptor || !downloader) return Promise.resolve();
@@ -210,7 +225,10 @@ export class DownloadController {
           if (generation !== this.generation) return settle();
           void this.retryOrFail(error, attempt).then(settle);
         },
-      }, { segments: this.options.getState().preferences.downloadSegments });
+      }, {
+        segments: this.options.getState().preferences.downloadSegments,
+        mirror,
+      });
     });
   }
 
@@ -220,10 +238,21 @@ export class DownloadController {
       attempt + 1 < this.options.maxAttempts &&
       isRetryableDownloadError(error)
     ) {
+      const configured =
+        this.options.getState().preferences.downloadMirror ?? undefined;
+      const mirror = configured && !this.mirrorUsed ? configured : undefined;
+      if (mirror) {
+        this.mirrorUsed = true;
+        this.useMirror = true;
+      } else {
+        this.useMirror = false;
+      }
       this.options.patch({
         phase: 'available',
         progress: undefined,
-        message: `下载中断，即将重试（第 ${attempt + 2} 次）…`,
+        message: mirror
+          ? '主源下载失败，正在尝试备用镜像…'
+          : `下载中断，即将重试（第 ${attempt + 2} 次）…`,
         errorStage: undefined,
       });
       await delay(this.options.retryDelayMs);

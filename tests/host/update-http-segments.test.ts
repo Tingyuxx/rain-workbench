@@ -127,7 +127,7 @@ function run(
 
 describe('SegmentedHttpDownloader', () => {
   it('downloads four ranges and joins them in order', async () => {
-    const data = randomBytes(64 * 1024);
+    const data = randomBytes(10001);
     const server = await makeServer(data);
     const cacheDir = await tempCache();
     const downloader = new SegmentedHttpDownloader(
@@ -148,9 +148,9 @@ describe('SegmentedHttpDownloader', () => {
 
     expect(server.rangeStarts.sort((a, b) => a - b)).toEqual([
       0,
-      16384,
-      32768,
-      49152,
+      2501,
+      5002,
+      7503,
     ]);
     expect((await fs.readFile(filePath)).equals(data)).toBe(true);
     const leftovers = (await fs.readdir(cacheDir)).filter((name) =>
@@ -188,6 +188,31 @@ describe('SegmentedHttpDownloader', () => {
     expect((await fs.readFile(filePath)).equals(data)).toBe(true);
     pending.catch(() => {});
   });
+
+  it('starts fresh segments when the segment count changes', async () => {
+    const data = randomBytes(32 * 1024);
+    const server = await makeServer(data, { slow: true });
+    const cacheDir = await tempCache();
+    const downloader = new SegmentedHttpDownloader(
+      cacheDir,
+      nodeRequestFactory,
+    );
+    const descriptor: DownloadDescriptor = {
+      url: server.url,
+      fileName: 'Setup.exe',
+      size: data.length,
+      sha512: sha512(data),
+    };
+
+    const pending = run(downloader, descriptor, 4);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    downloader.pause();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    const filePath = await run(downloader, descriptor, 2);
+    expect((await fs.readFile(filePath)).equals(data)).toBe(true);
+    pending.catch(() => {});
+  }, 10_000);
 
   it('falls back to a single connection when the server ignores ranges', async () => {
     const data = randomBytes(32 * 1024);

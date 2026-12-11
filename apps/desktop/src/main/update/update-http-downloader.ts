@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, promises as fs } from 'node:fs';
 import path from 'node:path';
-import type {
-  DownloadDescriptor,
-  UpdateDownloaderHandlers,
-  UpdateDownloaderLike,
-  UpdateProgressLike,
+import {
+  buildMirrorUrl,
+  type DownloadDescriptor,
+  type UpdateDownloaderHandlers,
+  type UpdateDownloaderLike,
+  type UpdateProgressLike,
 } from './update-types';
 
 const PROGRESS_INTERVAL_MS = 200;
@@ -62,6 +63,7 @@ export function sha512Of(filePath: string): Promise<string> {
 export class HttpUpdateDownloader implements UpdateDownloaderLike {
   private descriptor: DownloadDescriptor | null = null;
   private handlers: UpdateDownloaderHandlers | null = null;
+  private requestUrl = '';
   private request: HttpRequestLike | null = null;
   private response: HttpResponseLike | null = null;
   private stream: ReturnType<typeof createWriteStream> | null = null;
@@ -97,9 +99,13 @@ export class HttpUpdateDownloader implements UpdateDownloaderLike {
   start(
     descriptor: DownloadDescriptor,
     handlers: UpdateDownloaderHandlers,
+    options?: { segments?: number; mirror?: string },
   ): void {
     this.descriptor = descriptor;
     this.handlers = handlers;
+    this.requestUrl = options?.mirror
+      ? buildMirrorUrl(options.mirror, descriptor.url)
+      : descriptor.url;
     this.paused = false;
     this.finishing = false;
     this.total = descriptor.size ?? 0;
@@ -179,7 +185,7 @@ export class HttpUpdateDownloader implements UpdateDownloaderLike {
     if (!descriptor || !this.handlers) return;
     const generation = ++this.generation;
     this.offset = offset;
-    const request = this.createRequest(descriptor.url);
+    const request = this.createRequest(this.requestUrl);
     this.request = request;
     if (offset > 0) request.setHeader('Range', `bytes=${offset}-`);
 

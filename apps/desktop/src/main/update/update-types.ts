@@ -77,10 +77,15 @@ export interface UpdateDownloaderLike {
   start(
     descriptor: DownloadDescriptor,
     handlers: UpdateDownloaderHandlers,
-    options?: { segments?: number },
+    options?: { segments?: number; mirror?: string },
   ): void;
   pause(): void;
   cancel(): void;
+}
+
+/** 备用镜像按「前缀 + 原始地址」拼接，前缀末尾斜杠去重。 */
+export function buildMirrorUrl(prefix: string, url: string): string {
+  return `${prefix.replace(/\/+$/, '')}/${url}`;
 }
 
 /** 从更新元数据构造下载描述；缺少 tag/文件名/校验值时返回 null 走回退路径。 */
@@ -132,10 +137,10 @@ export interface UpdateServiceOptions {
   snoozeMs?: number;
 }
 
-/** 网络抖动或下载损坏值得自动重试；磁盘/权限错误不重试。 */
+/** 网络抖动、HTTP 失败或下载损坏值得自动重试；磁盘/权限错误不重试。 */
 export function isRetryableDownloadError(error: unknown): boolean {
   const raw = error instanceof Error ? error.message : String(error);
-  return /ECONNRESET|ECONNABORTED|ETIMEDOUT|ENOTFOUND|EPIPE|socket hang up|net::|ERR_INTERNET|aborted|checksum|sha512/i.test(
+  return /ECONNRESET|ECONNABORTED|ETIMEDOUT|ENOTFOUND|EPIPE|socket hang up|net::|ERR_INTERNET|aborted|checksum|sha512|HTTP\s+[45]\d\d/i.test(
     raw,
   );
 }

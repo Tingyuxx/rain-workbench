@@ -81,10 +81,11 @@ test('update experience: check, notes, snooze, skip, auto download and install',
       '将在退出应用时安装更新',
     );
 
-    // 下载并发段数可调
+    // 下载并发段数可调，备用镜像可填写
     await expect(window.getByTestId('update-segments')).toHaveValue('4');
     await window.getByTestId('update-segments').selectOption('2');
     await expect(window.getByTestId('update-segments')).toHaveValue('2');
+    await expect(window.getByTestId('update-mirror')).toBeVisible();
 
     // 安装需二次确认，且假 updater 不会真的退出
     await window.getByTestId('update-install').click();

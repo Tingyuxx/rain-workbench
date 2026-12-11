@@ -200,6 +200,31 @@ describe('update service custom downloader', () => {
     await pending;
   });
 
+  it('retries through the configured mirror once', async () => {
+    const updater = new FakeUpdater();
+    const downloader = new FakeDownloader();
+    const service = createService(updater, {
+      downloader,
+      downloadRetryDelayMs: 0,
+      preferences: { downloadMirror: 'https://mirror.example/proxy/' },
+    });
+    useAvailable(updater);
+    await service.check();
+
+    const pending = service.download();
+    await tick();
+    expect(downloader.mirrorCalls[0]).toBeUndefined();
+
+    downloader.emitError(new Error('下载失败：HTTP 503'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(downloader.mirrorCalls[1]).toBe('https://mirror.example/proxy/');
+    expect(service.getState().message).toContain('备用镜像');
+
+    downloader.emitDone('/tmp/Setup.exe');
+    await pending;
+    expect(service.getState().phase).toBe('downloaded');
+  });
+
   it('falls back to electron-updater without a downloadable descriptor', async () => {
     const updater = new FakeUpdater();
     const downloader = new FakeDownloader();

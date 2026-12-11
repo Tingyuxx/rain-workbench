@@ -23,6 +23,7 @@ export interface UpdatePreferences {
   autoCheck: boolean;
   autoDownload: boolean;
   downloadSegments: number;
+  downloadMirror: string | null;
   skippedVersion: string | null;
   snoozeVersion: string | null;
   snoozeUntil: string | null;
@@ -36,6 +37,7 @@ export const DEFAULT_UPDATE_PREFERENCES: UpdatePreferences = {
   autoCheck: true,
   autoDownload: false,
   downloadSegments: 4,
+  downloadMirror: null,
   skippedVersion: null,
   snoozeVersion: null,
   snoozeUntil: null,
@@ -83,6 +85,10 @@ export function normalizeUpdatePreferences(
       : {};
   const text = (input: unknown): string | null =>
     typeof input === 'string' && input.trim() ? input.slice(0, 200) : null;
+  const mirror =
+    typeof record.downloadMirror === 'string'
+      ? record.downloadMirror.trim().slice(0, 500)
+      : '';
   return {
     autoCheck:
       typeof record.autoCheck === 'boolean'
@@ -97,6 +103,7 @@ export function normalizeUpdatePreferences(
       Number.isFinite(record.downloadSegments)
         ? Math.min(8, Math.max(1, Math.round(record.downloadSegments)))
         : DEFAULT_UPDATE_PREFERENCES.downloadSegments,
+    downloadMirror: mirror.startsWith('https://') ? mirror : null,
     skippedVersion: text(record.skippedVersion),
     snoozeVersion: text(record.snoozeVersion),
     snoozeUntil: text(record.snoozeUntil),

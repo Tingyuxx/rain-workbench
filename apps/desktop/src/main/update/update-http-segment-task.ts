@@ -1,8 +1,9 @@
 import { createReadStream, createWriteStream, promises as fs } from 'node:fs';
-import type {
-  HttpRequestFactory,
-  HttpRequestLike,
-  HttpResponseLike,
+import {
+  headerValue,
+  type HttpRequestFactory,
+  type HttpRequestLike,
+  type HttpResponseLike,
 } from './update-http-downloader';
 
 export interface SegmentTaskCallbacks {
@@ -21,6 +22,7 @@ export class SegmentTask {
   private streamClosed: Promise<void> = Promise.resolve();
   private generation = 0;
   private done = false;
+  private stopped = false;
 
   constructor(
     private readonly url: string,
@@ -33,7 +35,7 @@ export class SegmentTask {
 
   async resume(size: number): Promise<void> {
     await this.streamClosed;
-    if (this.done) return;
+    if (this.done || this.stopped) return;
     if (size >= this.length) {
       this.offset = this.length;
       this.finish();
@@ -44,6 +46,7 @@ export class SegmentTask {
   }
 
   pause(): void {
+    this.stopped = true;
     if (this.done) return;
     this.generation += 1;
     this.request?.abort();
@@ -58,18 +61,27 @@ export class SegmentTask {
     void fs.rm(this.partPath, { force: true }).catch(() => {});
   }
 
+  /** 暂停后等待写入流真正关闭，避免继续时按未落盘的偏移续传。 */
+  whenClosed(): Promise<void> {
+    return this.streamClosed;
+  }
+
   reconnect(): void {
-    if (this.done) return;
+    if (this.done || this.stopped) return;
     this.generation += 1;
+    const generation = this.generation;
     this.request?.abort();
     this.response?.destroy();
     this.closeStream();
     this.request = null;
     this.response = null;
-    void fs
-      .stat(this.partPath)
-      .then((stat) => this.resume(stat.size))
-      .catch(() => this.resume(0));
+    void this.streamClosed.then(() => {
+      if (generation !== this.generation || this.done || this.stopped) return;
+      return fs
+        .stat(this.partPath)
+        .then((stat) => this.resume(stat.size))
+        .catch(() => this.resume(0));
+    });
   }
 
   private open(size: number): void {
@@ -102,6 +114,15 @@ export class SegmentTask {
         response.destroy();
         this.callbacks.onError(new Error(`下载失败：HTTP ${status}`));
         return;
+      }
+      const contentRange = headerValue(response.headers['content-range']);
+      if (contentRange) {
+        const range = /bytes\s+(\d+)-(\d+)\/(\d+)/.exec(contentRange);
+        if (!range || Number(range[1]) !== this.start + size) {
+          response.destroy();
+          this.callbacks.onError(new Error('ECONNRESET: 下载范围不匹配'));
+          return;
+        }
       }
 
       const stream = createWriteStream(this.partPath, {
@@ -149,7 +170,7 @@ export class SegmentTask {
   }
 
   private finish(): void {
-    if (this.done) return;
+    if (this.done || this.stopped) return;
     this.done = true;
     this.callbacks.onDone();
   }

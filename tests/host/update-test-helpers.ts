@@ -15,6 +15,7 @@ import {
 export class FakeDownloader implements UpdateDownloaderLike {
   startCalls: DownloadDescriptor[] = [];
   segmentsCalls: Array<number | undefined> = [];
+  mirrorCalls: Array<string | undefined> = [];
   pauseCalls = 0;
   cancelCalls = 0;
   handlers: UpdateDownloaderHandlers | null = null;
@@ -22,10 +23,11 @@ export class FakeDownloader implements UpdateDownloaderLike {
   start(
     descriptor: DownloadDescriptor,
     handlers: UpdateDownloaderHandlers,
-    options?: { segments?: number },
+    options?: { segments?: number; mirror?: string },
   ): void {
     this.startCalls.push(descriptor);
     this.segmentsCalls.push(options?.segments);
+    this.mirrorCalls.push(options?.mirror);
     this.handlers = handlers;
   }
 

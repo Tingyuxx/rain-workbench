@@ -10,7 +10,7 @@ import {
   updateStatusText,
   updateTone,
 } from '../lib/update';
-import { Card, StatusPill, Switch } from './ui';
+import { Card, StatusPill, Switch, TextField } from './ui';
 
 type UpdateAction =
   | 'check'
@@ -40,10 +40,19 @@ export function UpdateCard({
   onPreferences,
 }: UpdateCardProps) {
   const [confirmInstall, setConfirmInstall] = useState(false);
+  const [mirror, setMirror] = useState(
+    update?.preferences.downloadMirror ?? '',
+  );
+  const [mirrorError, setMirrorError] = useState('');
 
   useEffect(() => {
     setConfirmInstall(false);
   }, [update?.phase]);
+
+  useEffect(() => {
+    setMirror(update?.preferences.downloadMirror ?? '');
+    setMirrorError('');
+  }, [update?.preferences.downloadMirror]);
 
   return (
     <Card
@@ -293,6 +302,7 @@ export function UpdateCard({
           <select
             className="update-segments"
             data-testid="update-segments"
+            style={{ minWidth: '7rem' }}
             value={update?.preferences.downloadSegments ?? 4}
             onChange={(event) =>
               onPreferences({ downloadSegments: Number(event.target.value) })
@@ -305,6 +315,25 @@ export function UpdateCard({
             ))}
           </select>
         </div>
+        <TextField
+          label="备用下载镜像"
+          value={mirror}
+          onChange={setMirror}
+          onBlur={() => {
+            const next = mirror.trim();
+            if (next && !next.startsWith('https://')) {
+              setMirrorError('备用镜像必须以 https:// 开头');
+              return;
+            }
+            setMirrorError('');
+            if (next === (update?.preferences.downloadMirror ?? '')) return;
+            onPreferences({ downloadMirror: next || null });
+          }}
+          placeholder="https://example.com/proxy/"
+          hint="可选。主源失败时以「前缀 + 官方下载地址」重试，必须以 https:// 开头。"
+          testId="update-mirror"
+        />
+        {mirrorError && <p className="notice error">{mirrorError}</p>}
       </div>
 
       {updateError && <p className="notice error">{updateError}</p>}
