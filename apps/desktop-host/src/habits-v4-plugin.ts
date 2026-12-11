@@ -4,7 +4,11 @@ import type { Context } from 'cordis';
 import type { KernelPluginConfig } from '@workbench/kernel';
 import { builtinHabits } from './habits-presets';
 import { HabitsV4Store } from './habits-v4-store';
-import { buildTodayState } from './habits-v4-stats';
+import {
+  buildMonthState,
+  buildTodayState,
+  buildYearState,
+} from './habits-v4-stats';
 import {
   buildExportBundle,
   exportCsv,
@@ -14,6 +18,12 @@ import {
 import { logicalTodayKey } from './habits-v4-types';
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const monthSchema = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+});
+const yearSchema = z.object({
+  year: z.number().int().min(1970).max(2100),
+});
 
 const scheduleSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('daily') }),
@@ -133,6 +143,19 @@ export async function habitsV4Plugin(
     const data = await store.state();
     const today = logicalTodayKey(new Date(), data.settings.dayStartHour);
     return buildTodayState(data, today);
+  });
+
+  config.register('habits.month', async (params) => {
+    const { month } = monthSchema.parse(params);
+    const data = await store.state();
+    const today = logicalTodayKey(new Date(), data.settings.dayStartHour);
+    return buildMonthState(data, month, today);
+  });
+  config.register('habits.year', async (params) => {
+    const { year } = yearSchema.parse(params);
+    const data = await store.state();
+    const today = logicalTodayKey(new Date(), data.settings.dayStartHour);
+    return buildYearState(data, year, today);
   });
 
   config.register('habits.saveHabit', (params) =>

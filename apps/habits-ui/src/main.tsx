@@ -5,6 +5,7 @@ import './styles.css';
 import './styles-free.css';
 import './styles-v4.css';
 import './styles-manage.css';
+import './styles-review.css';
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>

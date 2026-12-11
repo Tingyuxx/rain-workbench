@@ -80,3 +80,69 @@ export interface HabitsTodayState {
   habits: HabitTodaySummary[];
   quickLogs: QuickLogV4[];
 }
+
+export interface HabitMonthDayCell {
+  date: string;
+  due: boolean;
+  future: boolean;
+  value: number;
+  completed: boolean;
+  skipped: boolean;
+}
+
+export interface HabitMonthReport {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  unit: 'day' | 'week';
+  due: number;
+  done: number;
+  rate: number | null;
+  streak: number;
+  streakUnit: 'day' | 'week';
+  days: HabitMonthDayCell[];
+}
+
+export interface MonthDayTrend {
+  date: string;
+  due: number;
+  done: number;
+  future: boolean;
+}
+
+export interface HabitsMonthState {
+  month: string;
+  today: string;
+  overall: { due: number; done: number; rate: number | null; avg: number };
+  daily: MonthDayTrend[];
+  habits: HabitMonthReport[];
+}
+
+export interface YearDayCell {
+  date: string;
+  due: number;
+  done: number;
+  future: boolean;
+}
+
+export interface HabitsYearState {
+  year: number;
+  today: string;
+  days: YearDayCell[];
+  totalDue: number;
+  totalDone: number;
+  perfectDays: number;
+  activeDays: number;
+  rate: number | null;
+}
+
+export interface ImportPreviewV4 {
+  habitsNew: number;
+  habitsUpdated: number;
+  logsNew: number;
+  logsUpdated: number;
+  quickNew: number;
+  groupsNew: number;
+  conflicts: number;
+}

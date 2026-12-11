@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
+import { DataView } from './DataView';
 import { ManageView } from './ManageView';
 import type { HabitSaveDraft } from './HabitEditorDialog';
 import { ProgressRing } from './ProgressRing';
+import { ReviewView } from './ReviewView';
 import { TodayView } from './TodayView';
 import { invoke } from './rpc';
 import { useHabitsV4 } from './useHabitsV4';
@@ -14,7 +16,14 @@ import type {
 } from './v4-types';
 import { errorMessage, formatDateLabel } from './utils';
 
-type Tab = 'today' | 'review' | 'manage';
+type Tab = 'today' | 'review' | 'manage' | 'data';
+
+const TAB_LABELS: Record<Tab, string> = {
+  today: '今日',
+  review: '回顾',
+  manage: '管理',
+  data: '数据',
+};
 
 interface Toast {
   message: string;
@@ -250,7 +259,7 @@ export default function App() {
         </div>
 
         <div className="hv-tabs" role="tablist">
-          {(['today', 'review', 'manage'] as Tab[]).map((item) => (
+          {(['today', 'review', 'manage', 'data'] as Tab[]).map((item) => (
             <button
               key={item}
               role="tab"
@@ -259,7 +268,7 @@ export default function App() {
               data-testid={`habits-tab-${item}`}
               onClick={() => setTab(item)}
             >
-              {item === 'today' ? '今日' : item === 'review' ? '回顾' : '管理'}
+              {TAB_LABELS[item]}
             </button>
           ))}
         </div>
@@ -294,6 +303,8 @@ export default function App() {
               onQuickRemove={removeQuick}
             />
           )
+        ) : tab === 'review' && state ? (
+          <ReviewView today={state.today} />
         ) : tab === 'manage' && state ? (
           <ManageView
             habits={state.habits}
@@ -305,11 +316,14 @@ export default function App() {
             onDeleteGroup={deleteGroup}
             onReorder={reorderHabits}
           />
+        ) : tab === 'data' ? (
+          <DataView
+            onImported={async () => {
+              await reload();
+            }}
+          />
         ) : (
-          <div className="hv-placeholder" data-testid="habits-review-placeholder">
-            <strong>回顾</strong>
-            <p>月历、年度热力图与统计将在批次 4 完成。</p>
-          </div>
+          <p className="hv-empty-text">正在加载…</p>
         )}
       </main>
 

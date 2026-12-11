@@ -72,9 +72,10 @@ test('habits v4: today cards, quick logs, skip and undo', async () => {
       '俯卧撑',
     );
 
-    // 回顾占位；管理页已可用
+    // 回顾页与管理页已可用
     await plugin.getByTestId('habits-tab-review').click();
-    await expect(plugin.getByTestId('habits-review-placeholder')).toBeVisible();
+    await expect(plugin.getByTestId('habits-review')).toBeVisible();
+    await expect(plugin.getByTestId('habits-month-calendar')).toBeVisible();
     await plugin.getByTestId('habits-tab-manage').click();
     await expect(plugin.getByTestId('habits-manage')).toBeVisible();
     await expect(plugin.getByTestId('habits-manage')).toContainText('早睡');

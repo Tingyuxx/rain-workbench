@@ -172,6 +172,19 @@ describe('habits v4 store', () => {
     expect((await store.state()).habits[0].groupId).toBeNull();
   });
 
+  it('writes a backup before importing data', async () => {
+    await store.saveHabit({
+      name: '阅读',
+      schedule: { type: 'daily' },
+      goal: { type: 'check' },
+    });
+    const current = await store.state();
+    await store.importData(current, 'replace');
+    const files = await fs.readdir(dir);
+    expect(files.some((name) => name.startsWith('data.backup.'))).toBe(true);
+    expect((await store.state()).habits).toHaveLength(1);
+  });
+
   it('restores deleted habits, logs and group membership by id', async () => {
     const group = await store.saveGroup({ name: '训练' });
     const habit = await store.saveHabit({

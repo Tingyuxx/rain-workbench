@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildTodayState } from '../../apps/desktop-host/src/habits-v4-stats';
+import {
+  buildMonthState,
+  buildTodayState,
+  buildYearState,
+} from '../../apps/desktop-host/src/habits-v4-stats';
 import {
   DEFAULT_HABIT_SETTINGS,
   type HabitDataV4,
@@ -134,5 +138,69 @@ describe('habits v4 today state', () => {
       todayDone: false,
       todayDue: true,
     });
+  });
+});
+
+describe('habits v4 month and year state', () => {
+  it('builds a month report with day and week habits', () => {
+    const month = buildMonthState(data(), '2026-12', '2026-12-10');
+    const byName = new Map(month.habits.map((item) => [item.name, item]));
+
+    expect(month.overall).toMatchObject({ due: 29, done: 2 });
+    expect(byName.get('早睡')).toMatchObject({ unit: 'day', due: 10, done: 1 });
+    expect(byName.get('喝水')).toMatchObject({ due: 10, done: 1 });
+    expect(byName.get('跑步')).toMatchObject({ unit: 'week', due: 0, done: 0 });
+    expect(byName.get('停用')).toMatchObject({ due: 9, done: 0 });
+
+    const todayCell = month.daily.find((item) => item.date === '2026-12-10');
+    expect(todayCell).toMatchObject({ due: 2, done: 2, future: false });
+    expect(month.daily.find((item) => item.date === '2026-12-11')).toMatchObject(
+      { future: true },
+    );
+    const sleepCell = byName
+      .get('早睡')
+      ?.days.find((item) => item.date === '2026-12-10');
+    expect(sleepCell).toMatchObject({ due: true, completed: true });
+  });
+
+  it('excludes skipped days from month due counts', () => {
+    const source = data();
+    source.logs.push({
+      habitId: 'check',
+      date: '2026-12-09',
+      value: 0,
+      note: '',
+      skipped: true,
+      updated: '',
+    });
+    const month = buildMonthState(source, '2026-12', '2026-12-10');
+    const sleep = month.habits.find((item) => item.name === '早睡');
+    expect(sleep).toMatchObject({ due: 9, done: 1 });
+    expect(month.overall.due).toBe(28);
+    expect(
+      sleep?.days.find((item) => item.date === '2026-12-09'),
+    ).toMatchObject({ skipped: true, completed: false });
+    expect(
+      month.daily.find((item) => item.date === '2026-12-09')?.due,
+    ).toBe(2);
+  });
+
+  it('builds a year heatmap from day habits', () => {
+    const year = buildYearState(data(), 2026, '2026-12-10');
+    expect(year.days).toHaveLength(365);
+    expect(year).toMatchObject({
+      totalDue: 29,
+      totalDone: 2,
+      perfectDays: 1,
+      activeDays: 10,
+    });
+    expect(year.days.find((item) => item.date === '2026-12-10')).toMatchObject({
+      due: 2,
+      done: 2,
+      future: false,
+    });
+    expect(year.days.find((item) => item.date === '2026-12-11')?.future).toBe(
+      true,
+    );
   });
 });

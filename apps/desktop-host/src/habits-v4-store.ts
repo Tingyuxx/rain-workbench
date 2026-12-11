@@ -368,6 +368,10 @@ export class HabitsV4Store {
     incoming: HabitDataV4,
     mode: 'merge' | 'replace',
   ): Promise<HabitDataV4> {
+    // 导入前先落一份完整备份，替换模式尤其需要可回退
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const target = path.join(path.dirname(this.dataPath), `data.backup.${stamp}.json`);
+    await fs.writeFile(target, JSON.stringify(this.load(), null, 2), 'utf8');
     this.data = applyImportData(this.load(), incoming, mode);
     await this.persist();
     return this.state();
