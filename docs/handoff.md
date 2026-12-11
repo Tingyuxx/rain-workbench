@@ -1,7 +1,7 @@
 # 项目交接
 
 - 最后更新：2026-12-11
-- 当前开发：`dc12b88`（应用更新发布链路与安装体验，未发版）
+- 当前开发：`1c5c570`（更新检查退避与说明可读性修复，未发版）
 - 上次发布：`v2026.12.10.2`（package `2026.12.10-2`，提交 `5776525`）
 - 仓库：<https://github.com/Tingyuxx/rain-workbench>（公开）
 
@@ -144,6 +144,7 @@ pnpm package:win                                                           # 改
 ## 六、最近提交
 
 ```text
+1c5c570 fix(update): 修复检查失败退避与更新说明可读性
 dc12b88 feat(update): 发布链路加固与安装体验完善
 b545d77 feat(update): 完善更新检查、下载与安装体验
 6ca7bcb chore(release): v2026.12.11.1
