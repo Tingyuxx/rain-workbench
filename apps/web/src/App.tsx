@@ -242,9 +242,20 @@ export default function App() {
     const api = window.workbench?.update;
     if (!api) return;
     setUpdateError('');
+    // 先本地生效，避免开关等待 IPC 往返时被受控输入弹回
+    const previous = update;
+    setUpdate((current) =>
+      current
+        ? {
+            ...current,
+            preferences: { ...current.preferences, ...patch },
+          }
+        : current,
+    );
     try {
       setUpdate(await api.setPreferences(patch));
     } catch (error) {
+      setUpdate(previous);
       setUpdateError(error instanceof Error ? error.message : String(error));
     }
   }
