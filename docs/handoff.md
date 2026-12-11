@@ -1,7 +1,7 @@
 # 项目交接
 
 - 最后更新：2026-12-11
-- 当前开发：`feat/habits-v4`（打卡模块 v4 重构，批次 1–5 完成，待合并；未发版）
+- 当前开发：`b45dbb1`（打卡模块 v4 重构已合并 main，未发版）
 - 上次发布：`v2026.12.10.2`（package `2026.12.10-2`，提交 `5776525`）
 - 仓库：<https://github.com/Tingyuxx/rain-workbench>（公开）
 
@@ -142,6 +142,8 @@ pnpm package:win                                                           # 改
 ## 六、最近提交
 
 ```text
+b45dbb1 fix(habits): 修复审查发现的迁移备份、撤销恢复与周目标问题
+f1782be feat(habits): 收口 v4（迁移 E2E、旧实现清理与文档，批次 5）
 5912207 feat(habits): 回顾页与数据导出导入（批次 4）
 0f4e480 feat(habits): 管理页与习惯编辑器（批次 3）
 6c773f3 feat(habits): 新今日页与 v4 宿主接入（批次 2）
