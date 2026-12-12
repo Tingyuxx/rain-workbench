@@ -3,8 +3,56 @@ import type {
   BackupProgress,
   BackupStatus,
 } from '@workbench/shared/backup/backup';
+import type { BackupHealthLevel } from '@workbench/shared/backup/health';
 
-export type BackupTone = 'neutral' | 'success' | 'danger';
+export type BackupTone =
+  | 'neutral'
+  | 'success'
+  | 'warning'
+  | 'danger';
+
+export function backupHealthTone(level: BackupHealthLevel): BackupTone {
+  switch (level) {
+    case 'ok':
+      return 'success';
+    case 'stale':
+      return 'warning';
+    case 'error':
+      return 'danger';
+    default:
+      return 'neutral';
+  }
+}
+
+export function backupHealthLabel(level: BackupHealthLevel): string {
+  switch (level) {
+    case 'ok':
+      return '正常';
+    case 'stale':
+      return '已超期';
+    case 'error':
+      return '上次失败';
+    default:
+      return '从未备份';
+  }
+}
+
+/** 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前。 */
+export function formatBackupAge(
+  iso: string | null | undefined,
+  now = new Date(),
+): string {
+  if (!iso) return '—';
+  const time = Date.parse(iso);
+  if (!Number.isFinite(time)) return '—';
+  const diff = Math.max(0, now.getTime() - time);
+  const minutes = Math.floor(diff / 60_000);
+  if (minutes < 1) return '刚刚';
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  return `${Math.floor(hours / 24)} 天前`;
+}
 
 export function backupTone(status: BackupStatus | null): BackupTone {
   if (!status) return 'neutral';

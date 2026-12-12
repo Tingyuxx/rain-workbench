@@ -4,6 +4,8 @@ import type {
 } from '@workbench/shared/update/update';
 import type { AiStreamEvent } from '@workbench/shared/ai/chat';
 import type {
+  BackupCleanupPreview,
+  BackupDrillResult,
   BackupProgress,
   BackupView,
 } from '@workbench/shared/backup/backup';
@@ -52,6 +54,9 @@ declare global {
           retainMonthly?: number;
           autoDelayMs?: number;
           mediaMode?: 'all' | 'no-videos' | 'data-only';
+          staleAlertDays?: number;
+          drillEnabled?: boolean;
+          drillIntervalDays?: number;
         }) => Promise<BackupView>;
         chooseTarget: () => Promise<BackupView>;
         openFolder: () => Promise<{ ok: boolean; opened: boolean }>;
@@ -67,6 +72,8 @@ declare global {
           databases: number;
           error?: string;
         }>;
+        previewCleanup: () => Promise<BackupCleanupPreview>;
+        drill: () => Promise<BackupDrillResult>;
         onProgress: (
           listener: (progress: BackupProgress) => void,
         ) => () => void;

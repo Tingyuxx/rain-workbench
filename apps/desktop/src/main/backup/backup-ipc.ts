@@ -57,6 +57,9 @@ export function registerBackupIpc({
       retainMonthly?: unknown;
       autoDelayMs?: unknown;
       mediaMode?: unknown;
+      staleAlertDays?: unknown;
+      drillEnabled?: unknown;
+      drillIntervalDays?: unknown;
     };
     const patch: {
       retainDaily?: number;
@@ -64,6 +67,9 @@ export function registerBackupIpc({
       retainMonthly?: number;
       autoDelayMs?: number;
       mediaMode?: 'all' | 'no-videos' | 'data-only';
+      staleAlertDays?: number;
+      drillEnabled?: boolean;
+      drillIntervalDays?: number;
     } = {};
     if (typeof input.retainDaily === 'number') {
       patch.retainDaily = input.retainDaily;
@@ -83,6 +89,15 @@ export function registerBackupIpc({
       input.mediaMode === 'data-only'
     ) {
       patch.mediaMode = input.mediaMode;
+    }
+    if (typeof input.staleAlertDays === 'number') {
+      patch.staleAlertDays = input.staleAlertDays;
+    }
+    if (typeof input.drillEnabled === 'boolean') {
+      patch.drillEnabled = input.drillEnabled;
+    }
+    if (typeof input.drillIntervalDays === 'number') {
+      patch.drillIntervalDays = input.drillIntervalDays;
     }
     return service.updateStrategy(patch);
   });

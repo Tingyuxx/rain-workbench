@@ -3,6 +3,7 @@ import type {
   BackupMediaMode,
   BackupSettings,
 } from '@workbench/shared/backup/backup';
+import { Switch } from './ui';
 
 type Patch = Partial<
   Pick<
@@ -12,6 +13,9 @@ type Patch = Partial<
     | 'retainMonthly'
     | 'autoDelayMs'
     | 'mediaMode'
+    | 'staleAlertDays'
+    | 'drillEnabled'
+    | 'drillIntervalDays'
   >
 >;
 
@@ -28,6 +32,8 @@ export function BackupPolicyFields({
   const [weekly, setWeekly] = useState('4');
   const [monthly, setMonthly] = useState('6');
   const [delay, setDelay] = useState('0.5');
+  const [staleDays, setStaleDays] = useState('3');
+  const [drillDays, setDrillDays] = useState('30');
 
   useEffect(() => {
     if (!settings) return;
@@ -36,11 +42,15 @@ export function BackupPolicyFields({
     setMonthly(String(settings.retainMonthly));
     // 保留小数（默认 30s 显示 0.5，避免 blur 时被四舍五入改写）
     setDelay(String(settings.autoDelayMs / 60000));
+    setStaleDays(String(settings.staleAlertDays));
+    setDrillDays(String(settings.drillIntervalDays));
   }, [
     settings?.retainDaily,
     settings?.retainWeekly,
     settings?.retainMonthly,
     settings?.autoDelayMs,
+    settings?.staleAlertDays,
+    settings?.drillIntervalDays,
   ]);
 
   const commitInt = (
@@ -96,6 +106,67 @@ export function BackupPolicyFields({
             value={monthly} onChange={(event) => setMonthly(event.target.value)} title="最近 N 月"
             onBlur={() => commitInt(monthly, 0, 24, settings?.retainMonthly ?? 6, setMonthly, (value) => onSave({ retainMonthly: value }))} />
         </div>
+      </div>
+
+      <div className="setting-row">
+        <div className="setting-text">
+          <strong>超期提醒（天）</strong>
+          <small>超过 N 天没有成功备份时桌面提醒；0 关闭</small>
+        </div>
+        <input
+          className="field-input"
+          style={{ width: '3.5rem' }}
+          data-testid="backup-stale-days"
+          value={staleDays}
+          onChange={(event) => setStaleDays(event.target.value)}
+          onBlur={() =>
+            commitInt(
+              staleDays,
+              0,
+              30,
+              settings?.staleAlertDays ?? 3,
+              setStaleDays,
+              (value) => onSave({ staleAlertDays: value }),
+            )
+          }
+        />
+      </div>
+
+      <div className="setting-row">
+        <div className="setting-text">
+          <strong>自动恢复演练</strong>
+          <small>定期从最新备份抽样恢复并校验，证明备份真的可用</small>
+        </div>
+        <Switch
+          checked={settings?.drillEnabled ?? true}
+          onChange={(checked) => onSave({ drillEnabled: checked })}
+          label="自动恢复演练"
+        />
+      </div>
+
+      <div className="setting-row">
+        <div className="setting-text">
+          <strong>演练间隔（天）</strong>
+          <small>默认每 30 天演练一次；关闭演练后不执行</small>
+        </div>
+        <input
+          className="field-input"
+          style={{ width: '4rem' }}
+          data-testid="backup-drill-interval"
+          value={drillDays}
+          disabled={settings ? !settings.drillEnabled : false}
+          onChange={(event) => setDrillDays(event.target.value)}
+          onBlur={() =>
+            commitInt(
+              drillDays,
+              7,
+              90,
+              settings?.drillIntervalDays ?? 30,
+              setDrillDays,
+              (value) => onSave({ drillIntervalDays: value }),
+            )
+          }
+        />
       </div>
 
       <div className="setting-row">

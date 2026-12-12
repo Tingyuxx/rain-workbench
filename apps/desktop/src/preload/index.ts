@@ -94,6 +94,9 @@ const backup = {
     retainMonthly?: number;
     autoDelayMs?: number;
     mediaMode?: 'all' | 'no-videos' | 'data-only';
+    staleAlertDays?: number;
+    drillEnabled?: boolean;
+    drillIntervalDays?: number;
   }): Promise<BackupView> =>
     ipcRenderer.invoke('workbench:backup:update-settings', patch),
   chooseTarget: (): Promise<BackupView> =>
