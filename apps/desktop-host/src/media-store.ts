@@ -1,30 +1,13 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { Context } from 'cordis';
-import type { KernelPluginConfig } from '@workbench/kernel';
+import { openDatabase, type SqliteDatabase } from '@workbench/storage';
 import {
-  atomicWriteFile,
-  openDatabase,
-  resolveWithin,
-  type SqliteDatabase,
-} from '@workbench/storage';
-import {
-  deleteSchema,
-  importAbortSchema,
-  importBeginSchema,
-  importChunkSchema,
-  importFinishSchema,
-  importSchema,
-  listSchema,
   MAX_MEDIA_BYTES,
   mediaExtensions,
   normalizeTags,
   parseTags,
   rowToAsset,
-  safeFilename,
-  searchSchema,
-  updateSchema,
   type AssetRow,
   type MediaAsset,
   type MediaKind,
@@ -37,35 +20,26 @@ import {
   type MediaUploadBeginInput,
   type MediaUploadFinishInput,
 } from './media-upload';
-import { batchMedia, batchSchema } from './media-batch';
-import { manageTags, tagsSchema } from './media-tags';
 import { collectUsage, collectUsageForAsset } from './media-usage';
-
-const MAX_THUMB_BYTES = 5 * 1024 * 1024;
-const MANAGED_FILE_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+import {
+  createAsset,
+  findExisting,
+  type AssetContext,
+  type CreateAssetInput,
+} from './media-asset';
+import {
+  deleteAsset,
+  deleteAssets,
+  reconcileAssets,
+  runInTransaction,
+  type MaintenanceContext,
+} from './media-maintenance';
 
 export interface MediaUpdateInput {
   id: string;
   title?: string;
   tags?: string[];
   favorite?: boolean;
-}
-
-function runInTransaction<T>(db: SqliteDatabase, work: () => T): T {
-  db.exec('BEGIN');
-  try {
-    const result = work();
-    db.exec('COMMIT');
-    return result;
-  } catch (error) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      // 保留原始错误
-    }
-    throw error;
-  }
 }
 
 export class MediaStore {
@@ -83,7 +57,8 @@ export class MediaStore {
       validateType: (kind, mime) => {
         this.resolveType(kind, mime);
       },
-      findExisting: (sha256, kind) => this.findExisting(sha256, kind),
+      findExisting: (sha256, kind) =>
+        findExisting(this.database(), sha256, kind),
       commit: (input) =>
         this.createAsset({
           kind: input.kind,
@@ -147,6 +122,14 @@ export class MediaStore {
     return this.db;
   }
 
+  private assetContext(): AssetContext {
+    return { db: this.database(), root: this.root };
+  }
+
+  private maintenanceContext(): MaintenanceContext {
+    return { db: this.database(), root: this.root };
+  }
+
   private resolveType(
     kind: MediaKind,
     mimeInput: string,
@@ -158,13 +141,6 @@ export class MediaStore {
       throw new Error(`媒体类型与分类不匹配：${kind} / ${mimeInput}`);
     }
     return { mime, extension };
-  }
-
-  private findExisting(sha256: string, kind: MediaKind): MediaAsset | undefined {
-    const row = this.database()
-      .prepare('SELECT * FROM assets WHERE sha256 = ? AND kind = ? LIMIT 1')
-      .get(sha256, kind) as AssetRow | undefined;
-    return row ? rowToAsset(row) : undefined;
   }
 
   async import(input: {
@@ -190,7 +166,7 @@ export class MediaStore {
     }
 
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const existing = this.findExisting(sha256, input.kind);
+    const existing = findExisting(this.database(), sha256, input.kind);
     if (existing) return existing;
 
     return this.createAsset({
@@ -234,126 +210,8 @@ export class MediaStore {
     return this.uploader.abort(input);
   }
 
-  private async createAsset(input: {
-    kind: MediaKind;
-    name: string;
-    mime: string;
-    extension: string;
-    title?: string;
-    thumb?: string;
-    duration?: number;
-    size: number;
-    sha256: string;
-    write: (file: string) => Promise<void>;
-  }): Promise<MediaAsset> {
-    const db = this.database();
-    const id = randomUUID();
-    const now = new Date();
-    const folder = path.join(
-      input.kind === 'image' ? 'images' : 'videos',
-      String(now.getFullYear()),
-      String(now.getMonth() + 1).padStart(2, '0'),
-    );
-    const relative = path.join(
-      folder,
-      `${id}-${safeFilename(input.name, input.extension)}`,
-    );
-    const file = path.join(this.root, relative);
-    await input.write(file);
-
-    const thumbPath = await this.writeThumb(input.kind, id, input.thumb);
-    const duration =
-      typeof input.duration === 'number' &&
-      Number.isFinite(input.duration) &&
-      input.duration > 0
-        ? input.duration
-        : null;
-
-    const title =
-      input.title?.trim() ||
-      path.basename(input.name, path.extname(input.name)).trim() ||
-      '媒体';
-    const created = now.toISOString();
-
-    try {
-      db.prepare(
-        `INSERT INTO assets
-          (id, kind, title, original_name, relative_path, mime, size, sha256, created, tags, favorite, thumb_path, duration)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        id,
-        input.kind,
-        title,
-        input.name,
-        relative,
-        input.mime,
-        input.size,
-        input.sha256,
-        created,
-        '[]',
-        0,
-        thumbPath,
-        duration,
-      );
-    } catch (error) {
-      // 入库失败时清掉刚写入的文件，避免留下孤儿
-      await fs.rm(file, { force: true }).catch(() => {});
-      if (thumbPath) {
-        await fs
-          .rm(path.join(this.root, thumbPath), { force: true })
-          .catch(() => {});
-      }
-      // 并发导入相同内容会撞 (sha256, kind) 唯一索引，复用已存在的那条
-      try {
-        const existing = this.findExisting(input.sha256, input.kind);
-        if (existing) return existing;
-      } catch {
-        // 查询也失败时保留原始错误
-      }
-      throw error;
-    }
-
-    return rowToAsset({
-      id,
-      kind: input.kind,
-      title,
-      original_name: input.name,
-      relative_path: relative,
-      mime: input.mime,
-      size: input.size,
-      sha256: input.sha256,
-      created,
-      tags: '[]',
-      favorite: 0,
-      thumb_path: thumbPath,
-      duration,
-    });
-  }
-
-  private async writeThumb(
-    kind: MediaKind,
-    id: string,
-    thumb?: string,
-  ): Promise<string | null> {
-    if (!thumb) return null;
-    try {
-      const base64 = thumb.replace(/^data:[^;]+;base64,/, '');
-      const bytes = Buffer.from(base64, 'base64');
-      if (bytes.length === 0 || bytes.length > MAX_THUMB_BYTES) {
-        console.warn('[media-store] 忽略了无效缩略图');
-        return null;
-      }
-      const relative = path.join(
-        'thumbs',
-        kind === 'image' ? 'images' : 'videos',
-        `${id}.jpg`,
-      );
-      await atomicWriteFile(path.join(this.root, relative), bytes);
-      return relative;
-    } catch (error) {
-      console.warn('[media-store] 缩略图写入失败:', error);
-      return null;
-    }
+  private createAsset(input: CreateAssetInput): Promise<MediaAsset> {
+    return createAsset(this.assetContext(), input);
   }
 
   async list(kind?: MediaKind): Promise<MediaAsset[]> {
@@ -456,215 +314,24 @@ export class MediaStore {
     skipUsageCheck = false,
   ): Promise<void> {
     await this.init();
-    const db = this.database();
-    const row = db
-      .prepare('SELECT * FROM assets WHERE id = ? LIMIT 1')
-      .get(id) as AssetRow | undefined;
-    if (!row) return;
-
-    if (!skipUsageCheck) {
-      const used = await this.usage(id);
-      if (used.length > 0 && !force) {
-        throw new Error(`媒体正被 ${used.length} 篇笔记引用，不能直接删除`);
-      }
-    }
-
-    this.deleteRows([id]);
-    await this.removeAssetFile(row);
+    return deleteAsset(
+      this.maintenanceContext(),
+      (mediaId) => this.usage(mediaId),
+      id,
+      force,
+      skipUsageCheck,
+    );
   }
 
-  /**
-   * 批量删除：数据库行在一个事务里删除，文件随后并行清理。
-   * 调用方负责先完成引用检查。
-   */
   async deleteMany(ids: string[]): Promise<number> {
-    const unique = [...new Set(ids)];
-    if (unique.length === 0) return 0;
+    // 空数组不触发 init，保持与拆分前的副作用一致
+    if (ids.length === 0) return 0;
     await this.init();
-    const db = this.database();
-    const rows: AssetRow[] = [];
-    for (const id of unique) {
-      const row = db
-        .prepare('SELECT * FROM assets WHERE id = ? LIMIT 1')
-        .get(id) as AssetRow | undefined;
-      if (row) rows.push(row);
-    }
-    if (rows.length === 0) return 0;
-
-    this.deleteRows(rows.map((row) => row.id));
-    await Promise.all(rows.map((row) => this.removeAssetFile(row)));
-    return rows.length;
+    return deleteAssets(this.maintenanceContext(), ids);
   }
 
-  private deleteRows(ids: string[]): void {
-    const db = this.database();
-    runInTransaction(db, () => {
-      const remove = db.prepare('DELETE FROM assets WHERE id = ?');
-      for (const id of ids) remove.run(id);
-    });
-  }
-
-  private async removeAssetFile(row: AssetRow): Promise<void> {
-    // 逐个删除文件并各自兜底，单个文件占用不应阻断另一个的清理
-    for (const relative of [row.relative_path, row.thumb_path]) {
-      if (!relative) continue;
-      const file = resolveWithin(this.root, relative);
-      if (!file) {
-        console.warn(`[media-store] 跳过非法文件路径 ${relative}`);
-        continue;
-      }
-      await fs.rm(file, { force: true }).catch((error) => {
-        console.warn(`[media-store] 删除文件失败 ${relative}:`, error);
-      });
-    }
-  }
-
-  /**
-   * 磁盘与数据库对账：删除文件已丢失的行、清掉不再被引用的托管文件。
-   * 只处理本应用生成的 UUID 命名文件，避免误删用户手工放入的内容。
-   */
   async reconcile(): Promise<{ removedRows: number; removedFiles: number }> {
     await this.init();
-    const db = this.database();
-    const rows = db
-      .prepare('SELECT * FROM assets')
-      .all() as unknown as AssetRow[];
-    const alive: AssetRow[] = [];
-    const missing: AssetRow[] = [];
-
-    for (const row of rows) {
-      const file = resolveWithin(this.root, row.relative_path);
-      if (!file) {
-        missing.push(row);
-        continue;
-      }
-      try {
-        const stat = await fs.stat(file);
-        if (stat.isFile()) alive.push(row);
-        else missing.push(row);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-          missing.push(row);
-        } else {
-          alive.push(row);
-        }
-      }
-    }
-
-    if (missing.length > 0) {
-      this.deleteRows(missing.map((row) => row.id));
-    }
-
-    const known = new Set<string>();
-    for (const row of alive) {
-      known.add(row.relative_path);
-      if (row.thumb_path) known.add(row.thumb_path);
-    }
-    let removedFiles = 0;
-    for (const folder of ['images', 'videos', 'thumbs']) {
-      removedFiles += await this.pruneFolder(
-        path.join(this.root, folder),
-        known,
-      );
-    }
-    return { removedRows: missing.length, removedFiles };
+    return reconcileAssets(this.maintenanceContext());
   }
-
-  private async pruneFolder(
-    folder: string,
-    known: Set<string>,
-  ): Promise<number> {
-    let entries: import('node:fs').Dirent[];
-    try {
-      entries = await fs.readdir(folder, { withFileTypes: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        console.warn(`[media-store] 读取目录失败 ${folder}:`, error);
-      }
-      return 0;
-    }
-
-    let removed = 0;
-    for (const entry of entries) {
-      const full = path.join(folder, entry.name);
-      if (entry.isDirectory()) {
-        removed += await this.pruneFolder(full, known);
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      const relative = path.relative(this.root, full);
-      if (known.has(relative)) continue;
-      if (!MANAGED_FILE_PATTERN.test(entry.name)) continue;
-      await fs.rm(full, { force: true }).catch(() => {});
-      removed += 1;
-    }
-    return removed;
-  }
-}
-
-export async function mediaStorePlugin(
-  _ctx: Context,
-  config: KernelPluginConfig,
-): Promise<void> {
-  const dataDir =
-    typeof config.dataDir === 'string'
-      ? config.dataDir
-      : path.join(process.cwd(), '.workbench-data', 'media-store');
-  const store = new MediaStore(dataDir);
-  await store.init();
-
-  config.register('media.import', (params) =>
-    store.import(importSchema.parse(params) as Parameters<MediaStore['import']>[0]),
-  );
-  config.register('media.importBegin', (params) =>
-    store.importBegin(
-      importBeginSchema.parse(params) as Parameters<
-        MediaStore['importBegin']
-      >[0],
-    ),
-  );
-  config.register('media.importChunk', (params) =>
-    store.importChunk(
-      importChunkSchema.parse(params) as Parameters<
-        MediaStore['importChunk']
-      >[0],
-    ),
-  );
-  config.register('media.importFinish', (params) =>
-    store.importFinish(
-      importFinishSchema.parse(params) as Parameters<
-        MediaStore['importFinish']
-      >[0],
-    ),
-  );
-  config.register('media.importAbort', (params) =>
-    store.importAbort(
-      importAbortSchema.parse(params) as Parameters<
-        MediaStore['importAbort']
-      >[0],
-    ),
-  );
-  config.register('media.list', async (params) => ({
-    assets: await store.list(listSchema.parse(params ?? {}).kind),
-  }));
-  config.register('media.search', async (params) => ({
-    assets: await store.search(searchSchema.parse(params ?? {})),
-  }));
-  config.register('media.update', (params) =>
-    store.update(updateSchema.parse(params)),
-  );
-  config.register('media.batch', (params) =>
-    batchMedia(store, batchSchema.parse(params)),
-  );
-  config.register('media.tags', (params) =>
-    manageTags(store, tagsSchema.parse(params)),
-  );
-  config.register('media.usage', async (params) => ({
-    notes: await store.usage(deleteSchema.parse(params).id),
-  }));
-  config.register('media.delete', async (params) => {
-    const input = deleteSchema.parse(params);
-    await store.delete(input.id, input.force ?? false);
-    return { ok: true };
-  });
 }
