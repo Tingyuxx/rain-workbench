@@ -446,6 +446,34 @@ describe('backup create', () => {
     }
   });
 
+  it('evicts the oldest auto backup when space is short and retries', async () => {
+    await writeFile('data/a.txt', 'A');
+    await seedBackup('workbench-old', 'auto', '2026-01-01T00:00:00.000Z');
+    await seedBackup('workbench-mid', 'auto', '2026-01-02T00:00:00.000Z');
+    let calls = 0;
+
+    const result = await createBackup(
+      { profileDir, targetDir, kind: 'manual', appVersion: '1' },
+      {
+        spaceProbe: async () => {
+          calls += 1;
+          // 初始与清隔离区后都空间不足；第一次淘汰后充足
+          return calls <= 2 ? 1 : Number.MAX_SAFE_INTEGER;
+        },
+      },
+    );
+
+    expect(result.evicted).toEqual([path.join(targetDir, 'workbench-old')]);
+    expect(await fs.access(path.join(targetDir, 'workbench-old')).then(
+      () => true,
+      () => false,
+    )).toBe(false);
+    expect(await fs.access(path.join(targetDir, 'workbench-mid')).then(
+      () => true,
+      () => false,
+    )).toBe(true);
+  });
+
   it('detects nesting with isInside', () => {
     expect(isInside('/a/b', '/a/b/c')).toBe(true);
     expect(isInside('/a/b', '/a/b')).toBe(true);

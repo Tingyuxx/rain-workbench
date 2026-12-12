@@ -44,6 +44,7 @@ interface HostBackupResult {
   path: string;
   createdAt: string;
   totalBytes: number;
+  evicted?: string[];
 }
 
 function unwrap(response: RpcResponse): unknown {
@@ -228,6 +229,7 @@ export class BackupService {
       this.activeCancel = task.cancel;
       try {
         const result = unwrap(await task.promise) as HostBackupResult;
+        const evicted = result.evicted?.length ?? 0;
         await this.store.saveStatus({
           ...status,
           lastAttemptAt: attemptedAt,
@@ -235,6 +237,10 @@ export class BackupService {
           lastError: null,
           lastSize: result.totalBytes,
           lastPath: result.path,
+          lastNotice:
+            evicted > 0
+              ? `空间不足，已删除 ${evicted} 份最旧自动备份（保留最新一份）`
+              : null,
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

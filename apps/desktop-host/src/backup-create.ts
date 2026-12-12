@@ -26,6 +26,7 @@ import {
   cleanupStaleTemp,
   uniqueDir,
 } from './backup-cleanup';
+import { ensureSpace, type FreeBytesProbe } from './backup-space';
 
 export interface BackupCreateInput {
   profileDir: string;
@@ -74,17 +75,20 @@ export interface BackupResult {
   removed: string[];
   /** 本次从隔离区物理删除的条目数 */
   purged: number;
+  /** 为腾空间而永久删除的旧自动备份路径 */
+  evicted: string[];
 }
 
 export interface BackupHooks {
   onProgress?: (progress: BackupProgress) => void;
   isCancelled?: () => boolean;
+  /** 测试注入：返回目标盘可用字节；不传则使用 statfs */
+  spaceProbe?: FreeBytesProbe;
 }
 
 const DEFAULT_RETAIN_DAILY = 7;
 const DEFAULT_RETAIN_WEEKLY = 4;
 const DEFAULT_RETAIN_MONTHLY = 6;
-const SPACE_MARGIN_BYTES = 64 * 1024 * 1024;
 
 // 宿主内互斥：同一时刻只允许一个备份流程（含清理）。
 let inFlight = false;
@@ -158,28 +162,6 @@ async function findPreviousBackup(
     root: path.join(targetDir, best.name, 'profile'),
     files,
   };
-}
-
-/** 备份前检查目标盘剩余空间；statfs 不可用时跳过。 */
-async function ensureFreeSpace(
-  targetDir: string,
-  neededBytes: number,
-): Promise<void> {
-  let stats: { bavail?: number | bigint; bsize?: number | bigint };
-  try {
-    stats = (await fsp.statfs(targetDir)) as typeof stats;
-  } catch {
-    return;
-  }
-  const available = Number(stats.bavail ?? 0) * Number(stats.bsize ?? 0);
-  if (!Number.isFinite(available) || available <= 0) return;
-  const needed = neededBytes + SPACE_MARGIN_BYTES;
-  if (available < needed) {
-    const mb = (bytes: number): number => Math.floor(bytes / 1024 / 1024);
-    throw new Error(
-      `磁盘空间不足：需要约 ${mb(needed)} MB，可用约 ${mb(available)} MB`,
-    );
-  }
 }
 
 export const backupCreateSchema = z.object({
@@ -272,7 +254,9 @@ export async function createBackup(
         (sum, file) => (shouldLink(file, prev) ? sum : sum + file.size),
         0,
       );
-      await ensureFreeSpace(targetDir, copyBytes + dbSourceBytes);
+      const space = await ensureSpace(targetDir, copyBytes + dbSourceBytes, {
+        probe: hooks.spaceProbe,
+      });
 
       // 进度上报（复制阶段节流：200ms 或每 50 个文件）
       const bytesTotal =
@@ -374,6 +358,7 @@ export async function createBackup(
         dbCount: databases.length,
         removed: cleanup.removed,
         purged: cleanup.purged,
+        evicted: space.evicted,
       };
     } catch (error) {
       await fsp.rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
