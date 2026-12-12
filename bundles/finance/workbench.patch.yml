@@ -11,6 +11,9 @@
           - finance.state
           - finance.month
           - finance.suggestions
+          - finance.presets
+          - finance.savePreset
+          - finance.deletePreset
           - finance.saveAccount
           - finance.archiveAccount
           - finance.saveCategory

@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import { useModalProps } from '../../shared-ui/src/use-modal';
 import { CategoryPicker } from './CategoryPicker';
 import { NoteField } from './NoteField';
+import { PresetChips } from './PresetChips';
 import { TagsInput } from './TagsInput';
 import { errorMessage, formatInput, todayKey } from './money';
+import { selectPreset } from './preset-selection';
 import { invoke } from './rpc';
 import type {
   AccountView,
   Category,
+  EntryPreset,
   FinanceSuggestions,
   TransactionView,
 } from './types';
@@ -17,6 +20,8 @@ type EntryType = 'expense' | 'income' | 'transfer';
 interface TransactionDialogProps {
   transaction?: TransactionView;
   date?: string;
+  preset?: EntryPreset;
+  presets?: EntryPreset[];
   categories: Category[];
   accounts: AccountView[];
   onClose: () => void;
@@ -26,6 +31,8 @@ interface TransactionDialogProps {
 export function TransactionDialog({
   transaction,
   date,
+  preset,
+  presets,
   categories,
   accounts,
   onClose,
@@ -47,12 +54,17 @@ export function TransactionDialog({
     return true;
   });
 
+  const presetSelection = preset
+    ? selectPreset(preset, activeAccounts, activeCategories)
+    : null;
+
   const initialType: EntryType =
-    transaction?.kind === 'income'
+    preset?.kind ??
+    (transaction?.kind === 'income'
       ? 'income'
       : transaction?.kind === 'transfer'
         ? 'transfer'
-        : 'expense';
+        : 'expense');
   const [type, setType] = useState<EntryType>(initialType);
   const [amount, setAmount] = useState(
     transaction ? formatInput(transaction.amountMinor) : '',
@@ -71,12 +83,21 @@ export function TransactionDialog({
     (posting) => posting.categoryId,
   );
   const [accountId, setAccountId] = useState(
-    primaryPosting?.accountId ?? activeAccounts[0]?.id ?? '',
+    presetSelection?.accountId ??
+      primaryPosting?.accountId ??
+      activeAccounts[0]?.id ??
+      '',
   );
   const [toAccountId, setToAccountId] = useState(
-    toPosting?.accountId ?? activeAccounts[1]?.id ?? '',
+    presetSelection?.toAccountId ||
+      toPosting?.accountId ||
+      activeAccounts[1]?.id ||
+      '',
   );
   const [categoryId, setCategoryId] = useState(() => {
+    if (presetSelection?.categoryId && preset?.kind !== 'transfer') {
+      return presetSelection.categoryId;
+    }
     if (categoryPosting?.categoryId) return categoryPosting.categoryId;
     const kind = initialType === 'income' ? 'income' : 'expense';
     return (
@@ -86,15 +107,17 @@ export function TransactionDialog({
   const [entryDate, setEntryDate] = useState(
     transaction?.date ?? date ?? todayKey(),
   );
-  const [payee, setPayee] = useState(transaction?.payee ?? '');
-  const [note, setNote] = useState(transaction?.note ?? '');
-  const [tags, setTags] = useState<string[]>(transaction?.tags ?? []);
+  const [payee, setPayee] = useState(preset?.payee ?? transaction?.payee ?? '');
+  const [note, setNote] = useState(preset?.note ?? transaction?.note ?? '');
+  const [tags, setTags] = useState<string[]>(
+    preset?.tags ?? transaction?.tags ?? [],
+  );
   const [suggestions, setSuggestions] = useState<FinanceSuggestions>({
     tags: [],
     notes: [],
   });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(presetSelection?.error ?? '');
 
   useEffect(() => {
     void invoke<FinanceSuggestions>('finance.suggestions')
@@ -114,6 +137,39 @@ export function TransactionDialog({
           category.kind === (next === 'income' ? 'income' : 'expense'),
       );
       setCategoryId(first?.id ?? '');
+    }
+  }
+
+  function applyPreset(next: EntryPreset): void {
+    const selection = selectPreset(next, activeAccounts, activeCategories);
+    setType(next.kind);
+    setPayee(next.payee);
+    setNote(next.note);
+    setTags(next.tags);
+    // 金额与日期保持不变
+    setAccountId(selection.accountId);
+    if (next.kind === 'transfer') setToAccountId(selection.toAccountId);
+    else setCategoryId(selection.categoryId);
+    setError(selection.error);
+  }
+
+  async function saveAsTemplate(name: string): Promise<void> {
+    setError('');
+    try {
+      await invoke('finance.savePreset', {
+        name,
+        kind: type,
+        accountId: accountId || undefined,
+        toAccountId: type === 'transfer' ? toAccountId || undefined : undefined,
+        categoryId: type === 'transfer' ? undefined : categoryId || undefined,
+        payee: payee.trim(),
+        note: note.trim(),
+        tags,
+      });
+      await onSaved();
+    } catch (saveError) {
+      setError(errorMessage(saveError));
+      throw saveError;
     }
   }
 
@@ -177,6 +233,12 @@ export function TransactionDialog({
           <button onClick={onClose} aria-label="关闭">×</button>
         </header>
         {error && <p className="fin-error">{error}</p>}
+
+        <PresetChips
+          presets={presets ?? []}
+          onApply={applyPreset}
+          onSaveTemplate={saveAsTemplate}
+        />
 
         <div className="entry-types">
           {(

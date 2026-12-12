@@ -16,6 +16,7 @@ import {
 } from './money';
 import type {
   AccountView,
+  EntryPreset,
   FinanceState,
   MonthReport,
   TransactionView,
@@ -41,6 +42,7 @@ export default function App() {
   const [txDialog, setTxDialog] = useState<{
     transaction?: TransactionView;
     date?: string;
+    preset?: EntryPreset;
   } | null>(null);
   const [accountDialog, setAccountDialog] = useState<{
     account?: AccountView;
@@ -203,6 +205,12 @@ export default function App() {
             onDelete={(id) => void deleteTransaction(id)}
             onImport={() => setImportDialog(true)}
             onManageCategories={() => setCategoryManager(true)}
+            presets={
+              state?.presets
+                ? [...state.presets.templates, ...state.presets.recent]
+                : []
+            }
+            onUsePreset={(preset) => setTxDialog({ preset })}
           />
         ) : tab === 'accounts' && state ? (
           <AccountsView
@@ -234,6 +242,8 @@ export default function App() {
         <TransactionDialog
           transaction={txDialog.transaction}
           date={txDialog.date}
+          preset={txDialog.preset}
+          presets={[...state.presets.templates, ...state.presets.recent]}
           categories={state.categories}
           accounts={state.accounts}
           onClose={() => setTxDialog(null)}

@@ -119,3 +119,56 @@
   color: var(--fin-primary);
   font-weight: 600;
 }
+
+.preset-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0;
+}
+
+.preset-chips button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border: 1px solid #e7ece9;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.preset-chips button:hover {
+  border-color: var(--fin-primary);
+  color: var(--fin-primary);
+}
+
+.preset-star {
+  color: var(--fin-primary);
+  font-size: 11px;
+}
+
+.ledger-presets {
+  padding: 0 0 8px;
+}
+
+.preset-save {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.preset-save input {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.preset-save button {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}

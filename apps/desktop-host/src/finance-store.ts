@@ -31,6 +31,12 @@ import {
   saveTransaction,
 } from './finance-ledger';
 import { listSuggestions } from './finance-tags';
+import {
+  deleteTemplate,
+  listPresets,
+  listTemplates,
+  saveTemplate,
+} from './finance-templates';
 import { localTodayKey } from './finance-format';
 import { financeMigrations } from './finance-schema';
 
@@ -109,6 +115,22 @@ export class FinanceStore {
 
   listSuggestions() {
     return listSuggestions(this.database());
+  }
+
+  listTemplates() {
+    return listTemplates(this.database());
+  }
+
+  saveTemplate(input: Parameters<typeof saveTemplate>[1]) {
+    return saveTemplate(this.database(), input);
+  }
+
+  deleteTemplate(id: string) {
+    return deleteTemplate(this.database(), id);
+  }
+
+  listPresets() {
+    return listPresets(this.database());
   }
 
   getTransaction(id: string) {

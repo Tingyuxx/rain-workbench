@@ -67,6 +67,18 @@ const transactionSchema = z.object({
 
 const deleteSchema = z.object({ id: z.string().min(1) });
 
+const presetSchema = z.object({
+  id: z.string().min(1).optional(),
+  name: z.string().trim().min(1).max(20),
+  kind: z.enum(['expense', 'income', 'transfer']),
+  accountId: z.string().min(1).optional(),
+  toAccountId: z.string().min(1).optional(),
+  categoryId: z.string().min(1).optional(),
+  payee: z.string().max(60).optional(),
+  note: z.string().max(200).optional(),
+  tags: z.array(z.string().max(20)).max(20).optional(),
+});
+
 const adjustSchema = z.object({
   accountId: z.string().min(1),
   targetBalance: moneySchema,
@@ -126,6 +138,7 @@ export async function financeStorePlugin(
       netWorthMinor: store.netWorthNow(),
       monthSummary: summarizeTransactions(transactions),
       recentTransactions: store.listRecentTransactions(5),
+      presets: store.listPresets(),
       netWorthTrend: buildNetWorthTrendWith(
         (dateKeys) => store.netWorthSeries(dateKeys),
         today,
@@ -157,6 +170,17 @@ export async function financeStorePlugin(
   });
 
   config.register('finance.suggestions', () => store.listSuggestions());
+
+  config.register('finance.presets', () => store.listPresets());
+
+  config.register('finance.savePreset', (params) =>
+    store.saveTemplate(presetSchema.parse(params)),
+  );
+
+  config.register('finance.deletePreset', (params) => {
+    store.deleteTemplate(deleteSchema.parse(params).id);
+    return { ok: true };
+  });
 
   config.register('finance.saveAccount', (params) =>
     store.saveAccount(accountSchema.parse(params)),

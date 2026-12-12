@@ -11,8 +11,14 @@ import {
   formatCents,
   monthLabel,
 } from './money';
+import { PresetChips } from './PresetChips';
 import { TransactionList } from './TransactionList';
-import type { Category, MonthReport, TransactionView } from './types';
+import type {
+  Category,
+  EntryPreset,
+  MonthReport,
+  TransactionView,
+} from './types';
 
 interface LedgerViewProps {
   report: MonthReport | null;
@@ -25,6 +31,8 @@ interface LedgerViewProps {
   onDelete: (id: string) => void;
   onImport: () => void;
   onManageCategories: () => void;
+  presets: EntryPreset[];
+  onUsePreset: (preset: EntryPreset) => void;
 }
 
 export function LedgerView({
@@ -38,6 +46,8 @@ export function LedgerView({
   onDelete,
   onImport,
   onManageCategories,
+  presets,
+  onUsePreset,
 }: LedgerViewProps) {
   const grouped = new Map<string, TransactionView[]>();
   for (const transaction of report?.transactions ?? []) {
@@ -101,6 +111,12 @@ export function LedgerView({
           </button>
         </div>
       </header>
+
+      {presets.length > 0 && (
+        <div className="ledger-presets">
+          <PresetChips presets={presets} onApply={onUsePreset} />
+        </div>
+      )}
 
       {loading || !report ? (
         <p className="fin-empty">正在加载…</p>

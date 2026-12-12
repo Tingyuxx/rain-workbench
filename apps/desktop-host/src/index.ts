@@ -246,6 +246,11 @@ async function main(): Promise<void> {
     'finance.month': (params) => kernel.invoke('finance.month', params),
     'finance.suggestions': (params) =>
       kernel.invoke('finance.suggestions', params),
+    'finance.presets': (params) => kernel.invoke('finance.presets', params),
+    'finance.savePreset': (params) =>
+      kernel.invoke('finance.savePreset', params),
+    'finance.deletePreset': (params) =>
+      kernel.invoke('finance.deletePreset', params),
     'finance.saveAccount': (params) =>
       kernel.invoke('finance.saveAccount', params),
     'finance.archiveAccount': (params) =>

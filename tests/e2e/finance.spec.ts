@@ -212,6 +212,30 @@ test('finance: two-level categories, tags and tag report', async () => {
     const row = plugin.locator('.tx-row', { hasText: '早餐' });
     await expect(row).toContainText('日常');
 
+    // 存为模板
+    await plugin.getByTestId('finance-add-ledger').click();
+    await plugin.getByTestId('finance-tx-category-cat-food').click();
+    await plugin.getByTestId('finance-tx-note').fill('早餐');
+    await plugin.getByTestId('finance-tx-tag-input').fill('日常');
+    await plugin.getByTestId('finance-tx-tag-input').press('Enter');
+    await plugin
+      .getByTestId('finance-tx-account')
+      .selectOption({ label: '现金' });
+    await plugin.getByTestId('finance-preset-name').fill('早餐模板');
+    await plugin.getByTestId('finance-preset-save').click();
+    await expect(plugin.getByTestId('finance-preset-name')).toHaveValue('');
+    await plugin.getByTestId('finance-tx-dialog').getByLabel('关闭').click();
+
+    // 流水页快捷项带出模板，金额保持为空
+    await plugin
+      .locator('[data-testid^="finance-preset-template-"]')
+      .first()
+      .click();
+    await expect(plugin.getByTestId('finance-tx-note')).toHaveValue('早餐');
+    await expect(plugin.getByTestId('finance-tx-amount')).toHaveValue('');
+    await expect(plugin.getByTestId('finance-tx-tag-日常')).toBeVisible();
+    await plugin.getByTestId('finance-tx-dialog').getByLabel('关闭').click();
+
     // 报表：按分类看到大项，按标签看到标签
     await plugin.getByTestId('finance-tab-reports').click();
     await expect(

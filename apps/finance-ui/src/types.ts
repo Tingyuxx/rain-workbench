@@ -81,6 +81,26 @@ export interface FinanceSuggestions {
   notes: string[];
 }
 
+export type PresetKind = 'expense' | 'income' | 'transfer';
+
+export interface EntryPreset {
+  id: string;
+  source: 'template' | 'recent';
+  name: string;
+  kind: PresetKind;
+  accountId?: string;
+  toAccountId?: string;
+  categoryId?: string;
+  payee: string;
+  note: string;
+  tags: string[];
+}
+
+export interface PresetList {
+  templates: EntryPreset[];
+  recent: EntryPreset[];
+}
+
 export interface DailyTotal {
   date: string;
   incomeMinor: number;
@@ -99,6 +119,7 @@ export interface FinanceState {
   netWorthMinor: number;
   monthSummary: MonthSummary;
   recentTransactions: TransactionView[];
+  presets: PresetList;
   netWorthTrend: NetWorthPoint[];
 }
 

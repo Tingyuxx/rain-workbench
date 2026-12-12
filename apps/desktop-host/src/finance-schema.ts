@@ -139,4 +139,25 @@ export const financeMigrations = [
       CREATE INDEX idx_tags_tag ON transaction_tags(tag);
     `);
   },
+  // v3：记账模板（不含金额）
+  (db: SqliteDatabase): void => {
+    db.exec(`
+      CREATE TABLE transaction_templates (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        account_id TEXT REFERENCES accounts(id),
+        to_account_id TEXT REFERENCES accounts(id),
+        category_id TEXT REFERENCES categories(id),
+        payee TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        tags TEXT NOT NULL DEFAULT '[]',
+        sort INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+
+      CREATE INDEX idx_templates_sort ON transaction_templates(sort);
+    `);
+  },
 ];
