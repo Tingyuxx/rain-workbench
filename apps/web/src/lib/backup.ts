@@ -101,7 +101,7 @@ const MODULE_LABELS: Record<BackupModuleId, string> = {
 };
 
 export function backupModuleLabel(id: BackupModuleId): string {
-  return MODULE_LABELS[id];
+  return (MODULE_LABELS as Record<string, string>)[id] ?? '其他数据';
 }
 
 export function backupModulePercent(module: BackupModuleProgress): number {

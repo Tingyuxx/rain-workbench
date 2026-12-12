@@ -25,6 +25,7 @@ export function moduleForPath(relative: string): BackupModuleId {
   if (rel.startsWith('data/nav-store/')) return 'navigation';
   if (rel.startsWith('data/ai-core/')) return 'ai';
   if (rel.startsWith('data/_shared/')) return 'other';
+  if (rel.startsWith('data/update/')) return 'other';
   // 其余 data/<插件 id>/ 视为插件配置与数据
   if (rel.startsWith('data/')) return 'plugins';
   // package.json、workbench.patch.yml 等根文件
@@ -55,6 +56,12 @@ export class BackupModuleTracker {
     const stat = this.get(moduleForPath(relative));
     stat.filesTotal += 1;
     stat.bytesTotal += size;
+  }
+
+  /** 快照大小与源库不同时校正模块总字节，避免进度停在 99%。 */
+  adjustTotal(relative: string, delta: number): void {
+    const stat = this.get(moduleForPath(relative));
+    stat.bytesTotal = Math.max(0, stat.bytesTotal + delta);
   }
 
   /** 复制/快照完成一个文件。 */

@@ -425,28 +425,45 @@ describe('backup create', () => {
     );
   });
 
-  it('reports monotonic progress ending at finalize', async () => {
-    await writeFile('data/a.txt', 'A');
-    await writeFile('data/b.md', 'BB');
-    const events: Array<{
-      phase: string;
+  it('reports per-module progress that reconciles with the totals', async () => {
+    await writeFile('package.json', '{"name":"profile"}');
+    await writeFile('data/notes-store/notes/a.md', '# 你好');
+    await writeFile('data/media-store/media/pic.jpg', 'image');
+    makeLiveDb('data/finance-store/finance.db', 'f1');
+
+    type ModuleSnapshot = {
+      id: string;
       filesDone: number;
       filesTotal: number;
       bytesDone: number;
       bytesTotal: number;
-      modules?: Array<{
+    };
+    const run = async (): Promise<{
+      events: Array<{
+        phase: string;
         filesDone: number;
         filesTotal: number;
         bytesDone: number;
         bytesTotal: number;
+        modules?: ModuleSnapshot[];
       }>;
-    }> = [];
-    await createBackup(
-      { profileDir, targetDir, kind: 'manual', appVersion: '1' },
-      {
-        onProgress: (progress) => events.push(progress),
-      },
-    );
+    }> => {
+      const events: Array<{
+        phase: string;
+        filesDone: number;
+        filesTotal: number;
+        bytesDone: number;
+        bytesTotal: number;
+        modules?: ModuleSnapshot[];
+      }> = [];
+      await createBackup(
+        { profileDir, targetDir, kind: 'manual', appVersion: '1' },
+        { onProgress: (progress) => events.push(progress) },
+      );
+      return { events };
+    };
+
+    const { events } = await run();
     expect(events.length).toBeGreaterThan(0);
     expect(events[0].phase).toBe('scan');
     expect(events.some((event) => event.phase === 'finalize')).toBe(true);
@@ -456,16 +473,59 @@ describe('backup create', () => {
       );
     }
 
-    // 模块汇总应与整体进度一致，且扫描阶段就带上模块清单
     const scan = events[0];
-    expect(scan.modules?.length).toBeGreaterThan(0);
+    expect(scan.modules?.map((module) => module.id)).toEqual([
+      'notes',
+      'media',
+      'finance',
+      'other',
+    ]);
+    expect(scan.filesTotal).toBe(4); // 3 个普通文件 + 1 个数据库
+
     const final = events[events.length - 1];
-    const sum = (pick: 'filesDone' | 'filesTotal' | 'bytesDone' | 'bytesTotal') =>
-      final.modules?.reduce((total, module) => total + module[pick], 0) ?? 0;
-    expect(sum('filesTotal')).toBe(final.filesTotal);
-    expect(sum('filesDone')).toBe(final.filesDone);
-    expect(sum('bytesTotal')).toBe(final.bytesTotal);
-    expect(sum('bytesDone')).toBe(final.bytesDone);
+    expect(final.filesDone).toBe(4);
+    expect(final.modules).toEqual([
+      {
+        id: 'notes',
+        filesDone: 1,
+        filesTotal: 1,
+        bytesDone: Buffer.byteLength('# 你好'),
+        bytesTotal: Buffer.byteLength('# 你好'),
+      },
+      {
+        id: 'media',
+        filesDone: 1,
+        filesTotal: 1,
+        bytesDone: Buffer.byteLength('image'),
+        bytesTotal: Buffer.byteLength('image'),
+      },
+      {
+        id: 'finance',
+        filesDone: 1,
+        filesTotal: 1,
+        bytesDone: expect.any(Number),
+        bytesTotal: expect.any(Number),
+      },
+      {
+        id: 'other',
+        filesDone: 1,
+        filesTotal: 1,
+        bytesDone: Buffer.byteLength('{"name":"profile"}'),
+        bytesTotal: Buffer.byteLength('{"name":"profile"}'),
+      },
+    ]);
+    const finance = final.modules?.find((module) => module.id === 'finance');
+    expect(finance?.bytesDone).toBe(finance?.bytesTotal);
+    expect(final.bytesDone).toBe(final.bytesTotal);
+
+    // 第二次备份走硬链接复用，模块完成数仍应到齐
+    const { events: second } = await run();
+    const secondFinal = second[second.length - 1];
+    expect(secondFinal.filesDone).toBe(secondFinal.filesTotal);
+    expect(secondFinal.bytesDone).toBe(secondFinal.bytesTotal);
+    expect(
+      secondFinal.modules?.find((module) => module.id === 'notes'),
+    ).toMatchObject({ filesDone: 1, filesTotal: 1 });
   });
 
   it('evicts the oldest auto backup when space is short and retries', async () => {

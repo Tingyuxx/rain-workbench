@@ -13,8 +13,11 @@ describe('backup module mapping', () => {
     expect(moduleForPath('data/nav-store/nav.json')).toBe('navigation');
     expect(moduleForPath('data/ai-core/sessions/a.jsonl')).toBe('ai');
     expect(moduleForPath('data/_shared/storage.db')).toBe('other');
+    expect(moduleForPath('data/update/settings.json')).toBe('other');
     expect(moduleForPath('data/some-plugin/config.json')).toBe('plugins');
+    expect(moduleForPath('data/notes-store-extra/data.json')).toBe('plugins');
     expect(moduleForPath('package.json')).toBe('other');
+    expect(moduleForPath('workbench.patch.yml')).toBe('other');
   });
 
   it('normalises Windows separators', () => {

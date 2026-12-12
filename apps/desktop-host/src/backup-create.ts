@@ -4,10 +4,9 @@ import { z } from 'zod';
 import { atomicWriteFile } from '@workbench/storage';
 import type {
   BackupMediaMode,
-  BackupModuleId,
   BackupProgress,
 } from '@workbench/shared/backup/backup';
-import { BackupModuleTracker } from './backup-modules';
+import { BackupProgressReporter } from './backup-progress';
 import {
   EXCLUDED_PATTERNS,
   isExcludedPath,
@@ -246,16 +245,15 @@ export async function createBackup(
       const sources = await walkFiles(profileDir, isSkipped);
       const prev = await findPreviousBackup(targetDir, mediaMode);
       const dbFiles = await findDbFiles(profileDir, mediaMode);
-      const modules = new BackupModuleTracker();
-      for (const file of sources) modules.addTotal(file.relative, file.size);
+      const dbEntries: Array<{ relative: string; size: number }> = [];
       let dbSourceBytes = 0;
       for (const rel of dbFiles) {
         const stat = await fsp
           .stat(path.join(profileDir, rel))
           .catch(() => null);
-        if (!stat) continue;
+        if (!stat) throw new Error(`数据库文件不可读：${rel}`);
+        dbEntries.push({ relative: rel, size: stat.size });
         dbSourceBytes += stat.size;
-        modules.addTotal(rel, stat.size);
       }
       const copyBytes = sources.reduce(
         (sum, file) => (shouldLink(file, prev) ? sum : sum + file.size),
@@ -269,69 +267,33 @@ export async function createBackup(
       evicted = space.evicted;
 
       // 进度上报（复制阶段节流：200ms 或每 50 个文件）
-      const bytesTotal =
-        sources.reduce((sum, file) => sum + file.size, 0) + dbSourceBytes;
-      let filesDone = 0;
-      let bytesDone = 0;
-      let lastEmit = 0;
-      let currentModule: BackupModuleId | undefined;
-      const emit = (
-        phase: BackupProgress['phase'],
-        currentPath?: string,
-        force = false,
-      ): void => {
-        if (!hooks.onProgress) return;
-        const nowMs = Date.now();
-        if (
-          !force &&
-          phase === 'copy' &&
-          nowMs - lastEmit < 200 &&
-          filesDone % 50 !== 0
-        ) {
-          return;
-        }
-        lastEmit = nowMs;
-        hooks.onProgress({
-          phase,
-          filesDone,
-          filesTotal: sources.length + dbFiles.length,
-          bytesDone,
-          bytesTotal,
-          currentPath,
-          currentModule,
-          modules: modules.snapshot(),
-        });
-      };
-      emit('scan', undefined, true);
+      const progress = new BackupProgressReporter(
+        sources,
+        dbEntries,
+        hooks.onProgress,
+      );
+      progress.emit('scan', undefined, true);
 
       // 2) 复制文件（未变文件硬链接复用上一份）
       const copyResult = await copyFiles(sources, profileTmp, prev, {
         isCancelled: hooks.isCancelled,
-        onFileDone: (file) => {
-          filesDone += 1;
-          bytesDone += file.size;
-          currentModule = modules.addDone(file.relative, file.size);
-          emit('copy', file.relative);
-        },
+        onFileDone: (file) => progress.fileDone(file.relative, file.size),
       });
       const files = copyResult.files;
 
       // 3) 再对每个数据库做一致性快照
       const databases: BackupManifest['databases'] = [];
-      for (const rel of dbFiles) {
+      for (const db of dbEntries) {
         if (hooks.isCancelled?.()) throw new BackupCancelledError();
         const snapshot = await snapshotDatabase(
-          path.join(profileDir, rel),
-          path.join(dbTmp, rel),
-          rel,
+          path.join(profileDir, db.relative),
+          path.join(dbTmp, db.relative),
+          db.relative,
         );
-        databases.push({ path: rel, ...snapshot });
-        filesDone += 1;
-        bytesDone += snapshot.size;
-        currentModule = modules.addDone(rel, snapshot.size);
-        emit('db', rel, true);
+        databases.push({ path: db.relative, ...snapshot });
+        progress.databaseDone(db.relative, db.size, snapshot.size);
       }
-      emit('finalize', undefined, true);
+      progress.finalize();
 
       const totalBytes =
         files.reduce((sum, file) => sum + file.size, 0) +

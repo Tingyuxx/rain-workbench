@@ -205,6 +205,7 @@ export function BackupCard() {
           <div
             className="progress"
             role="progressbar"
+            aria-label="备份总进度"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={backupPercent(progress)}
@@ -219,7 +220,12 @@ export function BackupCard() {
             {progress.filesDone}/{progress.filesTotal} 个文件）
           </p>
           {progress.modules && progress.modules.length > 0 && (
-            <div className="backup-modules" data-testid="backup-modules">
+            <div
+              className="backup-modules"
+              data-testid="backup-modules"
+              role="group"
+              aria-label="各模块备份进度"
+            >
               {progress.modules.map((module) => {
                 const percent = backupModulePercent(module);
                 return (
