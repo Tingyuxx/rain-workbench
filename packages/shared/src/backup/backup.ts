@@ -108,6 +108,17 @@ export interface BackupCleanupPreview {
   freedBytes: number;
 }
 
+export interface BackupDrillResult {
+  ok: boolean;
+  /** 抽样并成功复制校验的文件数 */
+  files: number;
+  /** 抽样文件与数据库副本的总字节数 */
+  bytes: number;
+  databases: number;
+  at: string;
+  error?: string;
+}
+
 export const EMPTY_BACKUP_STATUS: BackupStatus = {
   lastSuccessAt: null,
   lastError: null,

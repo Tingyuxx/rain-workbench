@@ -2,9 +2,13 @@ import path from 'node:path';
 import { Notification, type BrowserWindow } from 'electron';
 import type { RpcResponse } from '@workbench/shared/protocol/envelope';
 import type { BackupProgress } from '@workbench/shared/backup/backup';
+import { isDrillDue } from '@workbench/shared/backup/health';
 import { BackupService } from './backup-service';
 import { registerBackupIpc } from './backup-ipc';
 import { startBackupScheduler } from './backup-schedule';
+
+/** 启动后延迟检查恢复演练，避开启动备份高峰。 */
+const DRILL_CHECK_DELAY_MS = 10 * 60_000;
 
 export interface RegisterBackupOptions {
   profileDir: string;
@@ -52,6 +56,41 @@ function notifyStale(body: string): void {
   }
 }
 
+function notifyDrillFailure(message: string): void {
+  if (process.env.WORKBENCH_E2E === '1') return;
+  if (!Notification.isSupported()) return;
+  try {
+    new Notification({
+      title: '恢复演练失败',
+      body: message.slice(0, 200),
+    }).show();
+  } catch {
+    // 通知失败不影响主流程
+  }
+}
+
+function scheduleDrillCheck(service: BackupService): void {
+  const timer = setTimeout(() => {
+    void (async () => {
+      const { settings, status } = await service.health();
+      if (!settings.drillEnabled) return;
+      if (
+        !isDrillDue(status.lastDrillAt, settings.drillIntervalDays, new Date())
+      ) {
+        return;
+      }
+      const result = await service.runDrill();
+      if (!result.ok) notifyDrillFailure(result.error ?? '未知错误');
+    })().catch((error: unknown) => {
+      console.error('[backup] 恢复演练失败：', error);
+      notifyDrillFailure(
+        error instanceof Error ? error.message : String(error),
+      );
+    });
+  }, DRILL_CHECK_DELAY_MS);
+  timer.unref?.();
+}
+
 export function registerBackup(options: RegisterBackupOptions): BackupService {
   const service = new BackupService({
     profileDir: options.profileDir,
@@ -65,5 +104,6 @@ export function registerBackup(options: RegisterBackupOptions): BackupService {
     onFailure: notifyBackupFailure,
     onStale: notifyStale,
   });
+  scheduleDrillCheck(service);
   return service;
 }

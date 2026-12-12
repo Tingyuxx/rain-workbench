@@ -102,6 +102,8 @@ export function registerBackupIpc({
 
   handle('workbench:backup:preview-cleanup', () => service.previewCleanup());
 
+  handle('workbench:backup:drill', () => service.runDrill());
+
   handle('workbench:backup:choose-target', async () => {
     if (process.env.WORKBENCH_E2E === '1') return service.getView();
     const window = getWindow();

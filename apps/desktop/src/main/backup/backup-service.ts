@@ -4,15 +4,17 @@ import type { RpcResponse } from '@workbench/shared/protocol/envelope';
 import {
   normalizeBackupSettings,
   type BackupCleanupPreview,
+  type BackupDrillResult,
   type BackupKind,
   type BackupProgress,
   type BackupSettings,
   type BackupStatus,
-  type BackupSummary,
   type BackupView,
 } from '@workbench/shared/backup/backup';
 import { BackupSettingsStore } from './backup-settings';
 import { previewCleanup as computeCleanupPreview } from './backup-cleanup-preview';
+import { runRestoreDrill } from './backup-drill';
+import { listBackupSummaries } from './backup-list';
 import { planRestore, writeRestoreMarker } from './backup-restore';
 import type { BackupVerifyResult } from './backup-verify';
 import { verifyBackup } from './backup-verify';
@@ -33,12 +35,6 @@ export interface BackupServiceOptions {
 
 function isCancelledMessage(message: string): boolean {
   return message.includes('取消');
-}
-
-function optionalNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? value
-    : undefined;
 }
 
 interface HostBackupResult {
@@ -74,52 +70,6 @@ export class BackupService {
     );
   }
 
-  private async listBackups(targetDir: string): Promise<BackupSummary[]> {
-    let items;
-    try {
-      items = await fs.readdir(targetDir, { withFileTypes: true });
-    } catch {
-      return [];
-    }
-
-    const summaries: BackupSummary[] = [];
-    for (const item of items) {
-      if (!item.isDirectory() || !item.name.startsWith('workbench-')) continue;
-      try {
-        const raw = await fs.readFile(
-          path.join(targetDir, item.name, 'manifest.json'),
-          'utf8',
-        );
-        const manifest = JSON.parse(raw) as Record<string, unknown>;
-        if (manifest.format !== 1) continue;
-        summaries.push({
-          path: path.join(targetDir, item.name),
-          kind: manifest.kind === 'auto' ? 'auto' : 'manual',
-          createdAt: String(manifest.createdAt ?? ''),
-          totalBytes: Number(manifest.totalBytes ?? 0),
-          fileCount: Array.isArray(manifest.files)
-            ? manifest.files.length
-            : 0,
-          dbCount: Array.isArray(manifest.databases)
-            ? manifest.databases.length
-            : 0,
-          durationMs: optionalNumber(manifest.durationMs),
-          copiedBytes: optionalNumber(manifest.copiedBytes),
-          copiedFiles: optionalNumber(manifest.copiedFiles),
-          linkedBytes: optionalNumber(manifest.linkedBytes),
-          linkedFiles: optionalNumber(manifest.linkedFiles),
-        });
-      } catch {
-        // 无 manifest 的目录忽略
-      }
-    }
-
-    summaries.sort((a, b) =>
-      a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0,
-    );
-    return summaries;
-  }
-
   async getView(): Promise<BackupView> {
     const [settings, status] = await Promise.all([
       this.store.loadSettings(),
@@ -129,7 +79,7 @@ export class BackupService {
       settings,
       status,
       defaultTargetDir: this.options.defaultTargetDir,
-      backups: await this.listBackups(settings.targetDir),
+      backups: await listBackupSummaries(settings.targetDir),
     };
   }
 
@@ -390,6 +340,32 @@ export class BackupService {
       weekly: settings.retainWeekly,
       monthly: settings.retainMonthly,
     });
+  }
+
+  /** 立即执行一次恢复演练：抽样复制最新备份并校验，结果写入状态。 */
+  async runDrill(): Promise<BackupDrillResult> {
+    if (this.busy) throw new Error('备份进行中，请稍后再试');
+    if (this.verifying) throw new Error('正在校验备份，请稍候');
+    this.busy = true;
+    try {
+      const settings = await this.store.loadSettings();
+      const latest = (await listBackupSummaries(settings.targetDir))[0];
+      if (!latest) throw new Error('没有可演练的备份');
+      const result = await runRestoreDrill({ backupDir: latest.path });
+      const status = await this.store.loadStatus();
+      await this.store.saveStatus({
+        ...status,
+        lastDrillAt: result.at,
+        lastDrillOk: result.ok,
+        lastDrillError: result.error ?? null,
+        lastDrillFiles: result.files,
+        lastDrillBytes: result.bytes,
+      });
+      this.notify(await this.getView());
+      return result;
+    } finally {
+      this.setIdle();
+    }
   }
 
   /** 只读校验备份完整性（体检）；结果持久化到状态供健康面板展示。 */

@@ -37,7 +37,7 @@ async function verifyEntry(entry: RestoreEntry): Promise<void> {
 }
 
 /** 只读打开备份数据库做 integrity_check；运行环境不支持时视为跳过。 */
-function sqliteIntegrity(file: string): boolean {
+export function sqliteIntegrity(file: string): boolean {
   let mod;
   try {
     mod = process.getBuiltinModule(
