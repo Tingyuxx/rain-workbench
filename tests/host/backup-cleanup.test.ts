@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { selectAutoKeep } from '../../apps/desktop-host/src/backup-cleanup';
+import { selectAutoKeep } from '@workbench/shared/backup/retention';
 
 const DAY = 24 * 60 * 60 * 1000;
 // 本地中午，避免时区导致跨日/跨月判断抖动

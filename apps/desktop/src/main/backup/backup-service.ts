@@ -205,6 +205,8 @@ export class BackupService {
     try {
       const settings = await this.store.loadSettings();
       const status = await this.store.loadStatus();
+      const attemptedAt = new Date().toISOString();
+      await this.store.saveStatus({ ...status, lastAttemptAt: attemptedAt });
       const task = this.options.callHostStream(
         'backup.create',
         {
@@ -225,6 +227,8 @@ export class BackupService {
       try {
         const result = unwrap(await task.promise) as HostBackupResult;
         await this.store.saveStatus({
+          ...status,
+          lastAttemptAt: attemptedAt,
           lastSuccessAt: result.createdAt,
           lastError: null,
           lastSize: result.totalBytes,
@@ -311,6 +315,9 @@ export class BackupService {
         | 'retainMonthly'
         | 'autoDelayMs'
         | 'mediaMode'
+        | 'staleAlertDays'
+        | 'drillEnabled'
+        | 'drillIntervalDays'
       >
     >,
   ): Promise<BackupView> {

@@ -20,12 +20,22 @@ export interface BackupSettings {
   autoDelayMs: number;
   /** 媒体范围 */
   mediaMode: BackupMediaMode;
+  /** 超过 N 天未成功备份时提醒；0 关闭 */
+  staleAlertDays: number;
+  /** 自动恢复演练开关 */
+  drillEnabled: boolean;
+  /** 恢复演练间隔天数 */
+  drillIntervalDays: number;
 }
 
 export const DEFAULT_RETAIN_DAILY = 7;
 export const DEFAULT_RETAIN_WEEKLY = 4;
 export const DEFAULT_RETAIN_MONTHLY = 6;
 export const DEFAULT_AUTO_DELAY_MS = 30_000;
+export const DEFAULT_STALE_ALERT_DAYS = 3;
+export const DEFAULT_DRILL_INTERVAL_DAYS = 30;
+export const MIN_DRILL_INTERVAL_DAYS = 7;
+export const MAX_DRILL_INTERVAL_DAYS = 90;
 
 export interface BackupProgress {
   phase: 'scan' | 'copy' | 'db' | 'finalize';
@@ -41,6 +51,21 @@ export interface BackupStatus {
   lastError: string | null;
   lastSize: number | null;
   lastPath: string | null;
+  /** 最近一次备份尝试（含失败） */
+  lastAttemptAt: string | null;
+  /** 最近手动校验 */
+  lastVerifyAt: string | null;
+  lastVerifyOk: boolean | null;
+  /** 最近恢复演练 */
+  lastDrillAt: string | null;
+  lastDrillOk: boolean | null;
+  lastDrillError: string | null;
+  lastDrillFiles: number | null;
+  lastDrillBytes: number | null;
+  /** 超期提醒去重（本地日期） */
+  lastStaleNoticeDate: string | null;
+  /** 一次性提示（如空间不足淘汰备份） */
+  lastNotice: string | null;
 }
 
 export interface BackupSummary {
@@ -60,6 +85,8 @@ export interface BackupSummary {
   linkedFiles?: number;
   /** 媒体范围 */
   mediaMode?: BackupMediaMode;
+  /** 备份创建时的应用版本 */
+  appVersion?: string;
 }
 
 export interface BackupView {
@@ -74,6 +101,16 @@ export const EMPTY_BACKUP_STATUS: BackupStatus = {
   lastError: null,
   lastSize: null,
   lastPath: null,
+  lastAttemptAt: null,
+  lastVerifyAt: null,
+  lastVerifyOk: null,
+  lastDrillAt: null,
+  lastDrillOk: null,
+  lastDrillError: null,
+  lastDrillFiles: null,
+  lastDrillBytes: null,
+  lastStaleNoticeDate: null,
+  lastNotice: null,
 };
 
 function clampInt(
@@ -132,6 +169,20 @@ export function normalizeBackupSettings(
       DEFAULT_AUTO_DELAY_MS,
     ),
     mediaMode: normalizeMediaMode(obj.mediaMode, obj.includeMedia),
+    staleAlertDays: clampInt(
+      obj.staleAlertDays,
+      0,
+      30,
+      DEFAULT_STALE_ALERT_DAYS,
+    ),
+    drillEnabled:
+      typeof obj.drillEnabled === 'boolean' ? obj.drillEnabled : true,
+    drillIntervalDays: clampInt(
+      obj.drillIntervalDays,
+      MIN_DRILL_INTERVAL_DAYS,
+      MAX_DRILL_INTERVAL_DAYS,
+      DEFAULT_DRILL_INTERVAL_DAYS,
+    ),
   };
 }
 
@@ -142,13 +193,24 @@ export function normalizeBackupStatus(value: unknown): BackupStatus {
       : {};
   const str = (input: unknown): string | null =>
     typeof input === 'string' ? input : null;
+  const bool = (input: unknown): boolean | null =>
+    typeof input === 'boolean' ? input : null;
+  const num = (input: unknown): number | null =>
+    typeof input === 'number' && Number.isFinite(input) ? input : null;
   return {
     lastSuccessAt: str(obj.lastSuccessAt),
     lastError: str(obj.lastError),
-    lastSize:
-      typeof obj.lastSize === 'number' && Number.isFinite(obj.lastSize)
-        ? obj.lastSize
-        : null,
+    lastSize: num(obj.lastSize),
     lastPath: str(obj.lastPath),
+    lastAttemptAt: str(obj.lastAttemptAt),
+    lastVerifyAt: str(obj.lastVerifyAt),
+    lastVerifyOk: bool(obj.lastVerifyOk),
+    lastDrillAt: str(obj.lastDrillAt),
+    lastDrillOk: bool(obj.lastDrillOk),
+    lastDrillError: str(obj.lastDrillError),
+    lastDrillFiles: num(obj.lastDrillFiles),
+    lastDrillBytes: num(obj.lastDrillBytes),
+    lastStaleNoticeDate: str(obj.lastStaleNoticeDate),
+    lastNotice: str(obj.lastNotice),
   };
 }
