@@ -33,6 +33,7 @@ interface CategoryRow {
   hidden: number;
   archived: number;
   sort: number;
+  parent_id: string | null;
 }
 
 function rowToAccount(row: AccountRow): Account {
@@ -58,6 +59,7 @@ function rowToCategory(row: CategoryRow): Category {
     hidden: Number(row.hidden) === 1,
     archived: Number(row.archived) === 1,
     sort: Number(row.sort),
+    parentId: row.parent_id ?? null,
   };
 }
 
@@ -198,6 +200,27 @@ export function getCategory(
   return row ? rowToCategory(row) : null;
 }
 
+function assertCategoryParent(
+  db: SqliteDatabase,
+  parentId: string,
+  childKind: 'income' | 'expense',
+  selfId?: string,
+): void {
+  if (selfId && parentId === selfId) {
+    throw new Error('分类不能作为自己的父分类');
+  }
+  const parent = getCategory(db, parentId);
+  if (!parent || parent.kind === 'adjust') {
+    throw new Error('父分类不存在');
+  }
+  if (parent.kind !== childKind) {
+    throw new Error('父子分类的收支类型必须一致');
+  }
+  if (parent.parentId) {
+    throw new Error('最多支持两级分类');
+  }
+}
+
 export function saveCategory(
   db: SqliteDatabase,
   input: {
@@ -205,6 +228,7 @@ export function saveCategory(
     name: string;
     kind: 'income' | 'expense';
     icon?: string;
+    parentId?: string | null;
   },
 ): Category {
   const name = input.name.trim();
@@ -220,12 +244,31 @@ export function saveCategory(
     if (!existing || existing.kind === 'adjust') {
       throw new Error('分类不存在');
     }
-    db.prepare('UPDATE categories SET name = ?, icon = ? WHERE id = ?').run(
-      name,
-      icon,
-      input.id,
-    );
+    const parentId =
+      input.parentId === undefined
+        ? (existing.parentId ?? null)
+        : input.parentId;
+    if (parentId) {
+      assertCategoryParent(db, parentId, existing.kind, input.id);
+      const hasChild = db
+        .prepare('SELECT 1 FROM categories WHERE parent_id = ? LIMIT 1')
+        .get(input.id);
+      if (hasChild) {
+        throw new Error('已有子分类的分类不能再设为子分类');
+      }
+    }
+    db.prepare(
+      'UPDATE categories SET name = ?, icon = ?, parent_id = ? WHERE id = ?',
+    ).run(name, icon, parentId, input.id);
     return getCategory(db, input.id)!;
+  }
+
+  const parentId = input.parentId ?? null;
+  if (parentId) {
+    assertCategoryParent(db, parentId, input.kind);
+    if (getCategory(db, parentId)?.archived) {
+      throw new Error('父分类已归档，不能添加子分类');
+    }
   }
 
   const next = db
@@ -233,9 +276,9 @@ export function saveCategory(
     .get() as unknown as { next: number };
   const id = randomUUID();
   db.prepare(
-    `INSERT INTO categories (id, name, kind, icon, hidden, archived, sort)
-     VALUES (?, ?, ?, ?, 0, 0, ?)`,
-  ).run(id, name, input.kind, icon, Number(next.next));
+    `INSERT INTO categories (id, name, kind, icon, hidden, archived, sort, parent_id)
+     VALUES (?, ?, ?, ?, 0, 0, ?, ?)`,
+  ).run(id, name, input.kind, icon, Number(next.next), parentId);
   return getCategory(db, id)!;
 }
 

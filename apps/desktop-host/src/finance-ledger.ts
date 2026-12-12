@@ -40,6 +40,8 @@ interface PostingRow {
   account_name: string | null;
   category_name: string | null;
   category_kind: string | null;
+  category_parent_id: string | null;
+  category_parent_name: string | null;
 }
 
 export interface SaveTransactionInput {
@@ -48,6 +50,24 @@ export interface SaveTransactionInput {
   payee?: string;
   note?: string;
   postings: PostingInput[];
+  /** undefined = 编辑时保留原标签；[] = 清空。 */
+  tags?: string[];
+}
+
+export interface FinanceSuggestions {
+  tags: string[];
+  notes: string[];
+}
+
+function normalizeTags(tags: string[]): string[] {
+  const result: string[] = [];
+  for (const raw of tags) {
+    const tag = raw.trim().slice(0, 20);
+    if (!tag || result.includes(tag)) continue;
+    result.push(tag);
+    if (result.length >= 10) break;
+  }
+  return result;
 }
 
 function runInTransaction<T>(db: SqliteDatabase, work: () => T): T {
@@ -66,7 +86,11 @@ function runInTransaction<T>(db: SqliteDatabase, work: () => T): T {
   }
 }
 
-function toView(row: TransactionRow, postings: PostingView[]): TransactionView {
+function toView(
+  row: TransactionRow,
+  postings: PostingView[],
+  tags: string[],
+): TransactionView {
   const kinds = postings
     .map((posting) => posting.categoryKind)
     .filter((kind): kind is 'income' | 'expense' | 'adjust' => Boolean(kind));
@@ -86,6 +110,7 @@ function toView(row: TransactionRow, postings: PostingView[]): TransactionView {
     kind,
     amountMinor,
     postings,
+    tags,
   };
 }
 
@@ -94,18 +119,21 @@ function loadViews(
   rows: TransactionRow[],
 ): TransactionView[] {
   if (rows.length === 0) return [];
-  const placeholders = rows.map(() => '?').join(',');
+  const ids = rows.map((row) => row.id);
+  const placeholders = ids.map(() => '?').join(',');
   const postings = db
     .prepare(
       `SELECT p.*, a.name AS account_name, c.name AS category_name,
-         c.kind AS category_kind
+         c.kind AS category_kind, c.parent_id AS category_parent_id,
+         parent.name AS category_parent_name
        FROM postings p
        LEFT JOIN accounts a ON a.id = p.account_id
        LEFT JOIN categories c ON c.id = p.category_id
+       LEFT JOIN categories parent ON parent.id = c.parent_id
        WHERE p.transaction_id IN (${placeholders})
        ORDER BY p.sort`,
     )
-    .all(...rows.map((row) => row.id)) as unknown as PostingRow[];
+    .all(...ids) as unknown as PostingRow[];
 
   const byTransaction = new Map<string, PostingView[]>();
   for (const row of postings) {
@@ -119,6 +147,8 @@ function loadViews(
         | 'expense'
         | 'adjust'
         | undefined,
+      categoryParentId: row.category_parent_id ?? undefined,
+      categoryParentName: row.category_parent_name ?? undefined,
       amountMinor: Number(row.amount_minor),
     };
     const list = byTransaction.get(row.transaction_id);
@@ -126,7 +156,28 @@ function loadViews(
     else byTransaction.set(row.transaction_id, [view]);
   }
 
-  return rows.map((row) => toView(row, byTransaction.get(row.id) ?? []));
+  // 标签单独批量查询，避免 JOIN 到 postings 造成按标签扇出
+  const tagRows = db
+    .prepare(
+      `SELECT transaction_id, tag FROM transaction_tags
+       WHERE transaction_id IN (${placeholders})
+       ORDER BY tag`,
+    )
+    .all(...ids) as unknown as Array<{ transaction_id: string; tag: string }>;
+  const tagsByTransaction = new Map<string, string[]>();
+  for (const row of tagRows) {
+    const list = tagsByTransaction.get(row.transaction_id);
+    if (list) list.push(row.tag);
+    else tagsByTransaction.set(row.transaction_id, [row.tag]);
+  }
+
+  return rows.map((row) =>
+    toView(
+      row,
+      byTransaction.get(row.id) ?? [],
+      tagsByTransaction.get(row.id) ?? [],
+    ),
+  );
 }
 
 export function listMonthTransactions(
@@ -180,6 +231,9 @@ export function saveTransaction(
   if (input.date > localTodayKey()) throw new Error('不能记录未来日期');
   const payee = (input.payee ?? '').trim().slice(0, 60);
   const note = (input.note ?? '').trim().slice(0, 200);
+  // undefined = 编辑时保留原标签；数组 = 替换
+  const tags =
+    input.tags === undefined ? undefined : normalizeTags(input.tags);
   if (!Array.isArray(input.postings) || input.postings.length < 2) {
     throw new Error('至少需要两条分录');
   }
@@ -210,6 +264,11 @@ export function saveTransaction(
         throw new Error('分类不存在');
       }
       if (category.archived) throw new Error('分类已归档');
+      if (category.parentId) {
+        const parent = getCategory(db, category.parentId);
+        if (!parent) throw new Error('父分类不存在');
+        if (parent.archived) throw new Error('父分类已归档');
+      }
       if (categoryKind && categoryKind !== category.kind) {
         throw new Error('同一笔交易不能混用收入与支出分类');
       }
@@ -288,11 +347,57 @@ export function saveTransaction(
         index,
       );
     });
+
+    if (tags !== undefined) {
+      db.prepare('DELETE FROM transaction_tags WHERE transaction_id = ?').run(
+        id,
+      );
+      const insertTag = db.prepare(
+        'INSERT OR IGNORE INTO transaction_tags (transaction_id, tag) VALUES (?, ?)',
+      );
+      for (const tag of tags) insertTag.run(id, tag);
+    }
   });
 
   const view = getTransactionView(db, id);
   if (!view) throw new Error('交易保存失败');
   return view;
+}
+
+/** 最近 200 条未删除交易里的去重标签与高频备注，供记账建议。 */
+export function listSuggestions(db: SqliteDatabase): FinanceSuggestions {
+  const rows = db
+    .prepare(
+      `SELECT * FROM transactions
+       WHERE deleted_at IS NULL
+       ORDER BY date DESC, created_at DESC
+       LIMIT 200`,
+    )
+    .all() as unknown as TransactionRow[];
+  if (rows.length === 0) return { tags: [], notes: [] };
+
+  const ids = rows.map((row) => row.id);
+  const placeholders = ids.map(() => '?').join(',');
+  const tagRows = db
+    .prepare(
+      `SELECT DISTINCT tag FROM transaction_tags
+       WHERE transaction_id IN (${placeholders})
+       ORDER BY tag`,
+    )
+    .all(...ids) as unknown as Array<{ tag: string }>;
+
+  const noteCounts = new Map<string, number>();
+  for (const row of rows) {
+    const note = row.note.trim();
+    if (!note) continue;
+    noteCounts.set(note, (noteCounts.get(note) ?? 0) + 1);
+  }
+  const notes = [...noteCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([note]) => note);
+
+  return { tags: tagRows.map((row) => row.tag), notes };
 }
 
 export function deleteTransaction(db: SqliteDatabase, id: string): boolean {

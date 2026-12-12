@@ -321,4 +321,83 @@ describe('finance store', () => {
     });
     expect(store.getAccountBalance(bank.id)).toBe(15000);
   });
+
+  it('supports two-level categories with validation', () => {
+    const parent = store.saveCategory({ name: '餐饮', kind: 'expense' });
+    const child = store.saveCategory({
+      name: '早餐',
+      kind: 'expense',
+      parentId: parent.id,
+    });
+    expect(child.parentId).toBe(parent.id);
+    expect(parent.parentId ?? null).toBeNull();
+
+    // 跨收支类型不能挂
+    expect(() =>
+      store.saveCategory({
+        name: '午餐',
+        kind: 'income',
+        parentId: parent.id,
+      }),
+    ).toThrow();
+
+    // 已有父的子分类不能再作为父（禁三级）
+    const second = store.saveCategory({
+      name: '午餐',
+      kind: 'expense',
+      parentId: parent.id,
+    });
+    expect(() =>
+      store.saveCategory({
+        name: '三级',
+        kind: 'expense',
+        parentId: second.id,
+      }),
+    ).toThrow();
+  });
+
+  it('stores and replaces transaction tags', () => {
+    const cash = createAccount('现金', 'cash', '100.00');
+    const today = localTodayKey();
+    const postings = [
+      { accountId: cash.id, amount: '-10.00' },
+      { categoryId: 'cat-food', amount: '10.00' },
+    ];
+
+    const tx = store.saveTransaction({
+      date: today,
+      tags: ['旅行', ' 旅行 ', '公司报销'],
+      postings,
+    });
+    expect([...(tx.tags ?? [])].sort()).toEqual(['公司报销', '旅行']);
+
+    const edited = store.saveTransaction({
+      id: tx.id,
+      date: today,
+      tags: [],
+      postings,
+    });
+    expect(edited.tags ?? []).toEqual([]);
+  });
+
+  it('suggests recent tags and notes', () => {
+    const cash = createAccount('现金', 'cash', '100.00');
+    const today = localTodayKey();
+    const postings = [
+      { accountId: cash.id, amount: '-10.00' },
+      { categoryId: 'cat-food', amount: '10.00' },
+    ];
+
+    store.saveTransaction({ date: today, note: '午餐', tags: ['工作'], postings });
+    store.saveTransaction({
+      date: today,
+      note: '晚餐',
+      tags: ['工作', '旅行'],
+      postings,
+    });
+
+    const suggestions = store.listSuggestions();
+    expect([...suggestions.tags].sort()).toEqual(['工作', '旅行']);
+    expect(suggestions.notes).toContain('午餐');
+  });
 });

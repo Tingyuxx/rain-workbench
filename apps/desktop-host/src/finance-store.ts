@@ -28,6 +28,7 @@ import {
   getTransactionView,
   listMonthTransactions,
   listRecentTransactions,
+  listSuggestions,
   saveTransaction,
 } from './finance-ledger';
 import { localTodayKey } from './finance-format';
@@ -104,6 +105,10 @@ export class FinanceStore {
 
   listRecentTransactions(limit?: number) {
     return listRecentTransactions(this.database(), limit);
+  }
+
+  listSuggestions() {
+    return listSuggestions(this.database());
   }
 
   getTransaction(id: string) {

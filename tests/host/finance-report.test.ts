@@ -5,6 +5,7 @@ import {
   categoryTotals,
   dailyTotals,
   summarizeTransactions,
+  tagTotals,
 } from '../../apps/desktop-host/src/finance-report';
 import type { TransactionView } from '../../apps/desktop-host/src/finance-format';
 
@@ -103,10 +104,22 @@ describe('finance report', () => {
       adjust,
     ];
     expect(categoryTotals(transactions, 'expense')).toEqual([
-      { id: 'food', name: '餐饮', kind: 'expense', amountMinor: 13000 },
+      {
+        id: 'food',
+        name: '餐饮',
+        kind: 'expense',
+        amountMinor: 13000,
+        children: [],
+      },
     ]);
     expect(categoryTotals(transactions, 'income')).toEqual([
-      { id: 'salary', name: '工资', kind: 'income', amountMinor: 200000 },
+      {
+        id: 'salary',
+        name: '工资',
+        kind: 'income',
+        amountMinor: 200000,
+        children: [],
+      },
     ]);
   });
 
@@ -168,6 +181,98 @@ describe('finance report', () => {
       { month: '2026-10', netWorthMinor: 300 },
       { month: '2026-11', netWorthMinor: 100 },
       { month: '2026-12', netWorthMinor: 200 },
+    ]);
+  });
+
+  it('rolls two-level categories up to their parent', () => {
+    const child = (id: string, name: string, amount: number): TransactionView => ({
+      id: `c-${id}`,
+      date: '2026-12-10',
+      payee: '',
+      note: '',
+      kind: 'expense',
+      amountMinor: amount,
+      postings: [
+        { accountId: 'cash', accountName: '现金', amountMinor: -amount },
+        {
+          categoryId: id,
+          categoryName: name,
+          categoryKind: 'expense',
+          categoryParentId: 'food',
+          categoryParentName: '餐饮',
+          amountMinor: amount,
+        },
+      ],
+    });
+    const direct: TransactionView = {
+      id: 'd1',
+      date: '2026-12-10',
+      payee: '',
+      note: '',
+      kind: 'expense',
+      amountMinor: 2000,
+      postings: [
+        { accountId: 'cash', accountName: '现金', amountMinor: -2000 },
+        {
+          categoryId: 'food',
+          categoryName: '餐饮',
+          categoryKind: 'expense',
+          amountMinor: 2000,
+        },
+      ],
+    };
+
+    const totals = categoryTotals(
+      [child('food-breakfast', '早餐', 3000), child('food-lunch', '午餐', 5000), direct],
+      'expense',
+    );
+    expect(totals).toHaveLength(1);
+    expect(totals[0]).toMatchObject({
+      id: 'food',
+      name: '餐饮',
+      amountMinor: 10000,
+    });
+    expect(totals[0].children).toEqual([
+      expect.objectContaining({ id: 'food-lunch', amountMinor: 5000 }),
+      expect.objectContaining({ id: 'food-breakfast', amountMinor: 3000 }),
+    ]);
+  });
+
+  it('totals by tag using category postings only', () => {
+    const tagged: TransactionView = {
+      id: 't-tag',
+      date: '2026-12-10',
+      payee: '',
+      note: '',
+      kind: 'expense',
+      amountMinor: 4000,
+      tags: ['旅行'],
+      postings: [
+        { accountId: 'cash', accountName: '现金', amountMinor: -4000 },
+        {
+          categoryId: 'food',
+          categoryName: '餐饮',
+          categoryKind: 'expense',
+          amountMinor: 4000,
+        },
+      ],
+    };
+    const transfer: TransactionView = {
+      id: 't-tr',
+      date: '2026-12-10',
+      payee: '',
+      note: '',
+      kind: 'transfer',
+      amountMinor: 1000,
+      tags: ['旅行'],
+      postings: [
+        { accountId: 'bank', accountName: '工资卡', amountMinor: -1000 },
+        { accountId: 'cash', accountName: '现金', amountMinor: 1000 },
+      ],
+    };
+
+    expect(tagTotals([tagged, transfer], 'expense')).toEqual([
+      { tag: '旅行', amountMinor: 4000 },
     ]);
   });
 });

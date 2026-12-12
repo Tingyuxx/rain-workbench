@@ -10,6 +10,7 @@
         methods:
           - finance.state
           - finance.month
+          - finance.suggestions
           - finance.saveAccount
           - finance.archiveAccount
           - finance.saveCategory

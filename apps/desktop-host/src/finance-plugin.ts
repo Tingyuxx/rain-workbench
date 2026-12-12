@@ -12,6 +12,7 @@ import {
   categoryTotals,
   dailyTotals,
   summarizeTransactions,
+  tagTotals,
 } from './finance-report';
 import {
   prepareImportRows,
@@ -40,6 +41,7 @@ const categorySchema = z.object({
   name: z.string().trim().min(1).max(20),
   kind: z.enum(['income', 'expense']),
   icon: z.string().max(20).optional(),
+  parentId: z.string().min(1).nullable().optional(),
 });
 
 const categoryArchiveSchema = z.object({
@@ -59,6 +61,10 @@ const transactionSchema = z.object({
   payee: z.string().max(60).optional(),
   note: z.string().max(200).optional(),
   postings: z.array(postingSchema).min(2).max(50),
+  tags: z
+    .array(z.string().trim().min(1).max(20))
+    .max(10)
+    .optional(),
 });
 
 const deleteSchema = z.object({ id: z.string().min(1) });
@@ -142,6 +148,8 @@ export async function financeStorePlugin(
       summary: summarizeTransactions(transactions),
       expenseCategories: categoryTotals(transactions, 'expense'),
       incomeCategories: categoryTotals(transactions, 'income'),
+      expenseTags: tagTotals(transactions, 'expense'),
+      incomeTags: tagTotals(transactions, 'income'),
       daily: dailyTotals(transactions, key, today),
       netWorthTrend: buildNetWorthTrendWith(
         (dateKeys) => store.netWorthSeries(dateKeys),
@@ -149,6 +157,8 @@ export async function financeStorePlugin(
       ),
     };
   });
+
+  config.register('finance.suggestions', () => store.listSuggestions());
 
   config.register('finance.saveAccount', (params) =>
     store.saveAccount(accountSchema.parse(params)),

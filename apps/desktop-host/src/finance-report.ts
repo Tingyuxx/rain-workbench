@@ -11,10 +11,23 @@ export interface MonthSummary {
   netMinor: number;
 }
 
+export interface CategoryChild {
+  id: string;
+  name: string;
+  amountMinor: number;
+}
+
 export interface CategoryTotal {
   id: string;
   name: string;
   kind: 'income' | 'expense';
+  amountMinor: number;
+  /** 大项下的子项明细（大项自身记账时为空数组）。 */
+  children?: CategoryChild[];
+}
+
+export interface TagTotal {
+  tag: string;
   amountMinor: number;
 }
 
@@ -56,27 +69,75 @@ export function categoryTotals(
   transactions: TransactionView[],
   kind: 'income' | 'expense',
 ): CategoryTotal[] {
-  const totals = new Map<string, CategoryTotal>();
+  const parents = new Map<string, CategoryTotal>();
   for (const transaction of transactions) {
     for (const posting of transaction.postings) {
       if (posting.categoryKind !== kind || !posting.categoryId) continue;
       const amount =
         kind === 'income' ? -posting.amountMinor : posting.amountMinor;
-      const existing = totals.get(posting.categoryId);
-      if (existing) {
-        existing.amountMinor += amount;
-      } else {
-        totals.set(posting.categoryId, {
-          id: posting.categoryId,
-          name: posting.categoryName ?? '未分类',
+      // 子项归入大项；大项自身记账时 parent 为空
+      const parentId = posting.categoryParentId ?? posting.categoryId;
+      const parentName = posting.categoryParentId
+        ? (posting.categoryParentName ?? '未分类')
+        : (posting.categoryName ?? '未分类');
+
+      let parent = parents.get(parentId);
+      if (!parent) {
+        parent = {
+          id: parentId,
+          name: parentName,
           kind,
-          amountMinor: amount,
-        });
+          amountMinor: 0,
+          children: [],
+        };
+        parents.set(parentId, parent);
+      }
+      parent.amountMinor += amount;
+
+      if (posting.categoryParentId) {
+        const children = parent.children!;
+        const existing = children.find(
+          (item) => item.id === posting.categoryId,
+        );
+        if (existing) existing.amountMinor += amount;
+        else
+          children.push({
+            id: posting.categoryId,
+            name: posting.categoryName ?? '未分类',
+            amountMinor: amount,
+          });
       }
     }
   }
-  return [...totals.values()]
-    .filter((item) => item.amountMinor > 0)
+
+  return [...parents.values()]
+    .filter((item) => item.amountMinor !== 0)
+    .map((item) => ({
+      ...item,
+      children: item.children!.sort((a, b) => b.amountMinor - a.amountMinor),
+    }))
+    .sort((a, b) => b.amountMinor - a.amountMinor);
+}
+
+/** 按标签汇总收支：只累加对应 kind 的分类分录，转账与调整不计。 */
+export function tagTotals(
+  transactions: TransactionView[],
+  kind: 'income' | 'expense',
+): TagTotal[] {
+  const totals = new Map<string, number>();
+  for (const transaction of transactions) {
+    const tags = transaction.tags ?? [];
+    if (tags.length === 0) continue;
+    for (const posting of transaction.postings) {
+      if (posting.categoryKind !== kind) continue;
+      const amount =
+        kind === 'income' ? -posting.amountMinor : posting.amountMinor;
+      for (const tag of tags) totals.set(tag, (totals.get(tag) ?? 0) + amount);
+    }
+  }
+  return [...totals.entries()]
+    .map(([tag, amountMinor]) => ({ tag, amountMinor }))
+    .filter((item) => item.amountMinor !== 0)
     .sort((a, b) => b.amountMinor - a.amountMinor);
 }
 

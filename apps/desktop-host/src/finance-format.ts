@@ -36,6 +36,8 @@ export interface Category {
   hidden: boolean;
   archived: boolean;
   sort: number;
+  /** 父分类 id；null/undefined 表示大项。最多两级。 */
+  parentId?: string | null;
 }
 
 export interface PostingInput {
@@ -50,6 +52,9 @@ export interface PostingView {
   categoryId?: string;
   categoryName?: string;
   categoryKind?: CategoryKind;
+  /** 子分类所属大项的 id/name（大项自身记账时为空）。 */
+  categoryParentId?: string;
+  categoryParentName?: string;
   amountMinor: number;
 }
 
@@ -61,6 +66,8 @@ export interface TransactionView {
   kind: TransactionKind;
   amountMinor: number;
   postings: PostingView[];
+  /** 交易标签（自由文本）。 */
+  tags?: string[];
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

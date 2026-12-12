@@ -125,4 +125,18 @@ export const financeMigrations = [
       );
     }
   },
+  // v2：分类两级（parent_id）+ 交易标签（transaction_tags）
+  (db: SqliteDatabase): void => {
+    db.exec(`
+      ALTER TABLE categories ADD COLUMN parent_id TEXT REFERENCES categories(id);
+
+      CREATE TABLE transaction_tags (
+        transaction_id TEXT NOT NULL REFERENCES transactions(id),
+        tag TEXT NOT NULL,
+        PRIMARY KEY (transaction_id, tag)
+      ) STRICT;
+
+      CREATE INDEX idx_tags_tag ON transaction_tags(tag);
+    `);
+  },
 ];
