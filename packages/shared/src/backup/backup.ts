@@ -96,6 +96,18 @@ export interface BackupView {
   backups: BackupSummary[];
 }
 
+export interface BackupCleanupPreviewEntry {
+  path: string;
+  createdAt: string;
+  totalBytes: number;
+}
+
+export interface BackupCleanupPreview {
+  remove: BackupCleanupPreviewEntry[];
+  /** 释放空间上限（硬链接共享时实际释放更少） */
+  freedBytes: number;
+}
+
 export const EMPTY_BACKUP_STATUS: BackupStatus = {
   lastSuccessAt: null,
   lastError: null,

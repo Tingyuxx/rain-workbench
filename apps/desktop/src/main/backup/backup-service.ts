@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { RpcResponse } from '@workbench/shared/protocol/envelope';
 import {
   normalizeBackupSettings,
+  type BackupCleanupPreview,
   type BackupKind,
   type BackupProgress,
   type BackupSettings,
@@ -10,6 +11,7 @@ import {
   type BackupView,
 } from '@workbench/shared/backup/backup';
 import { BackupSettingsStore } from './backup-settings';
+import { previewCleanup as computeCleanupPreview } from './backup-cleanup-preview';
 import { planRestore, writeRestoreMarker } from './backup-restore';
 import type { BackupVerifyResult } from './backup-verify';
 import { verifyBackup } from './backup-verify';
@@ -354,6 +356,16 @@ export class BackupService {
     await writeRestoreMarker(this.options.profileDir, {
       backupDir: resolved,
       createdAt: new Date().toISOString(),
+    });
+  }
+
+  /** 预览下一次自动备份后的清理结果（不删除任何文件）。 */
+  async previewCleanup(): Promise<BackupCleanupPreview> {
+    const settings = await this.store.loadSettings();
+    return computeCleanupPreview(settings.targetDir, {
+      daily: settings.retainDaily,
+      weekly: settings.retainWeekly,
+      monthly: settings.retainMonthly,
     });
   }
 

@@ -70,7 +70,10 @@ export interface BackupResult {
   totalBytes: number;
   fileCount: number;
   dbCount: number;
+  /** 本次移入隔离区的旧备份原路径 */
   removed: string[];
+  /** 本次从隔离区物理删除的条目数 */
+  purged: number;
 }
 
 export interface BackupHooks {
@@ -360,7 +363,7 @@ export async function createBackup(
       const finalDir = await uniqueDir(targetDir, `workbench-${stamp}`);
       await fsp.rename(tmpRoot, finalDir);
 
-      const removed = await cleanupAutoBackups(targetDir, retention);
+      const cleanup = await cleanupAutoBackups(targetDir, retention);
 
       return {
         path: finalDir,
@@ -369,7 +372,8 @@ export async function createBackup(
         totalBytes,
         fileCount: files.length,
         dbCount: databases.length,
-        removed,
+        removed: cleanup.removed,
+        purged: cleanup.purged,
       };
     } catch (error) {
       await fsp.rm(tmpRoot, { recursive: true, force: true }).catch(() => {});

@@ -5,6 +5,7 @@ import type {
 } from '@workbench/shared/update/update';
 import type { AiStreamEvent } from '@workbench/shared/ai/chat';
 import type {
+  BackupCleanupPreview,
   BackupProgress,
   BackupView,
 } from '@workbench/shared/backup/backup';
@@ -108,6 +109,8 @@ const backup = {
     backupPath: string,
   ): Promise<{ ok: boolean; files: number; databases: number; error?: string }> =>
     ipcRenderer.invoke('workbench:backup:verify', { path: backupPath }),
+  previewCleanup: (): Promise<BackupCleanupPreview> =>
+    ipcRenderer.invoke('workbench:backup:preview-cleanup'),
   onProgress: (listener: (progress: BackupProgress) => void): (() => void) => {
     const handler = (
       _event: IpcRendererEvent,

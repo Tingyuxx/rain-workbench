@@ -100,6 +100,8 @@ export function registerBackupIpc({
     return service.verify(backupPath);
   });
 
+  handle('workbench:backup:preview-cleanup', () => service.previewCleanup());
+
   handle('workbench:backup:choose-target', async () => {
     if (process.env.WORKBENCH_E2E === '1') return service.getView();
     const window = getWindow();
