@@ -36,24 +36,44 @@ describe('readProfile legacy bundle ids', () => {
 
     expect(readProfile(dir, ['notes', 'media'])).toEqual({
       bundles: ['notes', 'media'],
+      seen: ['notes', 'media'],
     });
   });
 
-  it('keeps media disabled when the old profile never enabled it', () => {
+  it('auto-enables bundles the old profile never listed', () => {
     const dir = makeProfileDir({
       workbench: { profile: { bundles: ['notes'] } },
     });
 
-    expect(readProfile(dir, ['notes', 'media'])).toEqual({ bundles: ['notes'] });
+    expect(readProfile(dir, ['notes', 'media'])).toEqual({
+      bundles: ['notes', 'media'],
+      seen: ['notes', 'media'],
+    });
   });
 
-  it('writes a profile that reads back with the same selection', async () => {
+  it('does not revive a bundle disabled after it was seen', () => {
+    const dir = makeProfileDir({
+      workbench: {
+        profile: { bundles: ['notes'], seen: ['notes', 'media'] },
+      },
+    });
+
+    expect(readProfile(dir, ['notes', 'media'])).toEqual({
+      bundles: ['notes'],
+      seen: ['notes', 'media'],
+    });
+  });
+
+  it('auto-enables bundles missing from a written legacy profile', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-profile-'));
     tempDirs.push(dir);
 
     await writeProfile(dir, { bundles: ['notes'] });
 
-    expect(readProfile(dir, ['notes', 'media'])).toEqual({ bundles: ['notes'] });
+    expect(readProfile(dir, ['notes', 'media'])).toEqual({
+      bundles: ['notes', 'media'],
+      seen: ['notes', 'media'],
+    });
   });
 
   it('falls back to all bundles when the profile file is missing', () => {
@@ -62,6 +82,7 @@ describe('readProfile legacy bundle ids', () => {
 
     expect(readProfile(dir, ['notes', 'media'])).toEqual({
       bundles: ['notes', 'media'],
+      seen: ['notes', 'media'],
     });
   });
 

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWriteFile } from '@workbench/storage';
 import {
+  applyBundleMigration,
   createDefaultProfile,
   parseProfileJson,
   serializeProfile,
@@ -90,18 +91,23 @@ export function readProfile(
   bundleIds: string[],
 ): Profile {
   const { profile } = profilePaths(profileDir);
+  const migrate = (value: Profile): Profile =>
+    applyBundleMigration(value, bundleIds);
+
   if (!fs.existsSync(profile)) {
-    return createDefaultProfile(bundleIds);
+    return migrate(createDefaultProfile(bundleIds));
   }
 
   try {
-    return parseProfileJson(
-      fs.readFileSync(profile, 'utf8'),
-      bundleIds,
-      BUNDLE_ID_ALIASES,
+    return migrate(
+      parseProfileJson(
+        fs.readFileSync(profile, 'utf8'),
+        bundleIds,
+        BUNDLE_ID_ALIASES,
+      ),
     );
   } catch {
-    return createDefaultProfile(bundleIds);
+    return migrate(createDefaultProfile(bundleIds));
   }
 }
 
