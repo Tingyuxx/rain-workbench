@@ -7,6 +7,17 @@ interface ManifestBrief {
   createdAt?: string;
 }
 
+export interface AutoRetention {
+  daily: number;
+  weekly: number;
+  monthly: number;
+}
+
+export interface AutoEntry {
+  dir: string;
+  createdAt: number;
+}
+
 /** 删除 targetDir 下残留的进行中临时目录。 */
 export async function cleanupStaleTemp(targetDir: string): Promise<void> {
   let items;
@@ -25,13 +36,71 @@ export async function cleanupStaleTemp(targetDir: string): Promise<void> {
   }
 }
 
-/** 只在 kind=auto 的旧备份中按时间保留最近 N 份；manual 永不删除。 */
+function weekKey(ms: number): string {
+  const date = new Date(ms);
+  const offset = (date.getDay() + 6) % 7; // 周一为一周起点
+  const monday = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate() - offset,
+  );
+  return `${monday.getFullYear()}-${monday.getMonth() + 1}-${monday.getDate()}`;
+}
+
+function monthKey(ms: number): string {
+  const date = new Date(ms);
+  return `${date.getFullYear()}-${date.getMonth() + 1}`;
+}
+
+/**
+ * GFS 保留选择：最近 daily 份 + 每周最新 1 份（最近 weekly 周）+ 每月最新 1 份
+ * （最近 monthly 月）。autos 必须按 createdAt 降序。manual 不在此列。
+ */
+export function selectAutoKeep(
+  autos: AutoEntry[],
+  retention: AutoRetention,
+): Set<string> {
+  const keep = new Set<string>();
+  const daily = Math.max(0, retention.daily);
+  const weekly = Math.max(0, retention.weekly);
+  const monthly = Math.max(0, retention.monthly);
+
+  for (const entry of autos.slice(0, daily)) keep.add(entry.dir);
+
+  const weeks = new Map<string, string>();
+  for (const entry of autos) {
+    const key = weekKey(entry.createdAt);
+    if (!weeks.has(key)) weeks.set(key, entry.dir);
+  }
+  let count = 0;
+  for (const dir of weeks.values()) {
+    if (count >= weekly) break;
+    keep.add(dir);
+    count += 1;
+  }
+
+  const months = new Map<string, string>();
+  for (const entry of autos) {
+    const key = monthKey(entry.createdAt);
+    if (!months.has(key)) months.set(key, entry.dir);
+  }
+  count = 0;
+  for (const dir of months.values()) {
+    if (count >= monthly) break;
+    keep.add(dir);
+    count += 1;
+  }
+
+  return keep;
+}
+
+/** 按 GFS 策略清理 auto 旧备份；manual 永不删除。 */
 export async function cleanupAutoBackups(
   targetDir: string,
-  keep: number,
+  retention: AutoRetention,
 ): Promise<string[]> {
   const items = await fsp.readdir(targetDir, { withFileTypes: true });
-  const autos: Array<{ dir: string; createdAt: number }> = [];
+  const autos: AutoEntry[] = [];
 
   for (const item of items) {
     if (!item.isDirectory() || !item.name.startsWith('workbench-')) continue;
@@ -51,8 +120,10 @@ export async function cleanupAutoBackups(
   }
 
   autos.sort((a, b) => b.createdAt - a.createdAt);
+  const keep = selectAutoKeep(autos, retention);
   const removed: string[] = [];
-  for (const entry of autos.slice(keep)) {
+  for (const entry of autos) {
+    if (keep.has(entry.dir)) continue;
     await fsp.rm(entry.dir, { recursive: true, force: true });
     removed.push(entry.dir);
   }

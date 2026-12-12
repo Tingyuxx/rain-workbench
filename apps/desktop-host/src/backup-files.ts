@@ -125,45 +125,90 @@ export function isLinkFallback(error: unknown): boolean {
  * 把扫描到的源文件复制到 destRoot。传入 prev 时，未变文件优先硬链接
  * 复用上一份（省空间且复用 sha256），失败自动回退复制。
  */
+export interface CopyResult {
+  files: BackedUpFile[];
+  copiedBytes: number;
+  copiedFiles: number;
+  linkedBytes: number;
+  linkedFiles: number;
+}
+
+// 并发复制文件数；受磁盘 IO 限制，过大收益有限
+const COPY_CONCURRENCY = 4;
+
 export async function copyFiles(
   files: SourceFile[],
   destRoot: string,
   prev: PreviousFiles | null = null,
   hooks: CopyHooks = {},
-): Promise<BackedUpFile[]> {
-  const out: BackedUpFile[] = [];
-  for (const file of files) {
-    if (hooks.isCancelled?.()) throw new BackupCancelledError();
-    const dest = path.join(destRoot, ...file.relative.split('/'));
-    await fsp.mkdir(path.dirname(dest), { recursive: true });
+): Promise<CopyResult> {
+  const out: BackedUpFile[] = new Array(files.length);
+  let copiedBytes = 0;
+  let copiedFiles = 0;
+  let linkedBytes = 0;
+  let linkedFiles = 0;
+  let failure: unknown = null;
+  let cursor = 0;
 
-    const link = shouldLink(file, prev);
-    if (link) {
+  async function worker(): Promise<void> {
+    for (;;) {
+      if (failure) return;
+      const index = cursor;
+      cursor += 1;
+      if (index >= files.length) return;
+      if (hooks.isCancelled?.()) {
+        failure = new BackupCancelledError();
+        return;
+      }
+      const file = files[index];
       try {
-        await fsp.link(link.prevFile, dest);
-        out.push({
+        const dest = path.join(destRoot, ...file.relative.split('/'));
+        await fsp.mkdir(path.dirname(dest), { recursive: true });
+
+        const link = shouldLink(file, prev);
+        if (link) {
+          try {
+            await fsp.link(link.prevFile, dest);
+            out[index] = {
+              path: file.relative,
+              size: file.size,
+              mtimeMs: file.mtimeMs,
+              sha256: link.sha256,
+            };
+            linkedBytes += file.size;
+            linkedFiles += 1;
+            hooks.onFileDone?.(file);
+            continue;
+          } catch (error) {
+            if (!isLinkFallback(error)) throw error;
+          }
+        }
+
+        await fsp.copyFile(file.absolute, dest);
+        // 以复制后的实际大小入清单，避免源文件在备份窗口内被追加导致校验不符
+        const destStat = await fsp.stat(dest);
+        out[index] = {
           path: file.relative,
-          size: file.size,
+          size: destStat.size,
           mtimeMs: file.mtimeMs,
-          sha256: link.sha256,
-        });
+          sha256: await sha256File(dest),
+        };
+        copiedBytes += destStat.size;
+        copiedFiles += 1;
         hooks.onFileDone?.(file);
-        continue;
       } catch (error) {
-        if (!isLinkFallback(error)) throw error;
+        failure = failure ?? error;
+        return;
       }
     }
-
-    await fsp.copyFile(file.absolute, dest);
-    // 以复制后的实际大小入清单，避免源文件在备份窗口内被追加导致校验不符
-    const destStat = await fsp.stat(dest);
-    out.push({
-      path: file.relative,
-      size: destStat.size,
-      mtimeMs: file.mtimeMs,
-      sha256: await sha256File(dest),
-    });
-    hooks.onFileDone?.(file);
   }
-  return out;
+
+  const workers = Array.from(
+    { length: Math.min(COPY_CONCURRENCY, files.length) },
+    () => worker(),
+  );
+  await Promise.all(workers);
+  if (failure) throw failure;
+
+  return { files: out, copiedBytes, copiedFiles, linkedBytes, linkedFiles };
 }

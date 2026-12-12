@@ -87,9 +87,11 @@ const backup = {
   setEnabled: (enabled: boolean): Promise<BackupView> =>
     ipcRenderer.invoke('workbench:backup:set-enabled', { enabled }),
   updateSettings: (patch: {
-    retainAuto?: number;
+    retainDaily?: number;
+    retainWeekly?: number;
+    retainMonthly?: number;
     autoDelayMs?: number;
-    includeMedia?: boolean;
+    mediaMode?: 'all' | 'no-videos' | 'data-only';
   }): Promise<BackupView> =>
     ipcRenderer.invoke('workbench:backup:update-settings', patch),
   chooseTarget: (): Promise<BackupView> =>

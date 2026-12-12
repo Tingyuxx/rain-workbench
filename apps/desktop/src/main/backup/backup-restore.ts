@@ -22,6 +22,8 @@ export interface RestorePlan {
   files: RestoreEntry[];
   databases: RestoreEntry[];
   safetyName: string;
+  /** 备份的媒体范围；非 all 时恢复需保留当前未备份的媒体 */
+  mediaMode: 'all' | 'no-videos' | 'data-only';
 }
 
 export interface RestoreHooks {
@@ -109,10 +111,20 @@ export function planRestore(
     format?: unknown;
     files?: unknown;
     databases?: unknown;
+    media?: unknown;
+    mediaMode?: unknown;
   };
   if (record.format !== 1) {
     throw new Error('不支持的备份格式');
   }
+  const mediaMode: RestorePlan['mediaMode'] =
+    record.mediaMode === 'all' ||
+    record.mediaMode === 'no-videos' ||
+    record.mediaMode === 'data-only'
+      ? record.mediaMode
+      : record.media === false
+        ? 'data-only'
+        : 'all';
   const seen = new Set<string>();
   return {
     files: parseEntries(record.files, 'files', backupDir, profileDir, seen),
@@ -124,6 +136,7 @@ export function planRestore(
       seen,
     ),
     safetyName: `data.restore-backup-${stamp}`,
+    mediaMode,
   };
 }
 
@@ -242,6 +255,24 @@ export async function applyRestore(
         await fsp.cp(safetyBackup, path.join(dataDir, 'backup'), {
           recursive: true,
         });
+      }
+    }
+
+    // 部分备份未含全部媒体：把未备份的媒体从安全副本回填，避免恢复后丢失
+    if (movedOriginal && plan.mediaMode !== 'all') {
+      const rel =
+        plan.mediaMode === 'no-videos'
+          ? ['media-store', 'media', 'videos']
+          : ['media-store', 'media'];
+      // safety 即原 data 目录的内容（data 被整体改名）
+      const source = path.join(safety, ...rel);
+      const target = path.join(dataDir, ...rel);
+      const hasMedia = await fsp
+        .stat(source)
+        .then((stat) => stat.isDirectory())
+        .catch(() => false);
+      if (hasMedia) {
+        await fsp.cp(source, target, { recursive: true });
       }
     }
 

@@ -74,6 +74,15 @@ export function isMediaPath(relativePath: string): boolean {
   return rel === 'data/media-store/media' || rel.startsWith('data/media-store/media/');
 }
 
+/** 是否为视频原文件目录（不含视频模式据此排除，保留缩略图与索引）。 */
+export function isVideoPath(relativePath: string): boolean {
+  const rel = toPosix(relativePath);
+  return (
+    rel === 'data/media-store/media/videos' ||
+    rel.startsWith('data/media-store/media/videos/')
+  );
+}
+
 /** 判断某个相对路径是否应在普通文件复制阶段被排除。 */
 export function isExcludedPath(relativePath: string): boolean {
   const rel = toPosix(relativePath);

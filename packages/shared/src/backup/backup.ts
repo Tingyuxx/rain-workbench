@@ -1,5 +1,8 @@
 export type BackupKind = 'auto' | 'manual';
 
+/** 媒体范围：全部 / 不含视频原文件（保留缩略图与索引）/ 仅数据 */
+export type BackupMediaMode = 'all' | 'no-videos' | 'data-only';
+
 export interface BackupSettings {
   /** 每日首次启动自动备份 */
   enabled: boolean;
@@ -7,15 +10,21 @@ export interface BackupSettings {
   targetDir: string;
   /** 最近一次自动备份的本地日期 YYYY-MM-DD，用于每日去重 */
   lastAutoDate: string | null;
-  /** 自动备份保留份数（manual 永不删） */
-  retainAuto: number;
+  /** 自动备份保留：最近 N 日（manual 永不删） */
+  retainDaily: number;
+  /** 每周额外保留一份，最近 N 周（0 关闭） */
+  retainWeekly: number;
+  /** 每月额外保留一份，最近 N 月（0 关闭） */
+  retainMonthly: number;
   /** 启动后延迟执行每日备份的毫秒数（环境变量优先） */
   autoDelayMs: number;
-  /** 是否备份媒体原文件与缩略图（false=仅数据） */
-  includeMedia: boolean;
+  /** 媒体范围 */
+  mediaMode: BackupMediaMode;
 }
 
-export const DEFAULT_RETAIN_AUTO = 7;
+export const DEFAULT_RETAIN_DAILY = 7;
+export const DEFAULT_RETAIN_WEEKLY = 4;
+export const DEFAULT_RETAIN_MONTHLY = 6;
 export const DEFAULT_AUTO_DELAY_MS = 30_000;
 
 export interface BackupProgress {
@@ -41,6 +50,16 @@ export interface BackupSummary {
   totalBytes: number;
   fileCount: number;
   dbCount: number;
+  /** 本次备份耗时（毫秒） */
+  durationMs?: number;
+  /** 实际复制的字节/文件数（未命中硬链接） */
+  copiedBytes?: number;
+  copiedFiles?: number;
+  /** 硬链接复用节省的字节/文件数 */
+  linkedBytes?: number;
+  linkedFiles?: number;
+  /** 媒体范围 */
+  mediaMode?: BackupMediaMode;
 }
 
 export interface BackupView {
@@ -70,6 +89,15 @@ function clampInt(
   return Math.min(max, Math.max(min, num));
 }
 
+function normalizeMediaMode(value: unknown, legacy: unknown): BackupMediaMode {
+  if (value === 'all' || value === 'no-videos' || value === 'data-only') {
+    return value;
+  }
+  // 旧字段 includeMedia 兼容：false → 仅数据
+  if (legacy === false) return 'data-only';
+  return 'all';
+}
+
 export function normalizeBackupSettings(
   value: unknown,
   defaultTargetDir: string,
@@ -88,15 +116,22 @@ export function normalizeBackupSettings(
       typeof obj.lastAutoDate === 'string' && obj.lastAutoDate
         ? obj.lastAutoDate
         : null,
-    retainAuto: clampInt(obj.retainAuto, 1, 30, DEFAULT_RETAIN_AUTO),
+    // 旧字段 retainAuto 兼容为「最近 N 日」
+    retainDaily: clampInt(
+      obj.retainDaily ?? obj.retainAuto,
+      1,
+      30,
+      DEFAULT_RETAIN_DAILY,
+    ),
+    retainWeekly: clampInt(obj.retainWeekly, 0, 52, DEFAULT_RETAIN_WEEKLY),
+    retainMonthly: clampInt(obj.retainMonthly, 0, 24, DEFAULT_RETAIN_MONTHLY),
     autoDelayMs: clampInt(
       obj.autoDelayMs,
       0,
       3_600_000,
       DEFAULT_AUTO_DELAY_MS,
     ),
-    includeMedia:
-      typeof obj.includeMedia === 'boolean' ? obj.includeMedia : true,
+    mediaMode: normalizeMediaMode(obj.mediaMode, obj.includeMedia),
   };
 }
 

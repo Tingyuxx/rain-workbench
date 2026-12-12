@@ -240,4 +240,70 @@ describe('restore on startup', () => {
     expect(messages).toHaveLength(1);
     await expect(readRestoreMarker(profileDir)).resolves.toBeNull();
   });
+
+  it('keeps current videos when restoring a no-videos backup', async () => {
+    const profileDir = path.join(root, 'profile');
+    const backupDir = path.join(root, 'backup');
+    await fs.mkdir(
+      path.join(profileDir, 'data/media-store/media/videos'),
+      { recursive: true },
+    );
+    await fs.writeFile(
+      path.join(profileDir, 'data/media-store/media/videos/clip.mp4'),
+      'VIDEO',
+    );
+    await fs.mkdir(path.join(backupDir, 'profile/data/notes'), {
+      recursive: true,
+    });
+    await fs.writeFile(path.join(backupDir, 'profile/data/notes/a.md'), 'A');
+    const manifest = {
+      format: 1,
+      mediaMode: 'no-videos',
+      files: [{ path: 'data/notes/a.md', size: 1, sha256: sha256('A') }],
+      databases: [],
+    };
+    const plan = planRestore(backupDir, profileDir, manifest, 's');
+    await applyRestore(profileDir, plan);
+    await expect(
+      fs.readFile(path.join(profileDir, 'data/notes/a.md'), 'utf8'),
+    ).resolves.toBe('A');
+    // 未备份的视频原文件被保留
+    await expect(
+      fs.readFile(
+        path.join(profileDir, 'data/media-store/media/videos/clip.mp4'),
+        'utf8',
+      ),
+    ).resolves.toBe('VIDEO');
+  });
+
+  it('keeps current media when restoring a data-only backup', async () => {
+    const profileDir = path.join(root, 'profile');
+    const backupDir = path.join(root, 'backup');
+    await fs.mkdir(
+      path.join(profileDir, 'data/media-store/media/images'),
+      { recursive: true },
+    );
+    await fs.writeFile(
+      path.join(profileDir, 'data/media-store/media/images/a.png'),
+      'IMG',
+    );
+    await fs.mkdir(path.join(backupDir, 'profile/data/notes'), {
+      recursive: true,
+    });
+    await fs.writeFile(path.join(backupDir, 'profile/data/notes/a.md'), 'A');
+    const manifest = {
+      format: 1,
+      media: false,
+      files: [{ path: 'data/notes/a.md', size: 1, sha256: sha256('A') }],
+      databases: [],
+    };
+    const plan = planRestore(backupDir, profileDir, manifest, 's');
+    await applyRestore(profileDir, plan);
+    await expect(
+      fs.readFile(
+        path.join(profileDir, 'data/media-store/media/images/a.png'),
+        'utf8',
+      ),
+    ).resolves.toBe('IMG');
+  });
 });

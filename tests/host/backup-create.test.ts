@@ -116,11 +116,18 @@ describe('backup create', () => {
       expect(db.integrity).toBe('ok');
       expect(db.sha256).toMatch(/^[0-9a-f]{64}$/);
     }
-    expect(manifest.files.map((file) => file.path).sort()).toEqual([
+    const paths = manifest.files.map((file) => file.path);
+    // 并发复制仍需保持清单顺序
+    expect(paths).toEqual([...paths].sort());
+    expect(paths).toEqual([
       'data/notes-store/notes/a.md',
       'package.json',
       'workbench.patch.yml',
     ]);
+    expect(manifest.copiedFiles + manifest.linkedFiles).toBe(
+      manifest.files.length,
+    );
+    expect(manifest.durationMs).toBeGreaterThanOrEqual(0);
 
     // 文件副本
     expect(
@@ -189,6 +196,9 @@ describe('backup create', () => {
       targetDir,
       kind: 'auto',
       appVersion: '1',
+      retainDaily: 7,
+      retainWeekly: 0,
+      retainMonthly: 0,
     });
 
     const names = await listBackups();
@@ -216,6 +226,9 @@ describe('backup create', () => {
       targetDir,
       kind: 'manual',
       appVersion: '1',
+      retainDaily: 7,
+      retainWeekly: 0,
+      retainMonthly: 0,
     });
 
     const names = await listBackups();
@@ -237,7 +250,7 @@ describe('backup create', () => {
       targetDir,
       kind: 'manual',
       appVersion: '1',
-      includeMedia: false,
+      mediaMode: 'data-only',
     });
 
     expect(result.dbCount).toBe(0);
@@ -253,6 +266,40 @@ describe('backup create', () => {
     ).rejects.toThrow();
     await expect(
       fs.access(path.join(result.path, 'profile/data/notes-store/notes/a.md')),
+    ).resolves.toBeUndefined();
+  });
+
+  it('keeps thumbnails and media.db but skips video originals', async () => {
+    await writeFile('package.json', '{}');
+    await writeFile('data/media-store/media/videos/clip.mp4', 'VIDEO');
+    await writeFile('data/media-store/media/thumbs/videos/clip.jpg', 'THUMB');
+    await writeFile('data/notes-store/notes/a.md', '#a');
+    makeLiveDb('data/media-store/media/media.db', 'm');
+
+    const result = await createBackup({
+      profileDir,
+      targetDir,
+      kind: 'manual',
+      appVersion: '1',
+      mediaMode: 'no-videos',
+    });
+
+    expect(result.dbCount).toBe(1);
+    await expect(
+      fs.access(
+        path.join(result.path, 'profile/data/media-store/media/videos/clip.mp4'),
+      ),
+    ).rejects.toThrow();
+    await expect(
+      fs.access(
+        path.join(
+          result.path,
+          'profile/data/media-store/media/thumbs/videos/clip.jpg',
+        ),
+      ),
+    ).resolves.toBeUndefined();
+    await expect(
+      fs.access(path.join(result.path, 'db/data/media-store/media/media.db')),
     ).resolves.toBeUndefined();
   });
 
@@ -272,7 +319,9 @@ describe('backup create', () => {
       targetDir,
       kind: 'auto',
       appVersion: '1',
-      retainAuto: 2,
+      retainDaily: 2,
+      retainWeekly: 0,
+      retainMonthly: 0,
     });
 
     expect(await listBackups()).toHaveLength(2);
@@ -328,6 +377,37 @@ describe('backup create', () => {
     expect(manifest.linkDest).toBe(path.basename(first.path));
     expect(await fs.readFile(keepB, 'utf8')).toBe('SAME');
     expect(await fs.readFile(changeB, 'utf8')).toBe('NEW-CHANGED');
+  });
+
+  it('does not reuse hard links across media modes', async () => {
+    await writeFile('data/notes-store/notes/a.md', 'A');
+    await writeFile('data/media-store/media/videos/clip.mp4', 'V');
+
+    const first = await createBackup({
+      profileDir,
+      targetDir,
+      kind: 'manual',
+      appVersion: '1',
+      mediaMode: 'all',
+    });
+    const second = await createBackup({
+      profileDir,
+      targetDir,
+      kind: 'manual',
+      appVersion: '1',
+      mediaMode: 'no-videos',
+    });
+
+    expect((await readManifest(second.path)).linkDest).toBeUndefined();
+    const a = await fs.stat(
+      path.join(first.path, 'profile/data/notes-store/notes/a.md'),
+      { bigint: true },
+    );
+    const b = await fs.stat(
+      path.join(second.path, 'profile/data/notes-store/notes/a.md'),
+      { bigint: true },
+    );
+    expect(a.ino === b.ino && a.dev === b.dev).toBe(false);
   });
 
   it('aborts on cancel and cleans the temp directory', async () => {

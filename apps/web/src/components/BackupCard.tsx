@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react';
-import type { BackupView } from '@workbench/shared/backup/backup';
+import type {
+  BackupProgress,
+  BackupView,
+} from '@workbench/shared/backup/backup';
 import { formatBytes, formatUpdateTime } from '../lib/update';
-import { backupKindLabel, backupStatusText, backupTone } from '../lib/backup';
+import {
+  backupKindLabel,
+  backupPercent,
+  backupPhaseLabel,
+  backupStatusText,
+  backupTone,
+} from '../lib/backup';
+import { BackupPolicyFields } from './BackupPolicyFields';
 import { Card, EmptyState, StatusPill, Switch } from './ui';
 
 export function BackupCard() {
@@ -10,6 +20,10 @@ export function BackupCard() {
   const [error, setError] = useState('');
   const [confirmPath, setConfirmPath] = useState<string | null>(null);
   const [restoreNotice, setRestoreNotice] = useState('');
+  const [progress, setProgress] = useState<BackupProgress | null>(null);
+  const [verifyMap, setVerifyMap] = useState<
+    Record<string, { state: 'checking' | 'ok' | 'fail'; message?: string }>
+  >({});
 
   useEffect(() => {
     let active = true;
@@ -25,9 +39,13 @@ export function BackupCard() {
     const unsubscribe = api?.onState((next) => {
       if (active) setView(next);
     });
+    const unsubscribeProgress = api?.onProgress((next) => {
+      if (active) setProgress(next);
+    });
     return () => {
       active = false;
       unsubscribe?.();
+      unsubscribeProgress?.();
     };
   }, []);
 
@@ -45,6 +63,7 @@ export function BackupCard() {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
 
@@ -68,6 +87,44 @@ export function BackupCard() {
     }
   };
 
+  const saveStrategy = async (patch: {
+    retainDaily?: number;
+    retainWeekly?: number;
+    retainMonthly?: number;
+    autoDelayMs?: number;
+    mediaMode?: 'all' | 'no-videos' | 'data-only';
+  }): Promise<void> => {
+    if (!api) return;
+    setError('');
+    try {
+      setView(await api.updateSettings(patch));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  const runVerify = async (backupPath: string): Promise<void> => {
+    if (!api) return;
+    setVerifyMap((prev) => ({ ...prev, [backupPath]: { state: 'checking' } }));
+    try {
+      const result = await api.verify(backupPath);
+      setVerifyMap((prev) => ({
+        ...prev,
+        [backupPath]: result.ok
+          ? { state: 'ok' }
+          : { state: 'fail', message: result.error },
+      }));
+    } catch (cause) {
+      setVerifyMap((prev) => ({
+        ...prev,
+        [backupPath]: {
+          state: 'fail',
+          message: cause instanceof Error ? cause.message : String(cause),
+        },
+      }));
+    }
+  };
+
   const doRestore = async (backupPath: string): Promise<void> => {
     if (!api) return;
     setError('');
@@ -78,7 +135,7 @@ export function BackupCard() {
       setRestoreNotice(
         result.relaunched
           ? '正在重启以恢复备份…'
-          : '已安排恢复，重启应用后生效。',
+          : '已安排恢复，重启应用后生效（媒体会在启动时自动对账）。',
       );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -151,10 +208,40 @@ export function BackupCard() {
         </button>
       </div>
 
+      {busy === 'create' && progress && (
+        <>
+          <div
+            className="progress"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={backupPercent(progress)}
+          >
+            <div
+              className="progress-bar"
+              style={{ width: `${backupPercent(progress)}%` }}
+            />
+          </div>
+          <p className="muted" data-testid="backup-progress">
+            {backupPhaseLabel(progress.phase)} · {backupPercent(progress)}%（
+            {progress.filesDone}/{progress.filesTotal} 个文件）
+          </p>
+          <div className="button-row">
+            <button
+              className="btn secondary"
+              data-testid="backup-cancel"
+              onClick={() => api && void api.cancel()}
+            >
+              取消备份
+            </button>
+          </div>
+        </>
+      )}
+
       <div className="setting-row">
         <div className="setting-text">
           <strong>每日自动备份</strong>
-          <small>每天首次启动时自动备份，保留最近 7 份；手动备份永久保留</small>
+          <small>每天首次启动时自动备份；手动备份永久保留</small>
         </div>
         <Switch
           checked={settings?.enabled ?? true}
@@ -162,6 +249,11 @@ export function BackupCard() {
           label="每日自动备份"
         />
       </div>
+
+      <BackupPolicyFields
+        settings={settings}
+        onSave={(patch) => void saveStrategy(patch)}
+      />
 
       {error && (
         <p className="notice error" data-testid="backup-action-error">
@@ -189,8 +281,38 @@ export function BackupCard() {
                 <small>
                   {backupKindLabel(item.kind)} · {formatBytes(item.totalBytes) || '—'} ·{' '}
                   {item.fileCount} 个文件 / {item.dbCount} 个库
+                  {item.durationMs
+                    ? ` · 耗时 ${Math.max(1, Math.round(item.durationMs / 1000))} 秒`
+                    : ''}
                 </small>
+                {(item.copiedFiles ?? 0) > 0 || (item.linkedFiles ?? 0) > 0 ? (
+                  <small className="muted">
+                    变化 {item.copiedFiles ?? 0} 个文件（{formatBytes(item.copiedBytes ?? 0) || '0 B'}）
+                    {(item.linkedBytes ?? 0) > 0
+                      ? ` · 复用节省 ${formatBytes(item.linkedBytes ?? 0)}`
+                      : ''}
+                  </small>
+                ) : null}
               </div>
+              {verifyMap[item.path]?.state === 'ok' && (
+                <StatusPill tone="success">校验通过</StatusPill>
+              )}
+              {verifyMap[item.path]?.state === 'fail' && (
+                <StatusPill tone="danger">校验失败</StatusPill>
+              )}
+              <button
+                className="btn secondary"
+                data-testid={`backup-verify-${index}`}
+                onClick={() => void runVerify(item.path)}
+                disabled={
+                  !api || verifyMap[item.path]?.state === 'checking'
+                }
+                title={verifyMap[item.path]?.message}
+              >
+                {verifyMap[item.path]?.state === 'checking'
+                  ? '校验中…'
+                  : '校验'}
+              </button>
               {confirmPath === item.path ? (
                 <div className="button-row">
                   <button

@@ -3,7 +3,10 @@ import type {
   UpdateState,
 } from '@workbench/shared/update/update';
 import type { AiStreamEvent } from '@workbench/shared/ai/chat';
-import type { BackupView } from '@workbench/shared/backup/backup';
+import type {
+  BackupProgress,
+  BackupView,
+} from '@workbench/shared/backup/backup';
 
 export {};
 
@@ -43,11 +46,30 @@ declare global {
         getState: () => Promise<BackupView>;
         create: () => Promise<BackupView>;
         setEnabled: (enabled: boolean) => Promise<BackupView>;
+        updateSettings: (patch: {
+          retainDaily?: number;
+          retainWeekly?: number;
+          retainMonthly?: number;
+          autoDelayMs?: number;
+          mediaMode?: 'all' | 'no-videos' | 'data-only';
+        }) => Promise<BackupView>;
         chooseTarget: () => Promise<BackupView>;
         openFolder: () => Promise<{ ok: boolean; opened: boolean }>;
         restore: (
           path: string,
         ) => Promise<{ ok: boolean; restartRequired: boolean; relaunched: boolean }>;
+        cancel: () => Promise<{ ok: boolean }>;
+        verify: (
+          path: string,
+        ) => Promise<{
+          ok: boolean;
+          files: number;
+          databases: number;
+          error?: string;
+        }>;
+        onProgress: (
+          listener: (progress: BackupProgress) => void,
+        ) => () => void;
         onState: (listener: (view: BackupView) => void) => () => void;
       };
       host?: {

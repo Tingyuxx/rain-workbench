@@ -1,5 +1,6 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import type { BackupMediaMode } from '@workbench/shared/backup/backup';
 import {
   isDatabaseFile,
   isExcludedPath,
@@ -31,15 +32,19 @@ function sqlite(): typeof import('node:sqlite') {
   ) as typeof import('node:sqlite');
 }
 
-/** 递归枚举 data/ 下的 .db 文件（POSIX 相对路径）；仅数据模式排除媒体库。 */
+/**
+ * 递归枚举 data/ 下的 .db 文件（POSIX 相对路径）。
+ * data-only 排除整个媒体库（含 media.db）；no-videos 保留 media.db。
+ */
 export async function findDbFiles(
   profileDir: string,
-  includeMedia: boolean,
+  mediaMode: BackupMediaMode,
 ): Promise<string[]> {
   const root = path.join(profileDir, 'data');
   const found: string[] = [];
+  const dataOnly = mediaMode === 'data-only';
   const skipDir = (rel: string): boolean =>
-    isExcludedPath(rel) || (!includeMedia && isMediaPath(rel));
+    isExcludedPath(rel) || (dataOnly && isMediaPath(rel));
 
   async function visit(dir: string, relDir: string): Promise<void> {
     let items;
@@ -58,7 +63,7 @@ export async function findDbFiles(
       } else if (
         item.isFile() &&
         isDatabaseFile(rel) &&
-        (includeMedia || !isMediaPath(rel))
+        !(dataOnly && isMediaPath(rel))
       ) {
         found.push(rel);
       }

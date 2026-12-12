@@ -2,11 +2,15 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { atomicWriteFile } from '@workbench/storage';
-import type { BackupProgress } from '@workbench/shared/backup/backup';
+import type {
+  BackupMediaMode,
+  BackupProgress,
+} from '@workbench/shared/backup/backup';
 import {
   EXCLUDED_PATTERNS,
   isExcludedPath,
   isMediaPath,
+  isVideoPath,
 } from './backup-exclude';
 import {
   BackupCancelledError,
@@ -28,8 +32,10 @@ export interface BackupCreateInput {
   targetDir: string;
   kind: 'auto' | 'manual';
   appVersion: string;
-  includeMedia?: boolean;
-  retainAuto?: number;
+  mediaMode?: BackupMediaMode;
+  retainDaily?: number;
+  retainWeekly?: number;
+  retainMonthly?: number;
 }
 
 export interface BackupManifest {
@@ -38,8 +44,14 @@ export interface BackupManifest {
   appVersion: string;
   createdAt: string;
   media: boolean;
+  mediaMode: BackupMediaMode;
   /** 本份硬链接复用的上一份备份目录名（仅记录） */
   linkDest?: string;
+  durationMs: number;
+  copiedBytes: number;
+  copiedFiles: number;
+  linkedBytes: number;
+  linkedFiles: number;
   totalBytes: number;
   databases: Array<{
     path: string;
@@ -66,7 +78,9 @@ export interface BackupHooks {
   isCancelled?: () => boolean;
 }
 
-const DEFAULT_RETAIN_AUTO = 7;
+const DEFAULT_RETAIN_DAILY = 7;
+const DEFAULT_RETAIN_WEEKLY = 4;
+const DEFAULT_RETAIN_MONTHLY = 6;
 const SPACE_MARGIN_BYTES = 64 * 1024 * 1024;
 
 // 宿主内互斥：同一时刻只允许一个备份流程（含清理）。
@@ -95,7 +109,7 @@ export function isInside(parent: string, child: string): boolean {
  */
 async function findPreviousBackup(
   targetDir: string,
-  includeMedia: boolean,
+  mediaMode: BackupMediaMode,
 ): Promise<(PreviousFiles & { dirName: string }) | null> {
   let items;
   try {
@@ -117,7 +131,9 @@ async function findPreviousBackup(
       );
       const manifest = JSON.parse(raw) as BackupManifest;
       if (manifest.format !== 1) continue;
-      if ((manifest.media ?? true) !== includeMedia) continue;
+      const manifestMode =
+        manifest.mediaMode ?? (manifest.media === false ? 'data-only' : 'all');
+      if (manifestMode !== mediaMode) continue;
       candidates.push({
         name: item.name,
         createdAt: new Date(manifest.createdAt ?? 0).getTime(),
@@ -167,14 +183,31 @@ export const backupCreateSchema = z.object({
   targetDir: z.string().min(1),
   kind: z.enum(['auto', 'manual']),
   appVersion: z.string().min(1),
-  includeMedia: z.boolean().optional().default(true),
-  retainAuto: z
+  mediaMode: z
+    .enum(['all', 'no-videos', 'data-only'])
+    .optional()
+    .default('all'),
+  retainDaily: z
     .number()
     .int()
     .min(1)
     .max(30)
     .optional()
-    .default(DEFAULT_RETAIN_AUTO),
+    .default(DEFAULT_RETAIN_DAILY),
+  retainWeekly: z
+    .number()
+    .int()
+    .min(0)
+    .max(52)
+    .optional()
+    .default(DEFAULT_RETAIN_WEEKLY),
+  retainMonthly: z
+    .number()
+    .int()
+    .min(0)
+    .max(24)
+    .optional()
+    .default(DEFAULT_RETAIN_MONTHLY),
 });
 
 export function isBackingUp(): boolean {
@@ -191,6 +224,7 @@ export async function createBackup(
 ): Promise<BackupResult> {
   if (inFlight) throw new Error('已有备份正在进行，请稍后再试');
   inFlight = true;
+  const startedAt = Date.now();
   try {
     const profileDir = path.resolve(input.profileDir);
     const targetDir = path.resolve(input.targetDir);
@@ -200,8 +234,12 @@ export async function createBackup(
     await fsp.mkdir(targetDir, { recursive: true });
     await cleanupStaleTemp(targetDir);
 
-    const includeMedia = input.includeMedia ?? true;
-    const retainAuto = input.retainAuto ?? DEFAULT_RETAIN_AUTO;
+    const mediaMode = input.mediaMode ?? 'all';
+    const retention = {
+      daily: input.retainDaily ?? DEFAULT_RETAIN_DAILY,
+      weekly: input.retainWeekly ?? DEFAULT_RETAIN_WEEKLY,
+      monthly: input.retainMonthly ?? DEFAULT_RETAIN_MONTHLY,
+    };
     const now = new Date();
     const stamp = timestamp(now);
     const tmpRoot = path.join(targetDir, `.workbench-tmp-${stamp}`);
@@ -211,13 +249,15 @@ export async function createBackup(
     await fsp.mkdir(dbTmp, { recursive: true });
 
     const isSkipped = (rel: string): boolean =>
-      isExcludedPath(rel) || (!includeMedia && isMediaPath(rel));
+      isExcludedPath(rel) ||
+      (mediaMode === 'data-only' && isMediaPath(rel)) ||
+      (mediaMode === 'no-videos' && isVideoPath(rel));
 
     try {
       // 1) 扫描文件，找上一份可复用备份，估算实际需复制的字节
       const sources = await walkFiles(profileDir, isSkipped);
-      const prev = await findPreviousBackup(targetDir, includeMedia);
-      const dbFiles = await findDbFiles(profileDir, includeMedia);
+      const prev = await findPreviousBackup(targetDir, mediaMode);
+      const dbFiles = await findDbFiles(profileDir, mediaMode);
       let dbSourceBytes = 0;
       for (const rel of dbFiles) {
         const stat = await fsp
@@ -265,7 +305,7 @@ export async function createBackup(
       emit('scan', undefined, true);
 
       // 2) 复制文件（未变文件硬链接复用上一份）
-      const files = await copyFiles(sources, profileTmp, prev, {
+      const copyResult = await copyFiles(sources, profileTmp, prev, {
         isCancelled: hooks.isCancelled,
         onFileDone: (file) => {
           filesDone += 1;
@@ -273,6 +313,7 @@ export async function createBackup(
           emit('copy', file.relative);
         },
       });
+      const files = copyResult.files;
 
       // 3) 再对每个数据库做一致性快照
       const databases: BackupManifest['databases'] = [];
@@ -298,8 +339,14 @@ export async function createBackup(
         kind: input.kind,
         appVersion: input.appVersion,
         createdAt: now.toISOString(),
-        media: includeMedia,
+        media: mediaMode !== 'data-only',
+        mediaMode,
         linkDest: prev?.dirName,
+        durationMs: Date.now() - startedAt,
+        copiedBytes: copyResult.copiedBytes,
+        copiedFiles: copyResult.copiedFiles,
+        linkedBytes: copyResult.linkedBytes,
+        linkedFiles: copyResult.linkedFiles,
         totalBytes,
         databases,
         files,
@@ -313,7 +360,7 @@ export async function createBackup(
       const finalDir = await uniqueDir(targetDir, `workbench-${stamp}`);
       await fsp.rename(tmpRoot, finalDir);
 
-      const removed = await cleanupAutoBackups(targetDir, retainAuto);
+      const removed = await cleanupAutoBackups(targetDir, retention);
 
       return {
         path: finalDir,

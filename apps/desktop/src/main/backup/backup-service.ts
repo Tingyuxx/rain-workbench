@@ -32,6 +32,12 @@ function isCancelledMessage(message: string): boolean {
   return message.includes('取消');
 }
 
+function optionalNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined;
+}
+
 interface HostBackupResult {
   path: string;
   createdAt: string;
@@ -55,6 +61,7 @@ export class BackupService {
   private listeners = new Set<(view: BackupView) => void>();
   private progressListeners = new Set<(progress: BackupProgress) => void>();
   private activeCancel: (() => void) | null = null;
+  private verifying = false;
 
   constructor(private readonly options: BackupServiceOptions) {
     this.store = new BackupSettingsStore(
@@ -92,6 +99,11 @@ export class BackupService {
           dbCount: Array.isArray(manifest.databases)
             ? manifest.databases.length
             : 0,
+          durationMs: optionalNumber(manifest.durationMs),
+          copiedBytes: optionalNumber(manifest.copiedBytes),
+          copiedFiles: optionalNumber(manifest.copiedFiles),
+          linkedBytes: optionalNumber(manifest.linkedBytes),
+          linkedFiles: optionalNumber(manifest.linkedFiles),
         });
       } catch {
         // 无 manifest 的目录忽略
@@ -188,6 +200,7 @@ export class BackupService {
 
   async create(kind: BackupKind): Promise<BackupView> {
     if (this.busy) throw new Error('已有备份正在进行，请稍后再试');
+    if (this.verifying) throw new Error('正在校验备份，请稍后再试');
     this.busy = true;
     try {
       const settings = await this.store.loadSettings();
@@ -198,8 +211,10 @@ export class BackupService {
           targetDir: settings.targetDir,
           kind,
           appVersion: this.options.appVersion,
-          includeMedia: settings.includeMedia,
-          retainAuto: settings.retainAuto,
+          mediaMode: settings.mediaMode,
+          retainDaily: settings.retainDaily,
+          retainWeekly: settings.retainWeekly,
+          retainMonthly: settings.retainMonthly,
         },
         {
           timeoutMs: BACKUP_TIMEOUT_MS,
@@ -236,12 +251,19 @@ export class BackupService {
   async runDailyBackup(today: string): Promise<void> {
     const settings = await this.store.loadSettings();
     if (!settings.enabled || settings.lastAutoDate === today) return;
-    if (this.busy) return; // 手动备份进行中，静默跳过本次自动备份
+    // 手动备份或校验进行中：静默跳过本次自动备份
+    if (this.busy || this.verifying) return;
     try {
       await this.create('auto');
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (message.includes('已有备份')) return; // 与手动备份撞车，不当失败
+      // 仅当与手动备份/校验撞车时静默；其它错误（如快照校验失败）仍上抛
+      if (
+        message.includes('已有备份') ||
+        message.includes('正在校验备份')
+      ) {
+        return;
+      }
       throw error;
     }
     const latest = await this.store.loadSettings();
@@ -282,7 +304,14 @@ export class BackupService {
   /** 更新保留份数/启动延迟/是否含媒体；数值经 normalize 收敛到合法范围。 */
   async updateStrategy(
     patch: Partial<
-      Pick<BackupSettings, 'retainAuto' | 'autoDelayMs' | 'includeMedia'>
+      Pick<
+        BackupSettings,
+        | 'retainDaily'
+        | 'retainWeekly'
+        | 'retainMonthly'
+        | 'autoDelayMs'
+        | 'mediaMode'
+      >
     >,
   ): Promise<BackupView> {
     const settings = await this.store.loadSettings();
@@ -323,6 +352,13 @@ export class BackupService {
 
   /** 只读校验备份完整性（体检）；不改动任何文件。 */
   async verify(backupDir: string): Promise<BackupVerifyResult> {
-    return verifyBackup(backupDir, this.options.profileDir);
+    if (this.busy) throw new Error('备份进行中，请稍后再试');
+    if (this.verifying) throw new Error('正在校验备份，请稍候');
+    this.verifying = true;
+    try {
+      return await verifyBackup(backupDir, this.options.profileDir);
+    } finally {
+      this.verifying = false;
+    }
   }
 }

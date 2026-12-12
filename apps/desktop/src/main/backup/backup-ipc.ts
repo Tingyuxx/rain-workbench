@@ -52,23 +52,37 @@ export function registerBackupIpc({
 
   handle('workbench:backup:update-settings', (params) => {
     const input = (params ?? {}) as {
-      retainAuto?: unknown;
+      retainDaily?: unknown;
+      retainWeekly?: unknown;
+      retainMonthly?: unknown;
       autoDelayMs?: unknown;
-      includeMedia?: unknown;
+      mediaMode?: unknown;
     };
     const patch: {
-      retainAuto?: number;
+      retainDaily?: number;
+      retainWeekly?: number;
+      retainMonthly?: number;
       autoDelayMs?: number;
-      includeMedia?: boolean;
+      mediaMode?: 'all' | 'no-videos' | 'data-only';
     } = {};
-    if (typeof input.retainAuto === 'number') {
-      patch.retainAuto = input.retainAuto;
+    if (typeof input.retainDaily === 'number') {
+      patch.retainDaily = input.retainDaily;
+    }
+    if (typeof input.retainWeekly === 'number') {
+      patch.retainWeekly = input.retainWeekly;
+    }
+    if (typeof input.retainMonthly === 'number') {
+      patch.retainMonthly = input.retainMonthly;
     }
     if (typeof input.autoDelayMs === 'number') {
       patch.autoDelayMs = input.autoDelayMs;
     }
-    if (typeof input.includeMedia === 'boolean') {
-      patch.includeMedia = input.includeMedia;
+    if (
+      input.mediaMode === 'all' ||
+      input.mediaMode === 'no-videos' ||
+      input.mediaMode === 'data-only'
+    ) {
+      patch.mediaMode = input.mediaMode;
     }
     return service.updateStrategy(patch);
   });
