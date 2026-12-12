@@ -73,6 +73,12 @@ test('backup: manual backup writes a folder with manifest and keeps manual copie
       ),
     ).toBe(true);
 
+    // 体检：校验刚生成的备份
+    await window.getByTestId('backup-verify-0').click();
+    await expect(window.getByText('校验通过')).toBeVisible({
+      timeout: 20_000,
+    });
+
     // 第二份手动备份：manual 永久保留，不会互相清理
     await window.getByTestId('backup-create').click();
     await expect

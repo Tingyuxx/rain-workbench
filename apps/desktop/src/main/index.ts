@@ -9,13 +9,8 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
-import { fork, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
-import {
-  ErrorCodes,
-  fail,
-  type RpcResponse,
-} from '@workbench/shared/protocol/envelope';
+import { ErrorCodes, fail } from '@workbench/shared/protocol/envelope';
 import { MEDIA_SCHEME } from './media-assets';
 import { handleLocalMedia, LOCAL_MEDIA_METHODS } from './media-local';
 import { handleLocalNav, LOCAL_NAV_METHODS } from './navigation-local';
@@ -33,6 +28,13 @@ import { registerUpdateIpc } from './update/update-ipc';
 import { registerBackup } from './backup/backup-bootstrap';
 import { restoreOnStartup } from './backup/backup-restore';
 import type { BackupService } from './backup/backup-service';
+import {
+  callHost,
+  initHost,
+  shutdownHost,
+  startHost,
+  startHostRequest,
+} from './host-client';
 import { createUpdateScheduler } from './update/update-scheduler';
 import { createUpdateService } from './update/create-update-service';
 
@@ -68,123 +70,19 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-let host: ChildProcess | null = null;
-let hostReady: Promise<void> | null = null;
 let mainWindow: BrowserWindow | null = null;
-let nextRequestId = 0;
 let quitting = false;
 let waitingForBackup = false;
 let aiIpc: AiIpc | null = null;
 let backupService: BackupService | null = null;
 
-const pending = new Map<
-  string,
-  {
-    resolve: (value: RpcResponse) => void;
-    reject: (error: Error) => void;
-    timer: ReturnType<typeof setTimeout>;
-  }
->();
-
-function rejectPending(error: Error): void {
-  for (const [id, waiter] of pending) {
-    clearTimeout(waiter.timer);
-    waiter.reject(error);
-    pending.delete(id);
-  }
-}
-
-function startHost(): Promise<void> {
-  if (hostReady) return hostReady;
-
-  hostReady = new Promise<void>((resolve, reject) => {
-    const child = fork(hostEntryPath(isDev, projectRoot), [], {
-      env: {
-        ...process.env,
-        ELECTRON_RUN_AS_NODE: '1',
-        WORKBENCH_BUNDLES_DIR: isDev
-          ? path.resolve(projectRoot, 'bundles')
-          : path.join(process.resourcesPath, 'bundles'),
-        WORKBENCH_PROFILE_DIR: profileDirPath(),
-      },
-      stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
-    });
-    host = child;
-
-    let settled = false;
-
-    const settle = (error?: Error): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (error) reject(error);
-      else resolve();
-    };
-
-    const timer = setTimeout(() => {
-      settle(new Error('desktop-host 启动超时'));
-      child.kill();
-    }, 15000);
-
-    child.on('message', (message: any) => {
-      if (message?.type === 'ready') {
-        settle();
-      }
-
-      if (message?.type === 'rpc:response') {
-        const waiter = pending.get(message.response.id);
-        if (!waiter) return;
-        clearTimeout(waiter.timer);
-        pending.delete(message.response.id);
-        waiter.resolve(message.response as RpcResponse);
-      }
-    });
-
-    child.on('exit', (code, signal) => {
-      const wasReady = settled;
-      host = null;
-      hostReady = null;
-      clearTimeout(timer);
-      rejectPending(new Error(`desktop-host 已退出：${code ?? signal}`));
-      if (!wasReady) {
-        settle(new Error(`desktop-host 启动前退出：${code ?? signal}`));
-      }
-    });
-
-    child.on('error', (error) => {
-      host = null;
-      hostReady = null;
-      clearTimeout(timer);
-      rejectPending(error);
-      settle(error);
-    });
-  });
-
-  return hostReady;
-}
-
-async function callHost(
-  method: string,
-  params?: unknown,
-  timeoutMs = 30000,
-): Promise<RpcResponse> {
-  await startHost();
-  if (!host) {
-    return fail('host', ErrorCodes.Internal, 'desktop-host 不可用');
-  }
-
-  const id = String(++nextRequestId);
-
-  return new Promise<RpcResponse>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      pending.delete(id);
-      reject(new Error(`desktop-host 请求超时：${method}`));
-    }, timeoutMs);
-
-    pending.set(id, { resolve, reject, timer });
-    host!.send({ type: 'rpc', request: { id, method, params } });
-  });
-}
+initHost({
+  hostEntry: hostEntryPath(isDev, projectRoot),
+  bundlesDir: isDev
+    ? path.resolve(projectRoot, 'bundles')
+    : path.join(process.resourcesPath, 'bundles'),
+  profileDir: profileDirPath(),
+});
 
 function createWindow(): BrowserWindow {
   // E2E 模式：窗口移到屏幕外、不激活、不进任务栏，避免打扰用户
@@ -310,7 +208,13 @@ app.whenReady().then(async () => {
   backupService = registerBackup({
     profileDir: profileDirPath(),
     appVersion: app.getVersion(),
-    callHost,
+    callHostStream: (method, params, opts) =>
+      startHostRequest(
+        method,
+        params,
+        opts.timeoutMs ?? 30000,
+        opts.onProgress,
+      ),
     getWindow: () => mainWindow,
   });
 
@@ -448,9 +352,5 @@ app.on('before-quit', (event) => {
     return;
   }
   quitting = true;
-  host?.send({ type: 'shutdown' });
-  setTimeout(() => {
-    host?.kill();
-    host = null;
-  }, 1500);
+  shutdownHost();
 });

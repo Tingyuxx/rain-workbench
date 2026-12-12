@@ -7,7 +7,16 @@ import {
   type RpcResponse,
 } from '@workbench/shared/protocol/envelope';
 
-export type RpcHandler = (params: unknown) => unknown | Promise<unknown>;
+export interface RpcContext {
+  id: string;
+  /** 宿主向主进程回推消息（如 rpc:progress） */
+  send: (message: unknown) => void;
+}
+
+export type RpcHandler = (
+  params: unknown,
+  context: RpcContext,
+) => unknown | Promise<unknown>;
 
 export type Router = Map<string, RpcHandler>;
 
@@ -32,6 +41,7 @@ function requestId(input: unknown): string {
 export async function handleRequest(
   router: Router,
   input: unknown,
+  options?: { send: (message: unknown) => void },
 ): Promise<RpcResponse> {
   let request: RpcRequest;
 
@@ -54,8 +64,12 @@ export async function handleRequest(
     );
   }
 
+  const context: RpcContext = {
+    id: request.id,
+    send: options?.send ?? (() => {}),
+  };
   try {
-    return ok(request.id, await handler(request.params));
+    return ok(request.id, await handler(request.params, context));
   } catch (error) {
     return fail(
       request.id,

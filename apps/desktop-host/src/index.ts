@@ -25,7 +25,7 @@ import {
   togglePlugin,
 } from './profile-store';
 import { aiCorePlugin } from './ai-plugin';
-import { backupCreateRoute } from './backup-create';
+import { cancelBackupRequest, runBackupCreate } from './backup-rpc';
 import { financeStorePlugin } from './finance-plugin';
 import { habitsV4Plugin } from './habits-v4-plugin';
 import { mediaStorePlugin } from './media-plugin';
@@ -278,7 +278,7 @@ async function main(): Promise<void> {
 
     'ai.config.get': (params) => kernel.invoke('ai.config.get', params),
     'ai.config.set': (params) => kernel.invoke('ai.config.set', params),
-    'backup.create': backupCreateRoute(profileDir), // 仅主进程调用
+    'backup.create': (params, context) => runBackupCreate(params, context, profileDir),
 
     'bundle.list': () => {
       const profile = readProfile(profileDir, bundleIds);
@@ -377,9 +377,9 @@ async function main(): Promise<void> {
         }
       }
 
+      if (message?.type === 'rpc:cancel') { cancelBackupRequest(String(message.id ?? '')); return; }
       if (message?.type !== 'rpc') return;
-
-      const response = await handleRequest(router, message.request);
+      const response = await handleRequest(router, message.request, { send: (out) => process.send?.(out) });
       process.send?.({ type: 'rpc:response', response });
     } catch (error) {
       console.error('[desktop-host] message handler failed:', error);

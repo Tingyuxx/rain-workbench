@@ -226,6 +226,146 @@ describe('backup create', () => {
     expect(autos).toHaveLength(7);
   });
 
+  it('excludes media folder and media.db in data-only mode', async () => {
+    await writeFile('package.json', '{}');
+    await writeFile('data/media-store/media/images/a.png', 'IMG');
+    await writeFile('data/notes-store/notes/a.md', '#a');
+    makeLiveDb('data/media-store/media/media.db', 'm');
+
+    const result = await createBackup({
+      profileDir,
+      targetDir,
+      kind: 'manual',
+      appVersion: '1',
+      includeMedia: false,
+    });
+
+    expect(result.dbCount).toBe(0);
+    const manifest = await readManifest(result.path);
+    expect(manifest.media).toBe(false);
+    await expect(
+      fs.access(
+        path.join(result.path, 'profile/data/media-store/media/images/a.png'),
+      ),
+    ).rejects.toThrow();
+    await expect(
+      fs.access(path.join(result.path, 'db/data/media-store/media/media.db')),
+    ).rejects.toThrow();
+    await expect(
+      fs.access(path.join(result.path, 'profile/data/notes-store/notes/a.md')),
+    ).resolves.toBeUndefined();
+  });
+
+  it('honours a custom auto retention count', async () => {
+    await writeFile('package.json', '{}');
+    await fs.mkdir(targetDir, { recursive: true });
+    for (let i = 0; i < 3; i += 1) {
+      await seedBackup(
+        `workbench-seed-${i}`,
+        'auto',
+        `2026-01-0${i + 1}T00:00:00.000Z`,
+      );
+    }
+
+    await createBackup({
+      profileDir,
+      targetDir,
+      kind: 'auto',
+      appVersion: '1',
+      retainAuto: 2,
+    });
+
+    expect(await listBackups()).toHaveLength(2);
+  });
+
+  it('reuses unchanged files via hard links on the second backup', async () => {
+    await writeFile('data/notes-store/notes/keep.md', 'SAME');
+    await writeFile('data/notes-store/notes/change.md', 'OLD');
+
+    const first = await createBackup({
+      profileDir,
+      targetDir,
+      kind: 'manual',
+      appVersion: '1',
+    });
+    await writeFile('data/notes-store/notes/change.md', 'NEW-CHANGED');
+    const second = await createBackup({
+      profileDir,
+      targetDir,
+      kind: 'manual',
+      appVersion: '1',
+    });
+
+    const keepA = path.join(
+      first.path,
+      'profile/data/notes-store/notes/keep.md',
+    );
+    const keepB = path.join(
+      second.path,
+      'profile/data/notes-store/notes/keep.md',
+    );
+    const changeA = path.join(
+      first.path,
+      'profile/data/notes-store/notes/change.md',
+    );
+    const changeB = path.join(
+      second.path,
+      'profile/data/notes-store/notes/change.md',
+    );
+
+    // 未变文件共享同一 inode（bigint 比较避免精度丢失）
+    const a = await fs.stat(keepA, { bigint: true });
+    const b = await fs.stat(keepB, { bigint: true });
+    expect(a.dev).toBe(b.dev);
+    expect(a.ino).toBe(b.ino);
+
+    // 变化文件是独立副本
+    const c = await fs.stat(changeA, { bigint: true });
+    const d = await fs.stat(changeB, { bigint: true });
+    expect(c.ino === d.ino && c.dev === d.dev).toBe(false);
+
+    const manifest = await readManifest(second.path);
+    expect(manifest.linkDest).toBe(path.basename(first.path));
+    expect(await fs.readFile(keepB, 'utf8')).toBe('SAME');
+    expect(await fs.readFile(changeB, 'utf8')).toBe('NEW-CHANGED');
+  });
+
+  it('aborts on cancel and cleans the temp directory', async () => {
+    await writeFile('data/a.txt', 'A');
+    await expect(
+      createBackup(
+        { profileDir, targetDir, kind: 'manual', appVersion: '1' },
+        { isCancelled: () => true },
+      ),
+    ).rejects.toThrow(/取消/);
+    expect(await listBackups()).toHaveLength(0);
+    const items = await fs.readdir(targetDir).catch(() => [] as string[]);
+    expect(items.some((name) => name.startsWith('.workbench-tmp-'))).toBe(
+      false,
+    );
+  });
+
+  it('reports monotonic progress ending at finalize', async () => {
+    await writeFile('data/a.txt', 'A');
+    await writeFile('data/b.md', 'BB');
+    const events: Array<{ phase: string; filesDone: number }> = [];
+    await createBackup(
+      { profileDir, targetDir, kind: 'manual', appVersion: '1' },
+      {
+        onProgress: (progress) =>
+          events.push({ phase: progress.phase, filesDone: progress.filesDone }),
+      },
+    );
+    expect(events.length).toBeGreaterThan(0);
+    expect(events[0].phase).toBe('scan');
+    expect(events.some((event) => event.phase === 'finalize')).toBe(true);
+    for (let i = 1; i < events.length; i += 1) {
+      expect(events[i].filesDone).toBeGreaterThanOrEqual(
+        events[i - 1].filesDone,
+      );
+    }
+  });
+
   it('detects nesting with isInside', () => {
     expect(isInside('/a/b', '/a/b/c')).toBe(true);
     expect(isInside('/a/b', '/a/b')).toBe(true);

@@ -7,6 +7,24 @@ export interface BackupSettings {
   targetDir: string;
   /** 最近一次自动备份的本地日期 YYYY-MM-DD，用于每日去重 */
   lastAutoDate: string | null;
+  /** 自动备份保留份数（manual 永不删） */
+  retainAuto: number;
+  /** 启动后延迟执行每日备份的毫秒数（环境变量优先） */
+  autoDelayMs: number;
+  /** 是否备份媒体原文件与缩略图（false=仅数据） */
+  includeMedia: boolean;
+}
+
+export const DEFAULT_RETAIN_AUTO = 7;
+export const DEFAULT_AUTO_DELAY_MS = 30_000;
+
+export interface BackupProgress {
+  phase: 'scan' | 'copy' | 'db' | 'finalize';
+  filesDone: number;
+  filesTotal: number;
+  bytesDone: number;
+  bytesTotal: number;
+  currentPath?: string;
 }
 
 export interface BackupStatus {
@@ -39,6 +57,19 @@ export const EMPTY_BACKUP_STATUS: BackupStatus = {
   lastPath: null,
 };
 
+function clampInt(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  const num =
+    typeof value === 'number' && Number.isFinite(value)
+      ? Math.round(value)
+      : fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
 export function normalizeBackupSettings(
   value: unknown,
   defaultTargetDir: string,
@@ -57,6 +88,15 @@ export function normalizeBackupSettings(
       typeof obj.lastAutoDate === 'string' && obj.lastAutoDate
         ? obj.lastAutoDate
         : null,
+    retainAuto: clampInt(obj.retainAuto, 1, 30, DEFAULT_RETAIN_AUTO),
+    autoDelayMs: clampInt(
+      obj.autoDelayMs,
+      0,
+      3_600_000,
+      DEFAULT_AUTO_DELAY_MS,
+    ),
+    includeMedia:
+      typeof obj.includeMedia === 'boolean' ? obj.includeMedia : true,
   };
 }
 

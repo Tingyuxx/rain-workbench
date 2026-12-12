@@ -11,9 +11,10 @@ export function localDateKey(now = new Date()): string {
 
 export interface BackupSchedulerOptions {
   service: BackupService;
-  /** 启动后延迟毫秒；默认读环境变量 WORKBENCH_BACKUP_AUTO_DELAY_MS。 */
+  /** 启动后延迟毫秒；优先级：本参数 > 环境变量 > settings.autoDelayMs。 */
   delayMs?: number;
   now?: () => Date;
+  onFailure?: (error: unknown) => void;
 }
 
 /**
@@ -23,22 +24,37 @@ export interface BackupSchedulerOptions {
 export function startBackupScheduler(options: BackupSchedulerOptions): {
   stop: () => void;
 } {
-  const envDelay = Number(process.env.WORKBENCH_BACKUP_AUTO_DELAY_MS);
-  const requested = options.delayMs ?? envDelay;
-  const delay =
-    Number.isFinite(requested) && requested >= 0
-      ? requested
-      : DEFAULT_DELAY_MS;
   const now = options.now ?? (() => new Date());
+  const envDelay = Number(process.env.WORKBENCH_BACKUP_AUTO_DELAY_MS);
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
 
-  const timer = setTimeout(() => {
-    void options.service
-      .runDailyBackup(localDateKey(now()))
-      .catch((error: unknown) => {
-        console.error('[backup] 每日自动备份失败：', error);
-      });
-  }, delay);
-  timer.unref?.();
+  void (async () => {
+    let delay = options.delayMs;
+    if (delay === undefined) {
+      delay = Number.isFinite(envDelay)
+        ? envDelay
+        : await options.service.autoDelayMs();
+    }
+    if (stopped) return;
+    const safe =
+      Number.isFinite(delay) && delay >= 0 ? delay : DEFAULT_DELAY_MS;
 
-  return { stop: () => clearTimeout(timer) };
+    timer = setTimeout(() => {
+      void options.service
+        .runDailyBackup(localDateKey(now()))
+        .catch((error: unknown) => {
+          console.error('[backup] 每日自动备份失败：', error);
+          options.onFailure?.(error);
+        });
+    }, safe);
+    timer.unref?.();
+  })();
+
+  return {
+    stop: () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    },
+  };
 }

@@ -1,6 +1,7 @@
 import path from 'node:path';
-import type { BrowserWindow } from 'electron';
+import { Notification, type BrowserWindow } from 'electron';
 import type { RpcResponse } from '@workbench/shared/protocol/envelope';
+import type { BackupProgress } from '@workbench/shared/backup/backup';
 import { BackupService } from './backup-service';
 import { registerBackupIpc } from './backup-ipc';
 import { startBackupScheduler } from './backup-schedule';
@@ -8,11 +9,11 @@ import { startBackupScheduler } from './backup-schedule';
 export interface RegisterBackupOptions {
   profileDir: string;
   appVersion: string;
-  callHost: (
+  callHostStream: (
     method: string,
-    params?: unknown,
-    timeoutMs?: number,
-  ) => Promise<RpcResponse>;
+    params: unknown,
+    opts: { timeoutMs?: number; onProgress?: (p: BackupProgress) => void },
+  ) => { promise: Promise<RpcResponse>; cancel: () => void };
   getWindow: () => BrowserWindow | null;
 }
 
@@ -24,14 +25,28 @@ export function backupDefaultDir(profileDir: string): string {
   );
 }
 
+function notifyBackupFailure(error: unknown): void {
+  if (process.env.WORKBENCH_E2E === '1') return;
+  if (!Notification.isSupported()) return;
+  const message = error instanceof Error ? error.message : String(error);
+  try {
+    new Notification({
+      title: '自动备份失败',
+      body: message.slice(0, 200),
+    }).show();
+  } catch {
+    // 通知失败不影响主流程
+  }
+}
+
 export function registerBackup(options: RegisterBackupOptions): BackupService {
   const service = new BackupService({
     profileDir: options.profileDir,
     appVersion: options.appVersion,
     defaultTargetDir: backupDefaultDir(options.profileDir),
-    callHost: options.callHost,
+    callHostStream: options.callHostStream,
   });
   registerBackupIpc({ service, getWindow: options.getWindow });
-  startBackupScheduler({ service });
+  startBackupScheduler({ service, onFailure: notifyBackupFailure });
   return service;
 }

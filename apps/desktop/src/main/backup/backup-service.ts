@@ -1,13 +1,18 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { RpcResponse } from '@workbench/shared/protocol/envelope';
-import type {
-  BackupKind,
-  BackupSummary,
-  BackupView,
+import {
+  normalizeBackupSettings,
+  type BackupKind,
+  type BackupProgress,
+  type BackupSettings,
+  type BackupSummary,
+  type BackupView,
 } from '@workbench/shared/backup/backup';
 import { BackupSettingsStore } from './backup-settings';
 import { planRestore, writeRestoreMarker } from './backup-restore';
+import type { BackupVerifyResult } from './backup-verify';
+import { verifyBackup } from './backup-verify';
 
 // 全量含媒体可能较慢，宿主调用放宽到 10 分钟（默认 30s 不够）。
 const BACKUP_TIMEOUT_MS = 10 * 60 * 1000;
@@ -16,11 +21,15 @@ export interface BackupServiceOptions {
   profileDir: string;
   appVersion: string;
   defaultTargetDir: string;
-  callHost: (
+  callHostStream: (
     method: string,
-    params?: unknown,
-    timeoutMs?: number,
-  ) => Promise<RpcResponse>;
+    params: unknown,
+    opts: { timeoutMs?: number; onProgress?: (p: BackupProgress) => void },
+  ) => { promise: Promise<RpcResponse>; cancel: () => void };
+}
+
+function isCancelledMessage(message: string): boolean {
+  return message.includes('取消');
 }
 
 interface HostBackupResult {
@@ -44,6 +53,8 @@ export class BackupService {
   private busy = false;
   private idleWaiters: Array<() => void> = [];
   private listeners = new Set<(view: BackupView) => void>();
+  private progressListeners = new Set<(progress: BackupProgress) => void>();
+  private activeCancel: (() => void) | null = null;
 
   constructor(private readonly options: BackupServiceOptions) {
     this.store = new BackupSettingsStore(
@@ -128,6 +139,30 @@ export class BackupService {
     }
   }
 
+  subscribeProgress(
+    listener: (progress: BackupProgress) => void,
+  ): () => void {
+    this.progressListeners.add(listener);
+    return () => {
+      this.progressListeners.delete(listener);
+    };
+  }
+
+  private notifyProgress(progress: BackupProgress): void {
+    for (const listener of this.progressListeners) {
+      try {
+        listener(progress);
+      } catch {
+        // 进度推送失败不影响备份
+      }
+    }
+  }
+
+  /** 取消进行中的手动备份（自动备份不暴露取消）。 */
+  cancelCreate(): void {
+    this.activeCancel?.();
+  }
+
   /** 等待进行中的备份结束；超时后放行（退出流程用）。 */
   waitIdle(timeoutMs = 60_000): Promise<void> {
     if (!this.busy) return Promise.resolve();
@@ -157,17 +192,23 @@ export class BackupService {
     try {
       const settings = await this.store.loadSettings();
       const status = await this.store.loadStatus();
+      const task = this.options.callHostStream(
+        'backup.create',
+        {
+          targetDir: settings.targetDir,
+          kind,
+          appVersion: this.options.appVersion,
+          includeMedia: settings.includeMedia,
+          retainAuto: settings.retainAuto,
+        },
+        {
+          timeoutMs: BACKUP_TIMEOUT_MS,
+          onProgress: (progress) => this.notifyProgress(progress),
+        },
+      );
+      this.activeCancel = task.cancel;
       try {
-        const response = await this.options.callHost(
-          'backup.create',
-          {
-            targetDir: settings.targetDir,
-            kind,
-            appVersion: this.options.appVersion,
-          },
-          BACKUP_TIMEOUT_MS,
-        );
-        const result = unwrap(response) as HostBackupResult;
+        const result = unwrap(await task.promise) as HostBackupResult;
         await this.store.saveStatus({
           lastSuccessAt: result.createdAt,
           lastError: null,
@@ -176,8 +217,12 @@ export class BackupService {
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        await this.store.saveStatus({ ...status, lastError: message });
+        if (!isCancelledMessage(message)) {
+          await this.store.saveStatus({ ...status, lastError: message });
+        }
         throw error;
+      } finally {
+        this.activeCancel = null;
       }
     } finally {
       this.setIdle();
@@ -191,7 +236,14 @@ export class BackupService {
   async runDailyBackup(today: string): Promise<void> {
     const settings = await this.store.loadSettings();
     if (!settings.enabled || settings.lastAutoDate === today) return;
-    await this.create('auto');
+    if (this.busy) return; // 手动备份进行中，静默跳过本次自动备份
+    try {
+      await this.create('auto');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes('已有备份')) return; // 与手动备份撞车，不当失败
+      throw error;
+    }
     const latest = await this.store.loadSettings();
     await this.store.saveSettings({ ...latest, lastAutoDate: today });
   }
@@ -222,6 +274,28 @@ export class BackupService {
     return settings.targetDir;
   }
 
+  async autoDelayMs(): Promise<number> {
+    const settings = await this.store.loadSettings();
+    return settings.autoDelayMs;
+  }
+
+  /** 更新保留份数/启动延迟/是否含媒体；数值经 normalize 收敛到合法范围。 */
+  async updateStrategy(
+    patch: Partial<
+      Pick<BackupSettings, 'retainAuto' | 'autoDelayMs' | 'includeMedia'>
+    >,
+  ): Promise<BackupView> {
+    const settings = await this.store.loadSettings();
+    const next = normalizeBackupSettings(
+      { ...settings, ...patch },
+      this.options.defaultTargetDir,
+    );
+    await this.store.saveSettings(next);
+    const view = await this.getView();
+    this.notify(view);
+    return view;
+  }
+
   /**
    * 校验所选备份并写入恢复标记；真正的数据替换在下次启动时进行。
    * 这里只做清单与路径安全预检，SHA-256 全量校验留到重启时。
@@ -245,5 +319,10 @@ export class BackupService {
       backupDir: resolved,
       createdAt: new Date().toISOString(),
     });
+  }
+
+  /** 只读校验备份完整性（体检）；不改动任何文件。 */
+  async verify(backupDir: string): Promise<BackupVerifyResult> {
+    return verifyBackup(backupDir, this.options.profileDir);
   }
 }

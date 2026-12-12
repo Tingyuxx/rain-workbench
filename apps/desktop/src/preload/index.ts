@@ -4,7 +4,10 @@ import type {
   UpdateState,
 } from '@workbench/shared/update/update';
 import type { AiStreamEvent } from '@workbench/shared/ai/chat';
-import type { BackupView } from '@workbench/shared/backup/backup';
+import type {
+  BackupProgress,
+  BackupView,
+} from '@workbench/shared/backup/backup';
 
 const update = {
   getState: (): Promise<UpdateState> =>
@@ -83,6 +86,12 @@ const backup = {
     ipcRenderer.invoke('workbench:backup:create'),
   setEnabled: (enabled: boolean): Promise<BackupView> =>
     ipcRenderer.invoke('workbench:backup:set-enabled', { enabled }),
+  updateSettings: (patch: {
+    retainAuto?: number;
+    autoDelayMs?: number;
+    includeMedia?: boolean;
+  }): Promise<BackupView> =>
+    ipcRenderer.invoke('workbench:backup:update-settings', patch),
   chooseTarget: (): Promise<BackupView> =>
     ipcRenderer.invoke('workbench:backup:choose-target'),
   openFolder: (): Promise<{ ok: boolean; opened: boolean }> =>
@@ -91,6 +100,24 @@ const backup = {
     backupPath: string,
   ): Promise<{ ok: boolean; restartRequired: boolean; relaunched: boolean }> =>
     ipcRenderer.invoke('workbench:backup:restore', { path: backupPath }),
+  cancel: (): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('workbench:backup:cancel'),
+  verify: (
+    backupPath: string,
+  ): Promise<{ ok: boolean; files: number; databases: number; error?: string }> =>
+    ipcRenderer.invoke('workbench:backup:verify', { path: backupPath }),
+  onProgress: (listener: (progress: BackupProgress) => void): (() => void) => {
+    const handler = (
+      _event: IpcRendererEvent,
+      progress: BackupProgress,
+    ): void => {
+      listener(progress);
+    };
+    ipcRenderer.on('workbench:backup:progress', handler);
+    return () => {
+      ipcRenderer.removeListener('workbench:backup:progress', handler);
+    };
+  },
   onState: (listener: (view: BackupView) => void): (() => void) => {
     const handler = (_event: IpcRendererEvent, view: BackupView): void => {
       listener(view);

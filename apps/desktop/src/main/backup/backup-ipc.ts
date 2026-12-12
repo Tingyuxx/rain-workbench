@@ -50,6 +50,42 @@ export function registerBackupIpc({
     return service.setEnabled(enabled);
   });
 
+  handle('workbench:backup:update-settings', (params) => {
+    const input = (params ?? {}) as {
+      retainAuto?: unknown;
+      autoDelayMs?: unknown;
+      includeMedia?: unknown;
+    };
+    const patch: {
+      retainAuto?: number;
+      autoDelayMs?: number;
+      includeMedia?: boolean;
+    } = {};
+    if (typeof input.retainAuto === 'number') {
+      patch.retainAuto = input.retainAuto;
+    }
+    if (typeof input.autoDelayMs === 'number') {
+      patch.autoDelayMs = input.autoDelayMs;
+    }
+    if (typeof input.includeMedia === 'boolean') {
+      patch.includeMedia = input.includeMedia;
+    }
+    return service.updateStrategy(patch);
+  });
+
+  handle('workbench:backup:cancel', () => {
+    service.cancelCreate();
+    return { ok: true };
+  });
+
+  handle('workbench:backup:verify', (params) => {
+    const backupPath = (params as { path?: unknown } | undefined)?.path;
+    if (typeof backupPath !== 'string' || !backupPath) {
+      throw new Error('缺少备份路径');
+    }
+    return service.verify(backupPath);
+  });
+
   handle('workbench:backup:choose-target', async () => {
     if (process.env.WORKBENCH_E2E === '1') return service.getView();
     const window = getWindow();
@@ -94,6 +130,16 @@ export function registerBackupIpc({
       window.webContents.send('workbench:backup:state', view);
     } catch (error) {
       console.error('[backup] 推送状态失败：', error);
+    }
+  });
+
+  service.subscribeProgress((progress) => {
+    const window = getWindow();
+    if (!window || window.isDestroyed()) return;
+    try {
+      window.webContents.send('workbench:backup:progress', progress);
+    } catch (error) {
+      console.error('[backup] 推送进度失败：', error);
     }
   });
 }

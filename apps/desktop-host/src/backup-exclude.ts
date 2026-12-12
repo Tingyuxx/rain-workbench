@@ -68,6 +68,12 @@ export function isDatabaseFile(relativePath: string): boolean {
   return rel.startsWith('data/') && rel.endsWith('.db');
 }
 
+/** 是否属于媒体库目录（含 media.db），仅数据模式据此整体排除。 */
+export function isMediaPath(relativePath: string): boolean {
+  const rel = toPosix(relativePath);
+  return rel === 'data/media-store/media' || rel.startsWith('data/media-store/media/');
+}
+
 /** 判断某个相对路径是否应在普通文件复制阶段被排除。 */
 export function isExcludedPath(relativePath: string): boolean {
   const rel = toPosix(relativePath);
