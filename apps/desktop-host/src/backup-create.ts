@@ -7,21 +7,14 @@ import type {
   BackupProgress,
 } from '@workbench/shared/backup/backup';
 import { BackupProgressReporter } from './backup-progress';
-import {
-  EXCLUDED_PATTERNS,
-  isExcludedPath,
-  isMediaPath,
-  isVideoPath,
-} from './backup-exclude';
+import { EXCLUDED_PATTERNS } from './backup-exclude';
 import {
   BackupCancelledError,
   copyFiles,
-  shouldLink,
-  walkFiles,
   type BackedUpFile,
-  type PreviousFiles,
 } from './backup-files';
-import { findDbFiles, snapshotDatabase } from './backup-db';
+import { snapshotDatabase } from './backup-db';
+import { scanBackupPlan } from './backup-plan';
 import {
   cleanupAutoBackups,
   cleanupStaleTemp,
@@ -78,6 +71,11 @@ export interface BackupResult {
   purged: number;
   /** 为腾空间而永久删除的旧自动备份路径 */
   evicted: string[];
+  durationMs: number;
+  copiedBytes: number;
+  copiedFiles: number;
+  linkedBytes: number;
+  linkedFiles: number;
 }
 
 export interface BackupHooks {
@@ -109,60 +107,6 @@ function timestamp(date: Date): string {
 export function isInside(parent: string, child: string): boolean {
   const rel = path.relative(path.resolve(parent), path.resolve(child));
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-}
-
-/**
- * 选择上一份可复用备份：targetDir 内 format=1、媒体模式一致、createdAt 最新。
- * 返回其文件索引，供未变文件硬链接。
- */
-async function findPreviousBackup(
-  targetDir: string,
-  mediaMode: BackupMediaMode,
-): Promise<(PreviousFiles & { dirName: string }) | null> {
-  let items;
-  try {
-    items = await fsp.readdir(targetDir, { withFileTypes: true });
-  } catch {
-    return null;
-  }
-  const candidates: Array<{
-    name: string;
-    createdAt: number;
-    manifest: BackupManifest;
-  }> = [];
-  for (const item of items) {
-    if (!item.isDirectory() || !item.name.startsWith('workbench-')) continue;
-    try {
-      const raw = await fsp.readFile(
-        path.join(targetDir, item.name, 'manifest.json'),
-        'utf8',
-      );
-      const manifest = JSON.parse(raw) as BackupManifest;
-      if (manifest.format !== 1) continue;
-      const manifestMode =
-        manifest.mediaMode ?? (manifest.media === false ? 'data-only' : 'all');
-      if (manifestMode !== mediaMode) continue;
-      candidates.push({
-        name: item.name,
-        createdAt: new Date(manifest.createdAt ?? 0).getTime(),
-        manifest,
-      });
-    } catch {
-      // 忽略无 manifest 或损坏的目录
-    }
-  }
-  if (candidates.length === 0) return null;
-  candidates.sort((a, b) => b.createdAt - a.createdAt);
-  const best = candidates[0];
-  const files = new Map<string, BackedUpFile>();
-  for (const file of best.manifest.files ?? []) {
-    files.set(file.path, file);
-  }
-  return {
-    dirName: best.name,
-    root: path.join(targetDir, best.name, 'profile'),
-    files,
-  };
 }
 
 export const backupCreateSchema = z.object({
@@ -234,31 +178,13 @@ export async function createBackup(
     await fsp.mkdir(profileTmp, { recursive: true });
     await fsp.mkdir(dbTmp, { recursive: true });
 
-    const isSkipped = (rel: string): boolean =>
-      isExcludedPath(rel) ||
-      (mediaMode === 'data-only' && isMediaPath(rel)) ||
-      (mediaMode === 'no-videos' && isVideoPath(rel));
-
     let evicted: string[] = [];
     try {
       // 1) 扫描文件，找上一份可复用备份，估算实际需复制的字节
-      const sources = await walkFiles(profileDir, isSkipped);
-      const prev = await findPreviousBackup(targetDir, mediaMode);
-      const dbFiles = await findDbFiles(profileDir, mediaMode);
-      const dbEntries: Array<{ relative: string; size: number }> = [];
-      let dbSourceBytes = 0;
-      for (const rel of dbFiles) {
-        const stat = await fsp
-          .stat(path.join(profileDir, rel))
-          .catch(() => null);
-        if (!stat) throw new Error(`数据库文件不可读：${rel}`);
-        dbEntries.push({ relative: rel, size: stat.size });
-        dbSourceBytes += stat.size;
-      }
-      const copyBytes = sources.reduce(
-        (sum, file) => (shouldLink(file, prev) ? sum : sum + file.size),
-        0,
-      );
+      const plan = await scanBackupPlan(profileDir, targetDir, mediaMode);
+      const { sources, prev, databases: dbEntries } = plan;
+      const dbSourceBytes = dbEntries.reduce((sum, db) => sum + db.size, 0);
+      const copyBytes = plan.stats.copyBytes;
       const space = await ensureSpace(targetDir, copyBytes + dbSourceBytes, {
         probe: hooks.spaceProbe,
         now,
@@ -346,6 +272,11 @@ export async function createBackup(
         removed: cleanup.removed,
         purged: cleanup.purged,
         evicted,
+        durationMs: manifest.durationMs,
+        copiedBytes: copyResult.copiedBytes,
+        copiedFiles: copyResult.copiedFiles,
+        linkedBytes: copyResult.linkedBytes,
+        linkedFiles: copyResult.linkedFiles,
       };
     } catch (error) {
       await fsp.rm(tmpRoot, { recursive: true, force: true }).catch(() => {});

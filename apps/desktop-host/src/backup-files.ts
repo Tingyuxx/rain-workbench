@@ -71,7 +71,11 @@ export async function walkFiles(
       }
       if (!item.isFile()) continue;
       if (isExcluded(rel)) continue;
-      const stat = await fsp.stat(abs);
+      const stat = await fsp.stat(abs).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      });
+      if (!stat) continue;
       files.push({
         relative: rel,
         absolute: abs,

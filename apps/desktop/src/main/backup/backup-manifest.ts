@@ -1,6 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { BackupMediaMode } from '@workbench/shared/backup/backup';
+import {
+  RESTORABLE_BACKUP_MODULES,
+  type BackupMediaMode,
+  type BackupModuleId,
+} from '@workbench/shared/backup/backup';
+import { moduleForPath } from '@workbench/shared/backup/modules';
 
 export interface BackupManifestSummary {
   path: string;
@@ -19,6 +24,22 @@ export interface BackupManifestSummary {
   /** 当前应用是否支持该 manifest 格式 */
   compatible: boolean;
   format: number;
+  /** 该备份中可选择性恢复的模块 */
+  modules: BackupModuleId[];
+}
+
+function collectModules(manifest: Record<string, unknown>): BackupModuleId[] {
+  const present = new Set<BackupModuleId>();
+  const entries = [
+    ...(Array.isArray(manifest.files) ? manifest.files : []),
+    ...(Array.isArray(manifest.databases) ? manifest.databases : []),
+  ];
+  for (const item of entries) {
+    const relative = (item as { path?: unknown } | null)?.path;
+    if (typeof relative !== 'string') continue;
+    present.add(moduleForPath(relative));
+  }
+  return RESTORABLE_BACKUP_MODULES.filter((id) => present.has(id));
 }
 
 function optionalNumber(value: unknown): number | undefined {
@@ -70,6 +91,7 @@ export async function readBackupManifest(
       linkedFiles: optionalNumber(manifest.linkedFiles),
       compatible,
       format,
+      modules: compatible ? collectModules(manifest) : [],
     };
   } catch {
     return null;

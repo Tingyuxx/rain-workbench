@@ -6,6 +6,8 @@ import type { AiStreamEvent } from '@workbench/shared/ai/chat';
 import type {
   BackupCleanupPreview,
   BackupDrillResult,
+  BackupModuleId,
+  BackupPreviewStats,
   BackupProgress,
   BackupView,
 } from '@workbench/shared/backup/backup';
@@ -62,6 +64,7 @@ declare global {
         openFolder: () => Promise<{ ok: boolean; opened: boolean }>;
         restore: (
           path: string,
+          modules?: BackupModuleId[],
         ) => Promise<{ ok: boolean; restartRequired: boolean; relaunched: boolean }>;
         cancel: () => Promise<{ ok: boolean }>;
         verify: (
@@ -72,6 +75,11 @@ declare global {
           databases: number;
           error?: string;
         }>;
+        preview: () => Promise<BackupPreviewStats>;
+        deleteBackup: (path: string) => Promise<BackupView>;
+        openBackupFolder: (
+          path: string,
+        ) => Promise<{ ok: boolean; opened: boolean }>;
         previewCleanup: () => Promise<BackupCleanupPreview>;
         drill: () => Promise<BackupDrillResult>;
         onProgress: (

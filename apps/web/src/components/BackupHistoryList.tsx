@@ -1,7 +1,11 @@
 import { useState } from 'react';
-import type { BackupSummary } from '@workbench/shared/backup/backup';
+import type {
+  BackupSummary,
+  BackupView,
+} from '@workbench/shared/backup/backup';
 import { formatBytes, formatUpdateTime } from '../lib/update';
 import { backupKindLabel } from '../lib/backup';
+import { BackupRestorePanel } from './BackupRestorePanel';
 import { EmptyState, StatusPill } from './ui';
 
 type VerifyState = {
@@ -12,6 +16,8 @@ type VerifyState = {
 interface BackupHistoryListProps {
   backups: BackupSummary[];
   currentAppVersion: string;
+  latestPath: string | null;
+  onView: (view: BackupView) => void;
   onError: (message: string) => void;
   onRestoreNotice: (message: string) => void;
 }
@@ -19,11 +25,15 @@ interface BackupHistoryListProps {
 export function BackupHistoryList({
   backups,
   currentAppVersion,
+  latestPath,
+  onView,
   onError,
   onRestoreNotice,
 }: BackupHistoryListProps) {
   const api = window.workbench?.backup;
   const [confirmPath, setConfirmPath] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [verifyMap, setVerifyMap] = useState<Record<string, VerifyState>>({});
 
   const runVerify = async (backupPath: string): Promise<void> => {
@@ -48,20 +58,27 @@ export function BackupHistoryList({
     }
   };
 
-  const doRestore = async (backupPath: string): Promise<void> => {
+  const openBackupFolder = async (backupPath: string): Promise<void> => {
     if (!api) return;
     onError('');
-    onRestoreNotice('');
     try {
-      const result = await api.restore(backupPath);
-      setConfirmPath(null);
-      onRestoreNotice(
-        result.relaunched
-          ? '正在重启以恢复备份…'
-          : '已安排恢复，重启应用后生效（媒体会在启动时自动对账）。',
-      );
+      await api.openBackupFolder(backupPath);
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  const doDelete = async (backupPath: string): Promise<void> => {
+    if (!api) return;
+    onError('');
+    setDeleting(backupPath);
+    try {
+      onView(await api.deleteBackup(backupPath));
+      setConfirmDelete(null);
+    } catch (cause) {
+      onError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -75,8 +92,8 @@ export function BackupHistoryList({
   }
 
   return (
-    <div className="setting-list" data-testid="backup-list">
-      {backups.slice(0, 6).map((item, index) => (
+    <div className="setting-list backup-history" data-testid="backup-list">
+      {backups.map((item, index) => (
         <div className="setting-row" key={item.path} data-testid="backup-item">
           <div className="setting-text">
             <strong>
@@ -124,31 +141,42 @@ export function BackupHistoryList({
             disabled={
               !api ||
               item.compatible === false ||
+              deleting !== null ||
               verifyMap[item.path]?.state === 'checking'
             }
             title={verifyMap[item.path]?.message}
           >
             {verifyMap[item.path]?.state === 'checking' ? '校验中…' : '校验'}
           </button>
-          {confirmPath === item.path ? (
+          <button
+            className="btn secondary"
+            data-testid={`backup-open-${index}`}
+            onClick={() => void openBackupFolder(item.path)}
+            disabled={!api || deleting !== null}
+          >
+            打开文件夹
+          </button>
+          {confirmDelete === item.path ? (
             <div className="setting-text">
-              <small className="muted" data-testid="backup-restore-version">
-                恢复会覆盖当前数据；此备份创建于{' '}
-                {item.appVersion ? `v${item.appVersion}` : '未知版本'}（当前{' '}
-                {`v${currentAppVersion}`}）。
+              <small className="muted" data-testid="backup-delete-warning">
+                {backups.length === 1
+                  ? '这是最后一份备份，删除后将没有可用恢复点。'
+                  : item.path === latestPath
+                    ? '这是最近一次成功备份，删除后健康状态会回退到更早的备份。'
+                    : '删除后会移入隔离区，7 天后物理删除。'}
               </small>
               <div className="button-row">
                 <button
                   className="btn danger"
-                  data-testid="backup-restore-confirm"
-                  onClick={() => void doRestore(item.path)}
-                  disabled={!api}
+                  data-testid="backup-delete-confirm"
+                  onClick={() => void doDelete(item.path)}
+                  disabled={!api || deleting === item.path}
                 >
-                  确认恢复并重启
+                  {deleting === item.path ? '删除中…' : '确认删除'}
                 </button>
                 <button
                   className="btn secondary"
-                  onClick={() => setConfirmPath(null)}
+                  onClick={() => setConfirmDelete(null)}
                 >
                   取消
                 </button>
@@ -157,13 +185,38 @@ export function BackupHistoryList({
           ) : (
             <button
               className="btn secondary"
+              data-testid={`backup-delete-${index}`}
+              onClick={() => {
+                onError('');
+                setConfirmPath(null);
+                setConfirmDelete(item.path);
+              }}
+              disabled={!api || deleting !== null}
+            >
+              删除
+            </button>
+          )}
+          {confirmPath === item.path ? (
+            <BackupRestorePanel
+              item={item}
+              currentAppVersion={currentAppVersion}
+              onError={onError}
+              onRestoreNotice={onRestoreNotice}
+              onCancel={() => setConfirmPath(null)}
+            />
+          ) : (
+            <button
+              className="btn secondary"
               data-testid={`backup-restore-${index}`}
               onClick={() => {
                 onError('');
                 onRestoreNotice('');
+                setConfirmDelete(null);
                 setConfirmPath(item.path);
               }}
-              disabled={!api || item.compatible === false}
+              disabled={
+                !api || item.compatible === false || deleting !== null
+              }
             >
               恢复
             </button>

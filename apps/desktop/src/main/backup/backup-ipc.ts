@@ -6,6 +6,10 @@ import {
   type BrowserWindow,
   type IpcMainInvokeEvent,
 } from 'electron';
+import {
+  RESTORABLE_BACKUP_MODULES,
+  type BackupModuleId,
+} from '@workbench/shared/backup/backup';
 import type { BackupService } from './backup-service';
 
 interface RegisterBackupIpcOptions {
@@ -115,7 +119,29 @@ export function registerBackupIpc({
     return service.verify(backupPath);
   });
 
+  handle('workbench:backup:preview', () => service.previewBackup());
+
   handle('workbench:backup:preview-cleanup', () => service.previewCleanup());
+
+  handle('workbench:backup:delete', (params) => {
+    const backupPath = (params as { path?: unknown } | undefined)?.path;
+    if (typeof backupPath !== 'string' || !backupPath) {
+      throw new Error('缺少备份路径');
+    }
+    return service.deleteBackup(backupPath);
+  });
+
+  handle('workbench:backup:open-backup-folder', async (params) => {
+    const backupPath = (params as { path?: unknown } | undefined)?.path;
+    if (typeof backupPath !== 'string' || !backupPath) {
+      throw new Error('缺少备份路径');
+    }
+    const resolved = await service.backupFolderPath(backupPath);
+    if (process.env.WORKBENCH_E2E === '1') return { ok: true, opened: false };
+    const message = await shell.openPath(resolved);
+    if (message) throw new Error(message);
+    return { ok: true, opened: true };
+  });
 
   handle('workbench:backup:drill', () => service.runDrill());
 
@@ -143,11 +169,29 @@ export function registerBackupIpc({
   });
 
   handle('workbench:backup:restore', async (params) => {
-    const backupDir = (params as { path?: unknown } | undefined)?.path;
+    const input = params as { path?: unknown; modules?: unknown } | undefined;
+    const backupDir = input?.path;
     if (typeof backupDir !== 'string' || !backupDir) {
       throw new Error('缺少备份路径');
     }
-    await service.prepareRestore(backupDir);
+    let modules: BackupModuleId[] | undefined;
+    if (input?.modules !== undefined) {
+      if (!Array.isArray(input.modules)) {
+        throw new Error('modules 参数无效');
+      }
+      modules = input.modules.filter(
+        (id): id is BackupModuleId =>
+          typeof id === 'string' &&
+          RESTORABLE_BACKUP_MODULES.includes(id as BackupModuleId),
+      );
+      if (modules.length !== input.modules.length) {
+        throw new Error('包含不支持部分恢复的模块');
+      }
+      if (modules.length === 0) {
+        throw new Error('请至少选择一个恢复模块');
+      }
+    }
+    await service.prepareRestore(backupDir, modules);
     if (process.env.WORKBENCH_E2E === '1') {
       return { ok: true, restartRequired: true, relaunched: false };
     }

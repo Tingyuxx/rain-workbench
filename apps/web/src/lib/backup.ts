@@ -6,6 +6,7 @@ import type {
   BackupStatus,
 } from '@workbench/shared/backup/backup';
 import type { BackupHealthLevel } from '@workbench/shared/backup/health';
+import { formatBytes } from './update';
 
 export type BackupTone =
   | 'neutral'
@@ -118,6 +119,17 @@ export function backupModulePercent(module: BackupModuleProgress): number {
     );
   }
   return 0;
+}
+
+export function formatBackupSpeed(bytesPerSecond: number): string {
+  return `${formatBytes(bytesPerSecond)}/s`;
+}
+
+export function formatBackupEta(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '';
+  const total = Math.max(1, Math.round(seconds));
+  if (total < 60) return `${total} 秒`;
+  return `${Math.floor(total / 60)} 分 ${total % 60} 秒`;
 }
 
 export function backupPercent(progress: BackupProgress): number {

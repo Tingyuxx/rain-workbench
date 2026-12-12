@@ -7,6 +7,8 @@ import type { AiStreamEvent } from '@workbench/shared/ai/chat';
 import type {
   BackupCleanupPreview,
   BackupDrillResult,
+  BackupModuleId,
+  BackupPreviewStats,
   BackupProgress,
   BackupView,
 } from '@workbench/shared/backup/backup';
@@ -105,14 +107,28 @@ const backup = {
     ipcRenderer.invoke('workbench:backup:open-folder'),
   restore: (
     backupPath: string,
+    modules?: BackupModuleId[],
   ): Promise<{ ok: boolean; restartRequired: boolean; relaunched: boolean }> =>
-    ipcRenderer.invoke('workbench:backup:restore', { path: backupPath }),
+    ipcRenderer.invoke('workbench:backup:restore', {
+      path: backupPath,
+      modules,
+    }),
   cancel: (): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke('workbench:backup:cancel'),
   verify: (
     backupPath: string,
   ): Promise<{ ok: boolean; files: number; databases: number; error?: string }> =>
     ipcRenderer.invoke('workbench:backup:verify', { path: backupPath }),
+  preview: (): Promise<BackupPreviewStats> =>
+    ipcRenderer.invoke('workbench:backup:preview'),
+  deleteBackup: (backupPath: string): Promise<BackupView> =>
+    ipcRenderer.invoke('workbench:backup:delete', { path: backupPath }),
+  openBackupFolder: (
+    backupPath: string,
+  ): Promise<{ ok: boolean; opened: boolean }> =>
+    ipcRenderer.invoke('workbench:backup:open-backup-folder', {
+      path: backupPath,
+    }),
   previewCleanup: (): Promise<BackupCleanupPreview> =>
     ipcRenderer.invoke('workbench:backup:preview-cleanup'),
   drill: (): Promise<BackupDrillResult> =>

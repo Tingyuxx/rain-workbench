@@ -26,7 +26,7 @@ import { registerMediaProtocol } from './media-protocol';
 import { registerPluginProtocol } from './plugin-protocol';
 import { registerUpdateIpc } from './update/update-ipc';
 import { registerBackup } from './backup/backup-bootstrap';
-import { restoreOnStartup } from './backup/backup-restore';
+import { restoreOnStartup } from './backup/backup-restore-startup';
 import type { BackupService } from './backup/backup-service';
 import {
   callHost,

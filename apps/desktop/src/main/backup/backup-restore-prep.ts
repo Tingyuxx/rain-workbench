@@ -1,14 +1,18 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { planRestore, writeRestoreMarker } from './backup-restore';
+import type { BackupModuleId } from '@workbench/shared/backup/backup';
+import { planRestore } from './backup-restore';
+import { planSelectiveRestore } from './backup-restore-selective';
+import { writeRestoreMarker } from './backup-restore-startup';
 
 /**
  * 恢复前预检：校验 manifest 与路径安全并写入重启后生效的恢复标记。
- * SHA-256 全量校验留给下次启动的 restoreOnStartup。
+ * 传入 modules 时按模块选择性恢复；SHA-256 全量校验留给 restoreOnStartup。
  */
 export async function prepareRestorePlan(
   profileDir: string,
   backupDir: string,
+  modules?: BackupModuleId[],
 ): Promise<void> {
   const resolved = path.resolve(backupDir);
   const raw = await fs
@@ -23,9 +27,14 @@ export async function prepareRestorePlan(
   } catch {
     throw new Error('备份清单无法解析');
   }
-  planRestore(resolved, profileDir, manifest, 'precheck');
+  if (modules !== undefined) {
+    planSelectiveRestore(resolved, profileDir, manifest, 'precheck', modules);
+  } else {
+    planRestore(resolved, profileDir, manifest, 'precheck');
+  }
   await writeRestoreMarker(profileDir, {
     backupDir: resolved,
     createdAt: new Date().toISOString(),
+    ...(modules !== undefined ? { modules } : {}),
   });
 }

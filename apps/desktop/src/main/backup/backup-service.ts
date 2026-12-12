@@ -6,21 +6,26 @@ import {
   type BackupCleanupPreview,
   type BackupDrillResult,
   type BackupKind,
+  type BackupModuleId,
+  type BackupPreviewStats,
   type BackupProgress,
   type BackupSettings,
   type BackupStatus,
   type BackupView,
 } from '@workbench/shared/backup/backup';
 import { BackupSettingsStore } from './backup-settings';
-import { previewCleanup as computeCleanupPreview } from './backup-cleanup-preview';
+import { runBackupCreateJob } from './backup-job';
+import { buildBackupView } from './backup-view';
+import {
+  cleanupPreviewFromSettings,
+  deleteViaHost,
+  previewViaHost,
+  resolveBackupFolder,
+} from './backup-query';
 import { runRestoreDrill } from './backup-drill';
 import { listBackupSummaries } from './backup-list';
 import { prepareRestorePlan } from './backup-restore-prep';
-import type { BackupVerifyResult } from './backup-verify';
-import { verifyBackup } from './backup-verify';
-
-// 全量含媒体可能较慢，宿主调用放宽到 10 分钟（默认 30s 不够）。
-const BACKUP_TIMEOUT_MS = 10 * 60 * 1000;
+import { verifyBackup, type BackupVerifyResult } from './backup-verify';
 
 export interface BackupServiceOptions {
   profileDir: string;
@@ -31,22 +36,6 @@ export interface BackupServiceOptions {
     params: unknown,
     opts: { timeoutMs?: number; onProgress?: (p: BackupProgress) => void },
   ) => { promise: Promise<RpcResponse>; cancel: () => void };
-}
-
-function isCancelledMessage(message: string): boolean {
-  return message.includes('取消');
-}
-
-interface HostBackupResult {
-  path: string;
-  createdAt: string;
-  totalBytes: number;
-  evicted?: string[];
-}
-
-function unwrap(response: RpcResponse): unknown {
-  if ('error' in response) throw new Error(response.error.message);
-  return response.result;
 }
 
 function isInside(parent: string, child: string): boolean {
@@ -62,6 +51,7 @@ export class BackupService {
   private progressListeners = new Set<(progress: BackupProgress) => void>();
   private activeCancel: (() => void) | null = null;
   private verifying = false;
+  private deleting = false;
 
   constructor(private readonly options: BackupServiceOptions) {
     this.store = new BackupSettingsStore(
@@ -70,18 +60,11 @@ export class BackupService {
     );
   }
 
-  async getView(): Promise<BackupView> {
-    const [settings, status] = await Promise.all([
-      this.store.loadSettings(),
-      this.store.loadStatus(),
-    ]);
-    return {
-      settings,
-      status,
+  getView(): Promise<BackupView> {
+    return buildBackupView(this.store, {
       defaultTargetDir: this.options.defaultTargetDir,
-      currentAppVersion: this.options.appVersion,
-      backups: await listBackupSummaries(settings.targetDir),
-    };
+      appVersion: this.options.appVersion,
+    });
   }
 
   isBusy(): boolean {
@@ -156,59 +139,21 @@ export class BackupService {
   async create(kind: BackupKind): Promise<BackupView> {
     if (this.busy) throw new Error('已有备份正在进行，请稍后再试');
     if (this.verifying) throw new Error('正在校验备份，请稍后再试');
+    if (this.deleting) throw new Error('正在删除备份，请稍后再试');
     this.busy = true;
     try {
-      const settings = await this.store.loadSettings();
-      const attemptedAt = new Date().toISOString();
-      await this.store.mutateStatus((current) => ({
-        ...current,
-        lastAttemptAt: attemptedAt,
-      }));
-      const task = this.options.callHostStream(
-        'backup.create',
-        {
-          targetDir: settings.targetDir,
-          kind,
-          appVersion: this.options.appVersion,
-          mediaMode: settings.mediaMode,
-          retainDaily: settings.retainDaily,
-          retainWeekly: settings.retainWeekly,
-          retainMonthly: settings.retainMonthly,
+      await runBackupCreateJob(kind, {
+        store: this.store,
+        appVersion: this.options.appVersion,
+        callHostStream: this.options.callHostStream,
+        notifyProgress: (progress) => this.notifyProgress(progress),
+        setActiveCancel: (cancel) => {
+          this.activeCancel = cancel;
         },
-        {
-          timeoutMs: BACKUP_TIMEOUT_MS,
-          onProgress: (progress) => this.notifyProgress(progress),
-        },
-      );
-      this.activeCancel = task.cancel;
-      try {
-        const result = unwrap(await task.promise) as HostBackupResult;
-        const evicted = result.evicted?.length ?? 0;
-        await this.store.mutateStatus((current) => ({
-          ...current,
-          lastAttemptAt: attemptedAt,
-          lastSuccessAt: result.createdAt,
-          lastError: null,
-          lastSize: result.totalBytes,
-          lastPath: result.path,
-          lastNotice:
-            evicted > 0
-              ? `空间不足，已删除 ${evicted} 份最旧自动备份（保留最新一份）`
-              : null,
-        }));
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (!isCancelledMessage(message)) {
-          await this.store.mutateStatus((current) => ({
-            ...current,
-            lastAttemptAt: attemptedAt,
-            lastError: message,
-          }));
-        }
-        throw error;
-      } finally {
-        this.activeCancel = null;
-      }
+      });
+    } catch (error) {
+      this.notify(await this.getView());
+      throw error;
     } finally {
       this.setIdle();
     }
@@ -323,18 +268,47 @@ export class BackupService {
    * 校验所选备份并写入恢复标记；真正的数据替换在下次启动时进行。
    * 这里只做清单与路径安全预检，SHA-256 全量校验留到重启时。
    */
-  async prepareRestore(backupDir: string): Promise<void> {
-    await prepareRestorePlan(this.options.profileDir, backupDir);
+  async prepareRestore(
+    backupDir: string,
+    modules?: BackupModuleId[],
+  ): Promise<void> {
+    if (this.busy) throw new Error('备份进行中，请稍后再试');
+    if (this.verifying) throw new Error('正在校验备份，请稍候');
+    if (this.deleting) throw new Error('正在删除备份，请稍候');
+    await prepareRestorePlan(this.options.profileDir, backupDir, modules);
+  }
+
+  /** 只读预览本次备份将新增/修改/复用多少文件。 */
+  previewBackup(): Promise<BackupPreviewStats> {
+    if (this.busy) throw new Error('备份进行中，请稍后再试');
+    if (this.verifying) throw new Error('正在校验备份，请稍候');
+    return previewViaHost(this.store, this.options.callHostStream);
+  }
+
+  /** 校验路径指向备份根目录下的一级备份，并返回真实路径。 */
+  backupFolderPath(backupDir: string): Promise<string> {
+    return resolveBackupFolder(this.store, backupDir);
+  }
+
+  /** 删除单份备份（移入隔离区），并按剩余备份重算最近成功状态。 */
+  async deleteBackup(backupDir: string): Promise<BackupView> {
+    if (this.busy) throw new Error('备份进行中，请稍后再试');
+    if (this.verifying) throw new Error('正在校验备份，请稍候');
+    if (this.deleting) throw new Error('正在删除备份，请稍候');
+    this.deleting = true;
+    try {
+      await deleteViaHost(this.store, this.options.callHostStream, backupDir);
+      const view = await this.getView();
+      this.notify(view);
+      return view;
+    } finally {
+      this.deleting = false;
+    }
   }
 
   /** 预览下一次自动备份后的清理结果（不删除任何文件）。 */
-  async previewCleanup(): Promise<BackupCleanupPreview> {
-    const settings = await this.store.loadSettings();
-    return computeCleanupPreview(settings.targetDir, {
-      daily: settings.retainDaily,
-      weekly: settings.retainWeekly,
-      monthly: settings.retainMonthly,
-    });
+  previewCleanup(): Promise<BackupCleanupPreview> {
+    return cleanupPreviewFromSettings(this.store);
   }
 
   /** 自动演练前置条件：没有任务在跑，且至少有一份格式兼容的备份。 */
@@ -349,6 +323,7 @@ export class BackupService {
   async runDrill(): Promise<BackupDrillResult> {
     if (this.busy) throw new Error('备份进行中，请稍后再试');
     if (this.verifying) throw new Error('正在校验备份，请稍候');
+    if (this.deleting) throw new Error('正在删除备份，请稍候');
     this.busy = true;
     try {
       const settings = await this.store.loadSettings();
@@ -376,6 +351,7 @@ export class BackupService {
   async verify(backupDir: string): Promise<BackupVerifyResult> {
     if (this.busy) throw new Error('备份进行中，请稍后再试');
     if (this.verifying) throw new Error('正在校验备份，请稍候');
+    if (this.deleting) throw new Error('正在删除备份，请稍候');
     this.verifying = true;
     try {
       const result = await verifyBackup(backupDir, this.options.profileDir);

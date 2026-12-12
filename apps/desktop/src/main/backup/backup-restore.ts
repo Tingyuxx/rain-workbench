@@ -3,13 +3,6 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 
-export const RESTORE_MARKER = '.restore-pending.json';
-
-export interface RestoreMarker {
-  backupDir: string;
-  createdAt: string;
-}
-
 export interface RestoreEntry {
   relative: string;
   source: string;
@@ -26,10 +19,6 @@ export interface RestorePlan {
   mediaMode: 'all' | 'no-videos' | 'data-only';
   /** 备份创建时的应用版本；旧备份可能缺失 */
   appVersion: string | null;
-}
-
-export interface RestoreHooks {
-  showError?: (message: string) => void;
 }
 
 /** 相对路径解析到 root 内，拒绝绝对路径与 `..` 穿越。 */
@@ -83,6 +72,15 @@ function parseEntries(
     // 统一成 POSIX，避免反斜杠清单绕过后续 startsWith('data/') 的严格判定
     const relative =
       typeof record.path === 'string' ? record.path.replace(/\\/g, '/') : '';
+    // 拒绝空段、`.` 与 `..`：避免分类用原始路径、写入用解析路径造成越权
+    if (
+      !relative ||
+      relative
+        .split('/')
+        .some((segment) => !segment || segment === '.' || segment === '..')
+    ) {
+      throw new Error(`备份路径不安全：${relative || '(空)'}`);
+    }
     const target = safeRelative(profileDir, relative);
     if (!target) throw new Error(`备份路径不安全：${relative || '(空)'}`);
     if (seen.has(relative)) throw new Error(`备份含重复路径：${relative}`);
@@ -182,7 +180,10 @@ export async function verifyRestorePlan(plan: RestorePlan): Promise<void> {
 const LOCKED_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 
 /** 严格复制：任何失败都上抛，用于 data/ 与数据库等关键数据。 */
-async function copyStrict(source: string, target: string): Promise<void> {
+export async function copyStrict(
+  source: string,
+  target: string,
+): Promise<void> {
   await fsp.mkdir(path.dirname(target), { recursive: true });
   await fsp.copyFile(source, target);
 }
@@ -204,7 +205,7 @@ async function copyBestEffort(source: string, target: string): Promise<void> {
   }
 }
 
-async function removeSafetyBackups(profileDir: string): Promise<void> {
+export async function removeSafetyBackups(profileDir: string): Promise<void> {
   const items = await fsp
     .readdir(profileDir, { withFileTypes: true })
     .catch(() => []);
@@ -301,76 +302,5 @@ export async function applyRestore(
       await fsp.rm(dataDir, { recursive: true, force: true }).catch(() => {});
     }
     throw error;
-  }
-}
-
-export async function writeRestoreMarker(
-  profileDir: string,
-  marker: RestoreMarker,
-): Promise<void> {
-  await fsp.mkdir(profileDir, { recursive: true });
-  await fsp.writeFile(
-    path.join(profileDir, RESTORE_MARKER),
-    `${JSON.stringify(marker, null, 2)}\n`,
-    'utf8',
-  );
-}
-
-export async function readRestoreMarker(
-  profileDir: string,
-): Promise<RestoreMarker | null> {
-  try {
-    const raw = await fsp.readFile(
-      path.join(profileDir, RESTORE_MARKER),
-      'utf8',
-    );
-    const parsed = JSON.parse(raw) as Partial<RestoreMarker>;
-    if (typeof parsed.backupDir !== 'string' || !parsed.backupDir) return null;
-    return {
-      backupDir: parsed.backupDir,
-      createdAt: String(parsed.createdAt ?? ''),
-    };
-  } catch {
-    return null;
-  }
-}
-
-export async function clearRestoreMarker(profileDir: string): Promise<void> {
-  await fsp.rm(path.join(profileDir, RESTORE_MARKER), { force: true });
-}
-
-/**
- * 启动时若存在恢复标记：校验 → 替换数据 → 删除标记。
- * 失败时回滚并提示，继续用旧数据启动。
- */
-export async function restoreOnStartup(
-  profileDir: string,
-  hooks: RestoreHooks = {},
-): Promise<boolean> {
-  const marker = await readRestoreMarker(profileDir);
-  if (!marker) return false;
-
-  try {
-    const manifestRaw = await fsp.readFile(
-      path.join(marker.backupDir, 'manifest.json'),
-      'utf8',
-    );
-    const plan = planRestore(
-      marker.backupDir,
-      profileDir,
-      JSON.parse(manifestRaw),
-      stampForRestore(),
-    );
-    await verifyRestorePlan(plan);
-    await applyRestore(profileDir, plan);
-    await clearRestoreMarker(profileDir);
-    return true;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    hooks.showError?.(
-      `恢复备份失败：${message}\n将继续使用原有数据启动。`,
-    );
-    await clearRestoreMarker(profileDir).catch(() => {});
-    return false;
   }
 }

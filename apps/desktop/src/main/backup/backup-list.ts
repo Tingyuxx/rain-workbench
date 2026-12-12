@@ -32,6 +32,7 @@ export async function listBackupSummaries(
       appVersion: manifest.appVersion,
       compatible: manifest.compatible,
       format: manifest.format,
+      modules: manifest.modules,
     });
   }
 

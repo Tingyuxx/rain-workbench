@@ -3,9 +3,12 @@ import path from 'node:path';
 import {
   normalizeBackupSettings,
   normalizeBackupStatus,
+  type BackupRun,
   type BackupSettings,
   type BackupStatus,
 } from '@workbench/shared/backup/backup';
+
+const MAX_RUNS = 20;
 
 async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
@@ -21,8 +24,10 @@ async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
 export class BackupSettingsStore {
   private readonly settingsFile: string;
   private readonly statusFile: string;
+  private readonly runsFile: string;
   private settingsChain: Promise<void> = Promise.resolve();
   private statusChain: Promise<void> = Promise.resolve();
+  private runsChain: Promise<void> = Promise.resolve();
 
   constructor(
     profileDir: string,
@@ -31,6 +36,7 @@ export class BackupSettingsStore {
     const dir = path.join(profileDir, 'data', 'backup');
     this.settingsFile = path.join(dir, 'settings.json');
     this.statusFile = path.join(dir, 'status.json');
+    this.runsFile = path.join(dir, 'runs.json');
   }
 
   async loadSettings(): Promise<BackupSettings> {
@@ -76,4 +82,57 @@ export class BackupSettingsStore {
     this.statusChain = next;
     return next;
   }
+
+  async loadRuns(): Promise<BackupRun[]> {
+    try {
+      const raw = await fs.readFile(this.runsFile, 'utf8');
+      const parsed = JSON.parse(raw) as unknown;
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(isBackupRun).slice(0, MAX_RUNS);
+    } catch {
+      return [];
+    }
+  }
+
+  /** 追加一条运行记录，保留最近 MAX_RUNS 条。 */
+  appendRun(run: BackupRun): Promise<void> {
+    const next = this.runsChain
+      .catch(() => {})
+      .then(async () => {
+        const runs = await this.loadRuns();
+        await writeJsonAtomic(this.runsFile, [run, ...runs].slice(0, MAX_RUNS));
+      });
+    this.runsChain = next;
+    return next;
+  }
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isBackupRun(value: unknown): value is BackupRun {
+  if (!value || typeof value !== 'object') return false;
+  const run = value as Record<string, unknown>;
+  if (
+    (run.kind !== 'auto' && run.kind !== 'manual') ||
+    typeof run.startedAt !== 'string' ||
+    typeof run.finishedAt !== 'string' ||
+    typeof run.ok !== 'boolean' ||
+    !isFiniteNumber(run.durationMs) ||
+    !isFiniteNumber(run.totalBytes)
+  ) {
+    return false;
+  }
+  for (const key of [
+    'copiedBytes',
+    'copiedFiles',
+    'linkedBytes',
+    'linkedFiles',
+    'evicted',
+    'quarantined',
+  ] as const) {
+    if (run[key] !== undefined && !isFiniteNumber(run[key])) return false;
+  }
+  return true;
 }

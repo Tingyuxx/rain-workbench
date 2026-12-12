@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BackupModuleTracker,
-  moduleForPath,
-} from '../../apps/desktop-host/src/backup-modules';
+import { moduleForPath } from '@workbench/shared/backup/modules';
+import { BackupModuleTracker } from '../../apps/desktop-host/src/backup-modules';
 
 describe('backup module mapping', () => {
   it('maps profile paths to feature modules', () => {

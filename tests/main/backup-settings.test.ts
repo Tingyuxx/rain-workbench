@@ -45,4 +45,45 @@ describe('backup settings store', () => {
     expect(settings.retainDaily).toBe(3);
     expect(settings.lastAutoDate).toBe('2026-12-12');
   });
+
+  it('keeps only the latest 20 run records', async () => {
+    for (let index = 0; index < 25; index += 1) {
+      await store.appendRun({
+        kind: 'manual',
+        startedAt: `2026-12-12T10:00:${String(index).padStart(2, '0')}.000Z`,
+        finishedAt: `2026-12-12T10:01:${String(index).padStart(2, '0')}.000Z`,
+        ok: true,
+        durationMs: 1000,
+        totalBytes: index,
+      });
+    }
+
+    const runs = await store.loadRuns();
+    expect(runs).toHaveLength(20);
+    expect(runs[0].totalBytes).toBe(24);
+    expect(runs[19].totalBytes).toBe(5);
+  });
+
+  it('ignores malformed run records', async () => {
+    const file = path.join(root, 'data', 'backup', 'runs.json');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(
+      file,
+      JSON.stringify([
+        {
+          kind: 'manual',
+          startedAt: 'a',
+          finishedAt: 'b',
+          ok: true,
+          durationMs: 1000,
+          totalBytes: 10,
+        },
+        { kind: 'bad' },
+        null,
+      ]),
+    );
+
+    const runs = await store.loadRuns();
+    expect(runs).toHaveLength(1);
+  });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type {
+  BackupPreviewStats,
   BackupProgress,
   BackupView,
 } from '@workbench/shared/backup/backup';
@@ -11,11 +12,15 @@ import {
   backupPhaseLabel,
   backupStatusText,
   backupTone,
+  formatBackupEta,
+  formatBackupSpeed,
 } from '../lib/backup';
 import { BackupCleanupPreview } from './BackupCleanupPreview';
 import { BackupHealthPanel } from './BackupHealthPanel';
 import { BackupHistoryList } from './BackupHistoryList';
 import { BackupPolicyFields } from './BackupPolicyFields';
+import { BackupRunLog } from './BackupRunLog';
+import { useBackupSpeed } from '../lib/use-backup-speed';
 import { Card, StatusPill, Switch } from './ui';
 
 interface StrategyPatch {
@@ -36,6 +41,8 @@ export function BackupCard() {
   const [error, setError] = useState('');
   const [restoreNotice, setRestoreNotice] = useState('');
   const [progress, setProgress] = useState<BackupProgress | null>(null);
+  const [preview, setPreview] = useState<BackupPreviewStats | null>(null);
+  const [previewing, setPreviewing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -111,6 +118,19 @@ export function BackupCard() {
     }
   };
 
+  const loadPreview = async (): Promise<void> => {
+    if (!api) return;
+    setError('');
+    setPreviewing(true);
+    try {
+      setPreview(await api.preview());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
   const runDrill = async (): Promise<void> => {
     if (!api) return;
     setError('');
@@ -130,6 +150,11 @@ export function BackupCard() {
   const status = view?.status ?? null;
   const settings = view?.settings;
   const backups = view?.backups ?? [];
+  const speed = useBackupSpeed(progress);
+  const eta =
+    progress && speed > 0 && progress.bytesTotal > progress.bytesDone
+      ? (progress.bytesTotal - progress.bytesDone) / speed
+      : null;
 
   return (
     <Card
@@ -184,6 +209,14 @@ export function BackupCard() {
         </button>
         <button
           className="btn secondary"
+          data-testid="backup-preview"
+          onClick={() => void loadPreview()}
+          disabled={!api || busy !== null || previewing}
+        >
+          {previewing ? '扫描中…' : '预览变更'}
+        </button>
+        <button
+          className="btn secondary"
           data-testid="backup-choose-target"
           onClick={() => api && run('target', () => api.chooseTarget())}
           disabled={!api || busy !== null}
@@ -199,6 +232,36 @@ export function BackupCard() {
           打开目录
         </button>
       </div>
+
+      {preview && (
+        <div className="notice" data-testid="backup-preview-panel">
+          <p>
+            {preview.filesTotal === 0 && preview.dbCount === 0
+              ? '没有需要备份的文件。'
+              : `新增 ${preview.newFiles} 个、修改 ${preview.changedFiles} 个、复用 ${preview.reusedFiles} 个文件；需复制约 ${formatBytes(preview.copyBytes) || '0 B'}，复用节省约 ${formatBytes(preview.reusedBytes) || '0 B'}；数据库 ${preview.dbCount} 个（约 ${formatBytes(preview.dbBytes) || '0 B'}）。`}
+          </p>
+          <div className="button-row">
+            <button
+              className="btn primary"
+              data-testid="backup-preview-start"
+              onClick={() => {
+                setPreview(null);
+                if (api) void run('create', () => api.create());
+              }}
+              disabled={!api || busy !== null}
+            >
+              开始备份
+            </button>
+            <button
+              className="btn secondary"
+              data-testid="backup-preview-cancel"
+              onClick={() => setPreview(null)}
+            >
+              取消
+            </button>
+          </div>
+        </div>
+      )}
 
       {busy === 'create' && progress && (
         <>
@@ -218,6 +281,13 @@ export function BackupCard() {
           <p className="muted" data-testid="backup-progress">
             {backupPhaseLabel(progress.phase)} · {backupPercent(progress)}%（
             {progress.filesDone}/{progress.filesTotal} 个文件）
+            {(progress.phase === 'copy' || progress.phase === 'db') &&
+            speed > 0
+              ? ` · ${formatBackupSpeed(speed)}`
+              : ''}
+            {(progress.phase === 'copy' || progress.phase === 'db') && eta
+              ? ` · 剩余约 ${formatBackupEta(eta)}`
+              : ''}
           </p>
           {progress.modules && progress.modules.length > 0 && (
             <div
@@ -305,9 +375,13 @@ export function BackupCard() {
       <BackupHistoryList
         backups={backups}
         currentAppVersion={view?.currentAppVersion ?? '—'}
+        latestPath={status?.lastPath ?? null}
+        onView={setView}
         onError={setError}
         onRestoreNotice={setRestoreNotice}
       />
+
+      {view && <BackupRunLog runs={view.runs} storage={view.storage} />}
     </Card>
   );
 }

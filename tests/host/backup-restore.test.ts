@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   applyRestore,
   planRestore,
-  readRestoreMarker,
-  restoreOnStartup,
   safeRelative,
   verifyRestorePlan,
-  writeRestoreMarker,
 } from '../../apps/desktop/src/main/backup/backup-restore';
+import {
+  readRestoreMarker,
+  restoreOnStartup,
+  writeRestoreMarker,
+} from '../../apps/desktop/src/main/backup/backup-restore-startup';
 
 let root: string;
 

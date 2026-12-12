@@ -1,5 +1,6 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { BACKUP_TRASH_DIR } from '@workbench/shared/backup/backup';
 import {
   retentionTimestamp,
   selectAutoKeep,
@@ -18,7 +19,7 @@ export type AutoRetention = RetentionPolicy;
 export type AutoEntry = RetentionEntry;
 
 /** 过期备份的隔离目录（位于备份根目录下，不参与历史列表）。 */
-export const TRASH_DIR = '.workbench-trash';
+export const TRASH_DIR = BACKUP_TRASH_DIR;
 /** 隔离区保留期：超过 7 天的条目在下次成功备份后物理删除。 */
 export const TRASH_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -105,6 +106,16 @@ export async function purgeTrash(
 }
 
 type QuarantineResult = 'ok' | 'untimed' | 'failed';
+
+/** 手动删除：把指定备份移入隔离区；失败时抛错。 */
+export async function quarantineBackup(
+  targetDir: string,
+  dir: string,
+  now = new Date(),
+): Promise<void> {
+  const result = await quarantine(targetDir, dir, now);
+  if (result === 'failed') throw new Error('无法把备份移入隔离区');
+}
 
 async function quarantine(
   targetDir: string,

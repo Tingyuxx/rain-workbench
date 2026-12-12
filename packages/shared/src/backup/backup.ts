@@ -69,6 +69,57 @@ export interface BackupProgress {
   modules?: BackupModuleProgress[];
 }
 
+/** 可选择性恢复的模块；插件配置与根文件只在完整恢复时处理。 */
+export const RESTORABLE_BACKUP_MODULES: BackupModuleId[] = [
+  'notes',
+  'media',
+  'finance',
+  'habits',
+  'navigation',
+  'ai',
+];
+
+export interface BackupPreviewStats {
+  filesTotal: number;
+  newFiles: number;
+  changedFiles: number;
+  reusedFiles: number;
+  /** 需实际复制的字节 */
+  copyBytes: number;
+  /** 可硬链接复用的字节 */
+  reusedBytes: number;
+  dbCount: number;
+  dbBytes: number;
+  bytesTotal: number;
+}
+
+export interface BackupRun {
+  kind: BackupKind;
+  startedAt: string;
+  finishedAt: string;
+  ok: boolean;
+  cancelled?: boolean;
+  error?: string;
+  durationMs: number;
+  totalBytes: number;
+  copiedBytes?: number;
+  copiedFiles?: number;
+  linkedBytes?: number;
+  linkedFiles?: number;
+  evicted?: number;
+  quarantined?: number;
+}
+
+export interface BackupStorageStats {
+  backupCount: number;
+  logicalBytes: number;
+  linkedBytes: number;
+  trashCount: number;
+}
+
+/** 备份目录下的隔离区名称（历史列表与硬链接选择都会忽略它）。 */
+export const BACKUP_TRASH_DIR = '.workbench-trash';
+
 export interface BackupStatus {
   lastSuccessAt: string | null;
   lastError: string | null;
@@ -114,6 +165,8 @@ export interface BackupSummary {
   compatible?: boolean;
   /** manifest 格式版本 */
   format?: number;
+  /** 该备份中可选择性恢复的模块 */
+  modules?: BackupModuleId[];
 }
 
 export interface BackupView {
@@ -123,6 +176,8 @@ export interface BackupView {
   /** 当前应用版本，用于恢复确认提示 */
   currentAppVersion: string;
   backups: BackupSummary[];
+  runs: BackupRun[];
+  storage: BackupStorageStats;
 }
 
 export interface BackupCleanupPreviewEntry {

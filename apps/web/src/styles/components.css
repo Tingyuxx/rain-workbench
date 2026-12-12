@@ -382,3 +382,9 @@
   margin-top: 4px;
 }
 
+.backup-history {
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
