@@ -1,7 +1,7 @@
 # 备份运维能力：健康面板 / 恢复演练 / 清理安全 / 空间联动 / 版本兼容
 
 - 日期：2026-12-12
-- 状态：待用户确认
+- 状态：已实现（2026-12-12）
 - 依据：`docs/research/2026-12-12-backup-optimization-ideas.md`（同类项目调研）
 - 前置：`docs/specs/2026-12-12-data-backup.md`、`docs/specs/2026-12-12-data-backup-enhancements.md`
 
