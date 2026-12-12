@@ -7,6 +7,7 @@ import {
   type BackupKind,
   type BackupProgress,
   type BackupSettings,
+  type BackupStatus,
   type BackupSummary,
   type BackupView,
 } from '@workbench/shared/backup/backup';
@@ -259,27 +260,48 @@ export class BackupService {
     return view;
   }
 
-  /** 每日首次启动自动备份：当天已备份或已关闭则跳过。 */
-  async runDailyBackup(today: string): Promise<void> {
+  /**
+   * 每日自动备份：返回 done（已备份）/ already（当天已完成）/
+   * disabled（已关闭）/ busy（手动备份或校验进行中，稍后重试）。
+   */
+  async runDailyBackup(
+    today: string,
+  ): Promise<'done' | 'already' | 'disabled' | 'busy'> {
     const settings = await this.store.loadSettings();
-    if (!settings.enabled || settings.lastAutoDate === today) return;
-    // 手动备份或校验进行中：静默跳过本次自动备份
-    if (this.busy || this.verifying) return;
+    if (!settings.enabled) return 'disabled';
+    if (settings.lastAutoDate === today) return 'already';
+    if (this.busy || this.verifying) return 'busy';
     try {
       await this.create('auto');
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      // 仅当与手动备份/校验撞车时静默；其它错误（如快照校验失败）仍上抛
+      // 仅当与手动备份/校验撞车时稍后重试；其它错误（如快照校验失败）仍上抛
       if (
         message.includes('已有备份') ||
         message.includes('正在校验备份')
       ) {
-        return;
+        return 'busy';
       }
       throw error;
     }
     const latest = await this.store.loadSettings();
     await this.store.saveSettings({ ...latest, lastAutoDate: today });
+    return 'done';
+  }
+
+  /** 调度器读取设置与状态（不扫描备份目录）。 */
+  async health(): Promise<{ settings: BackupSettings; status: BackupStatus }> {
+    const [settings, status] = await Promise.all([
+      this.store.loadSettings(),
+      this.store.loadStatus(),
+    ]);
+    return { settings, status };
+  }
+
+  /** 记录超期提醒日期，避免同一天重复通知。 */
+  async recordStaleNotice(date: string): Promise<void> {
+    const status = await this.store.loadStatus();
+    await this.store.saveStatus({ ...status, lastStaleNoticeDate: date });
   }
 
   async setEnabled(enabled: boolean): Promise<BackupView> {
@@ -306,11 +328,6 @@ export class BackupService {
   async targetDir(): Promise<string> {
     const settings = await this.store.loadSettings();
     return settings.targetDir;
-  }
-
-  async autoDelayMs(): Promise<number> {
-    const settings = await this.store.loadSettings();
-    return settings.autoDelayMs;
   }
 
   /** 更新保留份数/启动延迟/是否含媒体；数值经 normalize 收敛到合法范围。 */
@@ -375,13 +392,21 @@ export class BackupService {
     });
   }
 
-  /** 只读校验备份完整性（体检）；不改动任何文件。 */
+  /** 只读校验备份完整性（体检）；结果持久化到状态供健康面板展示。 */
   async verify(backupDir: string): Promise<BackupVerifyResult> {
     if (this.busy) throw new Error('备份进行中，请稍后再试');
     if (this.verifying) throw new Error('正在校验备份，请稍候');
     this.verifying = true;
     try {
-      return await verifyBackup(backupDir, this.options.profileDir);
+      const result = await verifyBackup(backupDir, this.options.profileDir);
+      const status = await this.store.loadStatus();
+      await this.store.saveStatus({
+        ...status,
+        lastVerifyAt: new Date().toISOString(),
+        lastVerifyOk: result.ok,
+      });
+      this.notify(await this.getView());
+      return result;
     } finally {
       this.verifying = false;
     }

@@ -39,6 +39,19 @@ function notifyBackupFailure(error: unknown): void {
   }
 }
 
+function notifyStale(body: string): void {
+  if (process.env.WORKBENCH_E2E === '1') return;
+  if (!Notification.isSupported()) return;
+  try {
+    new Notification({
+      title: '备份已超期',
+      body: body.slice(0, 200),
+    }).show();
+  } catch {
+    // 通知失败不影响主流程
+  }
+}
+
 export function registerBackup(options: RegisterBackupOptions): BackupService {
   const service = new BackupService({
     profileDir: options.profileDir,
@@ -47,6 +60,10 @@ export function registerBackup(options: RegisterBackupOptions): BackupService {
     callHostStream: options.callHostStream,
   });
   registerBackupIpc({ service, getWindow: options.getWindow });
-  startBackupScheduler({ service, onFailure: notifyBackupFailure });
+  startBackupScheduler({
+    service,
+    onFailure: notifyBackupFailure,
+    onStale: notifyStale,
+  });
   return service;
 }

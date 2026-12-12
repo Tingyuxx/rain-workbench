@@ -1,60 +1,131 @@
+import {
+  computeBackupHealth,
+  initialAutoDelayMs,
+  localDateKey,
+  retryDelayMs,
+} from '@workbench/shared/backup/health';
 import type { BackupService } from './backup-service';
 
 const DEFAULT_DELAY_MS = 30_000;
-
-export function localDateKey(now = new Date()): string {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+/** 与手动备份/校验撞车时的重试间隔（不计入失败退避）。 */
+const BUSY_RETRY_MS = 15 * 60_000;
 
 export interface BackupSchedulerOptions {
   service: BackupService;
   /** 启动后延迟毫秒；优先级：本参数 > 环境变量 > settings.autoDelayMs。 */
   delayMs?: number;
   now?: () => Date;
+  /** 退避重试全部失败后回调（用于桌面通知）。 */
   onFailure?: (error: unknown) => void;
+  /** 超期未成功或从未成功时回调（每天最多一次）。 */
+  onStale?: (body: string) => void;
 }
 
 /**
- * 启动后延迟执行一次每日自动备份。当天已备份/已关闭会跳过。
+ * 自动备份调度：启动补跑 + 每日 00:01 巡检 + 失败退避（15m/1h/4h）。
  * 定时器 unref，不阻止应用退出。
  */
 export function startBackupScheduler(options: BackupSchedulerOptions): {
   stop: () => void;
 } {
   const now = options.now ?? (() => new Date());
-  const envDelay = Number(process.env.WORKBENCH_BACKUP_AUTO_DELAY_MS);
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let retries = 0;
+
+  const schedule = (delay: number): void => {
+    if (stopped) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      void tick();
+    }, Math.max(0, delay));
+    timer.unref?.();
+  };
+
+  const scheduleNextMidnight = (): void => {
+    const current = now();
+    const next = new Date(
+      current.getFullYear(),
+      current.getMonth(),
+      current.getDate() + 1,
+      0,
+      1,
+      0,
+      0,
+    );
+    schedule(next.getTime() - current.getTime());
+  };
+
+  const checkStale = async (): Promise<void> => {
+    try {
+      const { settings, status } = await options.service.health();
+      if (!settings.enabled || settings.staleAlertDays <= 0) return;
+      const health = computeBackupHealth(settings, status, now());
+      if (health.level !== 'stale' && health.level !== 'never') return;
+      const today = localDateKey(now());
+      if (status.lastStaleNoticeDate === today) return;
+      await options.service.recordStaleNotice(today);
+      const body =
+        health.ageDays === null
+          ? '还没有成功完成过备份，请打开设置检查备份目录与磁盘空间。'
+          : `上次成功备份在 ${health.ageDays} 天前，请打开设置检查备份状态。`;
+      options.onStale?.(body);
+    } catch (error) {
+      console.error('[backup] 超期检查失败：', error);
+    }
+  };
+
+  const tick = async (): Promise<void> => {
+    if (stopped) return;
+    const attemptDate = localDateKey(now());
+    try {
+      const outcome = await options.service.runDailyBackup(attemptDate);
+      retries = 0;
+      await checkStale();
+      if (outcome === 'busy') {
+        schedule(BUSY_RETRY_MS);
+      } else {
+        scheduleNextMidnight();
+      }
+    } catch (error) {
+      if (stopped) return;
+      console.error('[backup] 每日自动备份失败：', error);
+      const delay = retryDelayMs(retries);
+      // 跨天后交给每日巡检重试，不在新的一天继续旧的退避序列
+      if (delay !== null && localDateKey(now()) === attemptDate) {
+        retries += 1;
+        schedule(delay);
+        return;
+      }
+      retries = 0;
+      options.onFailure?.(error);
+      await checkStale();
+      scheduleNextMidnight();
+    }
+  };
 
   void (async () => {
-    let delay = options.delayMs;
-    if (delay === undefined) {
-      delay = Number.isFinite(envDelay)
-        ? envDelay
-        : await options.service.autoDelayMs();
-    }
-    if (stopped) return;
-    const safe =
-      Number.isFinite(delay) && delay >= 0 ? delay : DEFAULT_DELAY_MS;
-
-    timer = setTimeout(() => {
-      void options.service
-        .runDailyBackup(localDateKey(now()))
-        .catch((error: unknown) => {
-          console.error('[backup] 每日自动备份失败：', error);
-          options.onFailure?.(error);
-        });
-    }, safe);
-    timer.unref?.();
-  })();
+    const { settings, status } = await options.service.health();
+    const envDelay = Number(process.env.WORKBENCH_BACKUP_AUTO_DELAY_MS);
+    const override =
+      options.delayMs !== undefined
+        ? options.delayMs
+        : Number.isFinite(envDelay)
+          ? envDelay
+          : undefined;
+    const delay = initialAutoDelayMs(settings, status, now(), override);
+    schedule(Number.isFinite(delay) && delay >= 0 ? delay : DEFAULT_DELAY_MS);
+  })().catch((error: unknown) => {
+    console.error('[backup] 初始化自动备份调度失败：', error);
+    schedule(DEFAULT_DELAY_MS);
+  });
 
   return {
     stop: () => {
       stopped = true;
       if (timer) clearTimeout(timer);
+      timer = null;
     },
   };
 }

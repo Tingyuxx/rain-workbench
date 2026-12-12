@@ -57,6 +57,20 @@ export function computeBackupHealth(
   return { level, ageDays, nextAutoHint: nextAutoHint(settings, now) };
 }
 
+/** 启动后首次自动备份的延迟：错过整天则立即补跑，否则用配置/覆盖值。 */
+export function initialAutoDelayMs(
+  settings: BackupSettings,
+  status: BackupStatus,
+  now: Date,
+  override?: number,
+): number {
+  if (isMissedDay(status.lastSuccessAt, now)) return 0;
+  if (override !== undefined && Number.isFinite(override) && override >= 0) {
+    return override;
+  }
+  return settings.autoDelayMs;
+}
+
 /** 下次自动备份的界面提示文案。 */
 export function nextAutoHint(settings: BackupSettings, now: Date): string {
   if (!settings.enabled) return '已关闭';

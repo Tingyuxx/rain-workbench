@@ -8,6 +8,7 @@ import {
 import {
   BACKUP_RETRY_DELAYS_MS,
   computeBackupHealth,
+  initialAutoDelayMs,
   isDrillDue,
   isMissedDay,
   nextAutoHint,
@@ -130,6 +131,27 @@ describe('missed day detection', () => {
 
   it('ignores invalid timestamps', () => {
     expect(isMissedDay('not-a-date', NOW)).toBe(false);
+  });
+});
+
+describe('initial auto delay', () => {
+  it('runs immediately after a missed day', () => {
+    expect(
+      initialAutoDelayMs(
+        settings({ autoDelayMs: 30_000 }),
+        status({ lastSuccessAt: new Date(2026, 11, 10, 23).toISOString() }),
+        NOW,
+      ),
+    ).toBe(0);
+  });
+
+  it('uses the override or the configured delay otherwise', () => {
+    expect(
+      initialAutoDelayMs(settings({ autoDelayMs: 30_000 }), status(), NOW, 5000),
+    ).toBe(5000);
+    expect(
+      initialAutoDelayMs(settings({ autoDelayMs: 30_000 }), status(), NOW),
+    ).toBe(30_000);
   });
 });
 
