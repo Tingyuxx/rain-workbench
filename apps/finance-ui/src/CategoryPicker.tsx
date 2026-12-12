@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { categoryIcon } from './icons';
 import type { Category } from './types';
 
@@ -15,15 +14,14 @@ export function CategoryPicker({
   onChange,
 }: CategoryPickerProps) {
   const selected = categories.find((category) => category.id === value);
-  const [openParent, setOpenParent] = useState<string | null>(
-    selected?.parentId ?? null,
-  );
-
   const parents = categories.filter((category) => !category.parentId);
-  const children = openParent
-    ? categories.filter((category) => category.parentId === openParent)
+  // 当前选中的大项：选中子项时取父，选中大项时取自身
+  const activeParent =
+    selected?.parentId ??
+    (parents.some((parent) => parent.id === value) ? value : null);
+  const children = activeParent
+    ? categories.filter((category) => category.parentId === activeParent)
     : [];
-  const activeParent = selected?.parentId ?? openParent;
 
   return (
     <div className="category-picker">
@@ -35,10 +33,7 @@ export function CategoryPicker({
               key={parent.id}
               className={parent.id === activeParent ? 'active' : ''}
               data-testid={`finance-tx-category-${parent.id}`}
-              onClick={() => {
-                onChange(parent.id);
-                setOpenParent(parent.id);
-              }}
+              onClick={() => onChange(parent.id)}
             >
               <Icon size={16} />
               <span>{parent.name}</span>
@@ -50,12 +45,12 @@ export function CategoryPicker({
         )}
       </div>
 
-      {openParent && children.length > 0 && (
+      {activeParent && children.length > 0 && (
         <div className="category-children">
           <button
-            className={value === openParent ? 'active' : ''}
-            data-testid={`finance-tx-category-${openParent}`}
-            onClick={() => onChange(openParent)}
+            className={value === activeParent ? 'active' : ''}
+            data-testid={`finance-tx-category-any-${activeParent}`}
+            onClick={() => onChange(activeParent)}
           >
             只记大项
           </button>

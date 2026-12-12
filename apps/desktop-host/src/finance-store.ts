@@ -28,9 +28,9 @@ import {
   getTransactionView,
   listMonthTransactions,
   listRecentTransactions,
-  listSuggestions,
   saveTransaction,
 } from './finance-ledger';
+import { listSuggestions } from './finance-tags';
 import { localTodayKey } from './finance-format';
 import { financeMigrations } from './finance-schema';
 

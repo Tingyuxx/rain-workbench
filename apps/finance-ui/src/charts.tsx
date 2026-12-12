@@ -72,7 +72,8 @@ export function CategoryBars({
         {hasChildren && (
           <button
             className="category-expand"
-            aria-label="展开子分类"
+            aria-label={expanded[id] ? '收起子分类' : '展开子分类'}
+            aria-expanded={Boolean(expanded[id])}
             data-testid={`finance-category-expand-${id}`}
             onClick={() =>
               setExpanded((current) => ({ ...current, [id]: !current[id] }))

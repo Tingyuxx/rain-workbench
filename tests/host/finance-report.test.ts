@@ -275,4 +275,32 @@ describe('finance report', () => {
       { tag: '旅行', amountMinor: 4000 },
     ]);
   });
+
+  it('keeps negative child amounts under the parent', () => {
+    const refund: TransactionView = {
+      id: 'r1',
+      date: '2026-12-10',
+      payee: '',
+      note: '',
+      kind: 'expense',
+      amountMinor: -500,
+      postings: [
+        { accountId: 'cash', accountName: '现金', amountMinor: 500 },
+        {
+          categoryId: 'food-lunch',
+          categoryName: '午餐',
+          categoryKind: 'expense',
+          categoryParentId: 'food',
+          categoryParentName: '餐饮',
+          amountMinor: -500,
+        },
+      ],
+    };
+
+    const totals = categoryTotals([refund], 'expense');
+    expect(totals[0]).toMatchObject({ id: 'food', amountMinor: -500 });
+    expect(totals[0].children).toEqual([
+      { id: 'food-lunch', name: '午餐', amountMinor: -500 },
+    ]);
+  });
 });

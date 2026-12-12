@@ -114,7 +114,9 @@ export function categoryTotals(
     .filter((item) => item.amountMinor !== 0)
     .map((item) => ({
       ...item,
-      children: item.children!.sort((a, b) => b.amountMinor - a.amountMinor),
+      children: item.children!
+        .filter((child) => child.amountMinor !== 0)
+        .sort((a, b) => b.amountMinor - a.amountMinor),
     }))
     .sort((a, b) => b.amountMinor - a.amountMinor);
 }

@@ -27,7 +27,9 @@ export function TagsInput({ tags, onChange, suggestions }: TagsInputProps) {
           data-testid="finance-tx-tag-input"
           value={input}
           maxLength={20}
-          placeholder="回车添加，如：旅行、报销"
+          placeholder={
+            tags.length >= 10 ? '最多 10 个标签' : '回车添加，如：旅行、报销'
+          }
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {

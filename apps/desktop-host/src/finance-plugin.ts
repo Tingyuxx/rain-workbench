@@ -61,10 +61,8 @@ const transactionSchema = z.object({
   payee: z.string().max(60).optional(),
   note: z.string().max(200).optional(),
   postings: z.array(postingSchema).min(2).max(50),
-  tags: z
-    .array(z.string().trim().min(1).max(20))
-    .max(10)
-    .optional(),
+  // 空标签与重复在 store 的 normalizeTags 里丢弃/去重，再限 10 个
+  tags: z.array(z.string().max(20)).max(20).optional(),
 });
 
 const deleteSchema = z.object({ id: z.string().min(1) });

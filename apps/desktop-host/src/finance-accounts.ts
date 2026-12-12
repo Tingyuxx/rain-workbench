@@ -219,6 +219,9 @@ function assertCategoryParent(
   if (parent.parentId) {
     throw new Error('最多支持两级分类');
   }
+  if (parent.archived) {
+    throw new Error('父分类已归档');
+  }
 }
 
 export function saveCategory(
@@ -266,9 +269,6 @@ export function saveCategory(
   const parentId = input.parentId ?? null;
   if (parentId) {
     assertCategoryParent(db, parentId, input.kind);
-    if (getCategory(db, parentId)?.archived) {
-      throw new Error('父分类已归档，不能添加子分类');
-    }
   }
 
   const next = db

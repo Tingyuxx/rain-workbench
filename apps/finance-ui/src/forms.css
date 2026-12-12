@@ -1,0 +1,121 @@
+.category-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.category-children {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px;
+  border: 1px dashed #dfe6e2;
+  border-radius: 10px;
+  background: #fbfcfb;
+}
+
+.category-children button {
+  padding: 4px 10px;
+  border: 1px solid #e7ece9;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.category-children button.active {
+  border-color: var(--fin-primary);
+  background: var(--fin-primary-soft);
+  color: var(--fin-primary);
+  font-weight: 600;
+}
+
+.note-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.note-prominent input {
+  font-size: 15px;
+  padding: 8px 10px;
+}
+
+.note-chips button {
+  border: 1px solid #e7ece9;
+  border-radius: 999px;
+  background: #fff;
+}
+
+.tags-input {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tag-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tag-chips button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--fin-primary-soft);
+  background: var(--fin-primary-soft);
+  color: var(--fin-primary);
+  font-size: 12px;
+}
+
+.category-list li.nested {
+  margin-left: 18px;
+}
+
+.tx-tags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.tx-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--fin-primary-soft);
+  color: var(--fin-primary);
+}
+
+.category-bar-child {
+  padding-left: 18px;
+}
+
+.category-expand {
+  padding: 0 6px;
+  border: 1px solid #e7ece9;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.report-dimension {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.report-dimension button {
+  padding: 4px 12px;
+  border: 1px solid #e7ece9;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.report-dimension button.active {
+  border-color: var(--fin-primary);
+  background: var(--fin-primary-soft);
+  color: var(--fin-primary);
+  font-weight: 600;
+}

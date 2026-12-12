@@ -103,6 +103,7 @@ export function ReportsView({
         <div className="report-dimension">
           <button
             className={dimension === 'category' ? 'active' : ''}
+            aria-pressed={dimension === 'category'}
             data-testid="finance-report-dim-category"
             onClick={() => setDimension('category')}
           >
@@ -110,6 +111,7 @@ export function ReportsView({
           </button>
           <button
             className={dimension === 'tag' ? 'active' : ''}
+            aria-pressed={dimension === 'tag'}
             data-testid="finance-report-dim-tag"
             onClick={() => setDimension('tag')}
           >

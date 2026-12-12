@@ -60,6 +60,7 @@ export function CategoryManager({
   }
 
   function startEdit(category: Category): void {
+    setError('');
     setEditingId(category.id);
     setName(category.name);
     setKind(category.kind === 'income' ? 'income' : 'expense');
@@ -83,14 +84,20 @@ export function CategoryManager({
     }
   }
 
+  // 已有子分类的分类不能再设为子分类
+  const editingHasChildren = editingId
+    ? categories.some((category) => category.parentId === editingId)
+    : false;
   // 可选父分类：同收支、未归档、本身是大项，且不是正在编辑的分类
-  const parentOptions = categories.filter(
-    (category) =>
-      !category.archived &&
-      category.kind === kind &&
-      !category.parentId &&
-      category.id !== editingId,
-  );
+  const parentOptions = editingHasChildren
+    ? []
+    : categories.filter(
+        (category) =>
+          !category.archived &&
+          category.kind === kind &&
+          !category.parentId &&
+          category.id !== editingId,
+      );
 
   function renderCategory(category: Category, nested: boolean) {
     const Icon = categoryIcon(category.icon);
@@ -147,6 +154,7 @@ export function CategoryManager({
           <select
             data-testid="finance-category-kind"
             value={kind}
+            disabled={Boolean(editingId)}
             onChange={(event) => {
               setKind(event.target.value as 'expense' | 'income');
               setParentId('');

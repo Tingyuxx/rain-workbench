@@ -2,6 +2,7 @@
 @import './ledger.css';
 @import './reports.css';
 @import './dialog.css';
+@import './forms.css';
 
 .finance-app {
   --fin-primary: #2f7d6f;

@@ -217,6 +217,10 @@ test('finance: two-level categories, tags and tag report', async () => {
     await expect(
       plugin.locator('.category-bars', { hasText: '餐饮' }),
     ).toBeVisible();
+    await plugin.getByTestId('finance-category-expand-cat-food').click();
+    await expect(
+      plugin.locator('.category-bars', { hasText: '早餐' }),
+    ).toBeVisible();
     await plugin.getByTestId('finance-report-dim-tag').click();
     await expect(
       plugin.locator('.category-bars', { hasText: '日常' }),
