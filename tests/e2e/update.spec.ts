@@ -17,7 +17,6 @@ test('update experience: check, notes, snooze, skip, auto download and install',
   try {
     let window = await app.firstWindow();
     window.setDefaultTimeout(15_000);
-    await window.waitForTimeout(600);
     await window.getByTestId('nav-settings').click();
 
     await expect(window.getByTestId('update-version')).toHaveText(
@@ -68,8 +67,11 @@ test('update experience: check, notes, snooze, skip, auto download and install',
     );
 
     // 自动下载：开启后当前可用版本会立即下载到可安装状态
-    await window.getByLabel('自动下载更新').check();
-    await expect(window.getByLabel('自动下载更新')).toBeChecked();
+    await window.getByLabel('自动下载更新').click();
+    // web-first 断言会重试，避免受控开关在慢机上 check() 自检瞬时失败
+    await expect(window.getByLabel('自动下载更新')).toBeChecked({
+      timeout: 10_000,
+    });
     await expect(window.getByTestId('update-install')).toBeVisible();
     await expect(window.getByTestId('update-status')).toHaveText(
       '下载完成，点击「重启并安装」',
@@ -100,7 +102,6 @@ test('update experience: check, notes, snooze, skip, auto download and install',
     app = await launch();
     window = await app.firstWindow();
     window.setDefaultTimeout(15_000);
-    await window.waitForTimeout(600);
     await window.getByTestId('nav-settings').click();
     await expect(window.getByLabel('自动下载更新')).toBeChecked();
     await expect(window.getByTestId('update-segments')).toHaveValue('2');
@@ -124,7 +125,6 @@ test('download can be paused, resumed and cancelled', async () => {
   try {
     const window = await app.firstWindow();
     window.setDefaultTimeout(15_000);
-    await window.waitForTimeout(600);
     await window.getByTestId('nav-settings').click();
     await window.getByTestId('update-check').click();
     await expect(window.getByTestId('update-status')).toHaveText(
@@ -174,7 +174,6 @@ test('update failure is visible and retryable', async () => {
   try {
     const window = await app.firstWindow();
     window.setDefaultTimeout(15_000);
-    await window.waitForTimeout(600);
     await window.getByTestId('nav-settings').click();
     await window.getByTestId('update-check').click();
     await expect(window.getByTestId('update-status')).toContainText(
@@ -204,7 +203,6 @@ test('updated banner links to the current release notes', async () => {
   try {
     const window = await app.firstWindow();
     window.setDefaultTimeout(15_000);
-    await window.waitForTimeout(600);
     await expect(window.getByTestId('updated-banner')).toContainText(
       '已更新到',
     );

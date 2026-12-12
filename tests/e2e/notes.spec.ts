@@ -24,7 +24,6 @@ test('notes: create, edit, search, tag and persist after restart', async () => {
   try {
     let window = await app.firstWindow();
     window.setDefaultTimeout(15_000);
-    await window.waitForTimeout(600);
 
     await window.getByTestId('nav-plugin-notes-ui').click();
     await expect(window.getByTestId('plugin-workspace')).toBeVisible();
@@ -73,7 +72,6 @@ test('notes: create, edit, search, tag and persist after restart', async () => {
 
     window = await app.firstWindow();
     window.setDefaultTimeout(15_000);
-    await window.waitForTimeout(600);
     await window.getByTestId('nav-plugin-notes-ui').click();
 
     plugin = window.frameLocator('iframe.plugin-frame');

@@ -200,6 +200,8 @@ function createWindow(): BrowserWindow {
       sandbox: true,
       nodeIntegration: false,
       webSecurity: true,
+      // E2E 窗口离屏且非激活，关闭后台节流，避免计时器被降频放大时序抖动
+      ...(hidden ? { backgroundThrottling: false } : {}),
     },
   });
 

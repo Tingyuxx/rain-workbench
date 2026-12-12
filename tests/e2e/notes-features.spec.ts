@@ -20,7 +20,6 @@ test('notes: properties, templates, daily note and task toggle', async () => {
   try {
     const window = await app.firstWindow();
     window.setDefaultTimeout(20_000);
-    await window.waitForTimeout(600);
 
     await window.getByTestId('nav-plugin-notes-ui').click();
     const plugin = window.frameLocator('iframe.plugin-frame');
@@ -46,7 +45,7 @@ test('notes: properties, templates, daily note and task toggle', async () => {
     await expect(plugin.getByTestId('notes-property-value-项目')).toHaveValue(
       '工作台',
     );
-    await expect.poll(readNotes).toContain('项目: 工作台');
+    await expect.poll(readNotes, { timeout: 10_000 }).toContain('项目: 工作台');
 
     // 属性筛选只保留命中的笔记
     await plugin.getByTestId('notes-new').click();
@@ -84,12 +83,12 @@ test('notes: properties, templates, daily note and task toggle', async () => {
 
     // 勾选任务会改写 Markdown
     await taskRow.locator('input[type=checkbox]').click();
-    await expect.poll(readNotes).toContain('[x] 模板任务');
+    await expect.poll(readNotes, { timeout: 10_000 }).toContain('[x] 模板任务');
 
     // 今天按钮创建当天日记
     await plugin.getByTestId('notes-today').click();
     await expect(plugin.getByTestId('notes-title')).toHaveValue(today());
-    await expect.poll(readNotes).toContain(`title: ${today()}`);
+    await expect.poll(readNotes, { timeout: 10_000 }).toContain(`title: ${today()}`);
   } finally {
     await app.close();
   }
