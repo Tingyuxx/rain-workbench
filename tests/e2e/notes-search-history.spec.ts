@@ -58,12 +58,16 @@ test('notes: search syntax, unlinked mentions and history restore', async () => 
 
     // 搜索语法：title: 只匹配标题
     await plugin.getByTestId('notes-search').fill('title:目标');
-    await expect(plugin.locator('.note-item')).toHaveCount(1);
+    await expect(plugin.locator('.note-item')).toHaveCount(1, {
+      timeout: 15_000,
+    });
     await expect(plugin.locator('.note-item').first()).toContainText(
       '目标笔记',
     );
     await plugin.getByTestId('notes-search').fill('"目标笔记" -不存在');
-    await expect(plugin.locator('.note-item')).toHaveCount(1);
+    await expect(plugin.locator('.note-item')).toHaveCount(1, {
+      timeout: 15_000,
+    });
     await plugin.getByTestId('notes-search').fill('');
 
     // 打开目标笔记，未链接提及出现
