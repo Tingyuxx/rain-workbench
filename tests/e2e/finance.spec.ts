@@ -160,6 +160,7 @@ test('finance: accounts, ledger, reports, calendar and csv import', async () => 
 test('finance: two-level categories, tags and tag report', async () => {
   const profileDir = path.resolve('test-results/e2e-finance-tags-profile');
   fs.rmSync(profileDir, { recursive: true, force: true });
+  const today = todayKey();
 
   const app = await launchWorkbench(profileDir);
 
@@ -264,6 +265,20 @@ test('finance: two-level categories, tags and tag report', async () => {
       plugin.locator('.category-bars', { hasText: '早餐' }),
     ).toBeVisible();
     await plugin.getByTestId('finance-report-dim-tag').click();
+    await expect(
+      plugin.locator('.category-bars', { hasText: '日常' }),
+    ).toBeVisible();
+
+    // 年度报告、热力图与账户/标签对比
+    await plugin.getByTestId('finance-report-mode-year').click();
+    await expect(plugin.getByTestId('finance-year-report')).toBeVisible();
+    await expect(plugin.getByTestId('finance-year-expense')).toContainText(
+      '12.00',
+    );
+    await expect(plugin.getByTestId(`finance-heat-${today}`)).toBeVisible();
+    await expect(
+      plugin.locator('.category-bars', { hasText: '现金' }),
+    ).toBeVisible();
     await expect(
       plugin.locator('.category-bars', { hasText: '日常' }),
     ).toBeVisible();

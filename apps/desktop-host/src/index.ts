@@ -244,6 +244,7 @@ async function main(): Promise<void> {
 
     'finance.state': (params) => kernel.invoke('finance.state', params),
     'finance.month': (params) => kernel.invoke('finance.month', params),
+    'finance.year': (params) => kernel.invoke('finance.year', params),
     'finance.suggestions': (params) =>
       kernel.invoke('finance.suggestions', params),
     'finance.transactions': (params) =>

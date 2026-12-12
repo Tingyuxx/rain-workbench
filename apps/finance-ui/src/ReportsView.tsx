@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { CategoryBars, DailyBars, NetWorthBars, TagBars } from './charts';
+import { YearReportView } from './YearReportView';
 import { FinanceCalendar } from './FinanceCalendar';
 import {
   currentMonthKey,
@@ -34,6 +35,9 @@ export function ReportsView({
 }: ReportsViewProps) {
   const [selected, setSelected] = useState('');
   const [dimension, setDimension] = useState<'category' | 'tag'>('category');
+  const [mode, setMode] = useState<'month' | 'year'>('month');
+  const [year, setYear] = useState(Number(month.slice(0, 4)));
+  const maxYear = Number(currentMonthKey().slice(0, 4));
   const canGoNext = month < currentMonthKey();
 
   useEffect(() => {
@@ -50,6 +54,56 @@ export function ReportsView({
     );
   }, [report]);
 
+  const modeButtons = (
+    <div className="report-mode">
+      <button
+        className={mode === 'month' ? 'active' : ''}
+        data-testid="finance-report-mode-month"
+        onClick={() => setMode('month')}
+      >
+        月
+      </button>
+      <button
+        className={mode === 'year' ? 'active' : ''}
+        data-testid="finance-report-mode-year"
+        onClick={() => setMode('year')}
+      >
+        年
+      </button>
+    </div>
+  );
+
+  if (mode === 'year') {
+    return (
+      <div className="reports-view">
+        <header className="ledger-head">
+          {modeButtons}
+          <div className="month-switch">
+            <button
+              aria-label="上一年"
+              data-testid="finance-year-prev"
+              onClick={() => setYear((value) => value - 1)}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <strong>{year} 年</strong>
+            <button
+              aria-label="下一年"
+              data-testid="finance-year-next"
+              onClick={() => setYear((value) => value + 1)}
+              disabled={year >= maxYear}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </header>
+        <div className="reports-scroll">
+          <YearReportView year={year} />
+        </div>
+      </div>
+    );
+  }
+
   if (loading || !report) {
     return <p className="fin-empty">正在加载…</p>;
   }
@@ -62,6 +116,7 @@ export function ReportsView({
   return (
     <div className="reports-view">
       <header className="ledger-head">
+        {modeButtons}
         <div className="month-switch">
           <button
             aria-label="上个月"

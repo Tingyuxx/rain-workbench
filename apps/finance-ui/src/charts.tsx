@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { categoryIcon } from './icons';
 import { formatCents, shortMonth } from './money';
 import type {
+  AccountTotal,
   Category,
   CategoryTotal,
   DailyTotal,
   NetWorthPoint,
   TagTotal,
+  YearMonthTotal,
 } from './types';
 
 export function NetWorthBars({ points }: { points: NetWorthPoint[] }) {
@@ -157,6 +159,65 @@ export function TagBars({
           </li>
         );
       })}
+    </ul>
+  );
+}
+
+export function MonthlyBars({ months }: { months: YearMonthTotal[] }) {
+  const max = Math.max(
+    ...months.map((month) => Math.max(month.incomeMinor, month.expenseMinor)),
+    1,
+  );
+  return (
+    <div className="month-bars" aria-label="月度收支">
+      {months.map((month) => (
+        <div
+          className={`month-bar-item${month.future ? ' future' : ''}`}
+          key={month.month}
+        >
+          <span className="month-bar-pair">
+            <span
+              className="month-bar income"
+              style={{
+                height: `${Math.max((month.incomeMinor / max) * 100, month.incomeMinor > 0 ? 4 : 1)}%`,
+              }}
+            />
+            <span
+              className="month-bar expense"
+              style={{
+                height: `${Math.max((month.expenseMinor / max) * 100, month.expenseMinor > 0 ? 4 : 1)}%`,
+              }}
+            />
+          </span>
+          <small>{Number(month.month.slice(5))}月</small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function AccountBars({ items }: { items: AccountTotal[] }) {
+  if (items.length === 0) {
+    return <p className="fin-empty">没有账户数据</p>;
+  }
+  const max = Math.max(...items.map((item) => item.expenseMinor), 1);
+  return (
+    <ul className="category-bars">
+      {items.map((item) => (
+        <li key={item.id}>
+          <span className="category-name">{item.name}</span>
+          <span className="category-track">
+            <span
+              className="category-fill expense"
+              style={{ width: `${(item.expenseMinor / max) * 100}%` }}
+            />
+          </span>
+          <span className="category-amount">
+            {formatCents(item.expenseMinor)}
+            <small>收入 {formatCents(item.incomeMinor)}</small>
+          </span>
+        </li>
+      ))}
     </ul>
   );
 }

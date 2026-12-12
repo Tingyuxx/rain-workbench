@@ -20,6 +20,7 @@ import {
   type CsvMapping,
 } from './finance-csv';
 import { FinanceStore } from './finance-store';
+import { buildYearReport } from './finance-year';
 
 const moneySchema = z.union([z.string().min(1), z.number()]);
 
@@ -101,6 +102,10 @@ const adjustSchema = z.object({
 });
 
 const monthSchema = z.object({ month: z.string().optional() });
+
+const yearSchema = z.object({
+  year: z.string().regex(/^\d{4}$/).optional(),
+});
 
 const csvMappingSchema = z.object({
   dateColumn: z.number().int().min(0).max(200),
@@ -215,6 +220,13 @@ export async function financeStorePlugin(
   config.register('finance.deletePreset', (params) => {
     store.deleteTemplate(deleteSchema.parse(params).id);
     return { ok: true };
+  });
+
+  config.register('finance.year', (params) => {
+    const { year } = yearSchema.parse(params ?? {});
+    const today = localTodayKey();
+    const key = year ?? today.slice(0, 4);
+    return buildYearReport(key, store.listYearTransactions(key), today);
   });
 
   config.register('finance.saveAccount', (params) =>

@@ -30,6 +30,7 @@ import {
   listRecentTransactions,
   saveTransaction,
 } from './finance-ledger';
+import { listYearTransactions } from './finance-year';
 import { listSuggestions } from './finance-tags';
 import { searchTransactions as searchTransactionsInDb } from './finance-search';
 import {
@@ -112,6 +113,10 @@ export class FinanceStore {
 
   listRecentTransactions(limit?: number) {
     return listRecentTransactions(this.database(), limit);
+  }
+
+  listYearTransactions(year: string) {
+    return listYearTransactions(this.database(), year);
   }
 
   searchTransactions(filters: Parameters<typeof searchTransactionsInDb>[1]) {

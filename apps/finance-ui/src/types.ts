@@ -113,6 +113,44 @@ export interface NetWorthPoint {
   netWorthMinor: number;
 }
 
+export interface YearMonthTotal {
+  month: string;
+  incomeMinor: number;
+  expenseMinor: number;
+  netMinor: number;
+  future: boolean;
+}
+
+export interface YearHeatCell {
+  date: string;
+  incomeMinor: number;
+  expenseMinor: number;
+  future: boolean;
+}
+
+export interface AccountTotal {
+  id: string;
+  name: string;
+  incomeMinor: number;
+  expenseMinor: number;
+}
+
+export interface YearReport {
+  year: string;
+  today: string;
+  months: YearMonthTotal[];
+  totals: {
+    incomeMinor: number;
+    expenseMinor: number;
+    netMinor: number;
+    savingsRate: number;
+  };
+  heatmap: YearHeatCell[];
+  expenseCategories: CategoryTotal[];
+  expenseTags: TagTotal[];
+  byAccount: AccountTotal[];
+}
+
 export interface TransactionFilters {
   query?: string;
   kind?: 'expense' | 'income' | 'transfer';

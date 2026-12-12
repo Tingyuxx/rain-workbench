@@ -10,6 +10,7 @@
         methods:
           - finance.state
           - finance.month
+          - finance.year
           - finance.suggestions
           - finance.transactions
           - finance.presets
