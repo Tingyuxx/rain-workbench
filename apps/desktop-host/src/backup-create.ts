@@ -4,8 +4,10 @@ import { z } from 'zod';
 import { atomicWriteFile } from '@workbench/storage';
 import type {
   BackupMediaMode,
+  BackupModuleId,
   BackupProgress,
 } from '@workbench/shared/backup/backup';
+import { BackupModuleTracker } from './backup-modules';
 import {
   EXCLUDED_PATTERNS,
   isExcludedPath,
@@ -244,12 +246,16 @@ export async function createBackup(
       const sources = await walkFiles(profileDir, isSkipped);
       const prev = await findPreviousBackup(targetDir, mediaMode);
       const dbFiles = await findDbFiles(profileDir, mediaMode);
+      const modules = new BackupModuleTracker();
+      for (const file of sources) modules.addTotal(file.relative, file.size);
       let dbSourceBytes = 0;
       for (const rel of dbFiles) {
         const stat = await fsp
           .stat(path.join(profileDir, rel))
           .catch(() => null);
-        if (stat) dbSourceBytes += stat.size;
+        if (!stat) continue;
+        dbSourceBytes += stat.size;
+        modules.addTotal(rel, stat.size);
       }
       const copyBytes = sources.reduce(
         (sum, file) => (shouldLink(file, prev) ? sum : sum + file.size),
@@ -268,6 +274,7 @@ export async function createBackup(
       let filesDone = 0;
       let bytesDone = 0;
       let lastEmit = 0;
+      let currentModule: BackupModuleId | undefined;
       const emit = (
         phase: BackupProgress['phase'],
         currentPath?: string,
@@ -287,10 +294,12 @@ export async function createBackup(
         hooks.onProgress({
           phase,
           filesDone,
-          filesTotal: sources.length,
+          filesTotal: sources.length + dbFiles.length,
           bytesDone,
           bytesTotal,
           currentPath,
+          currentModule,
+          modules: modules.snapshot(),
         });
       };
       emit('scan', undefined, true);
@@ -301,6 +310,7 @@ export async function createBackup(
         onFileDone: (file) => {
           filesDone += 1;
           bytesDone += file.size;
+          currentModule = modules.addDone(file.relative, file.size);
           emit('copy', file.relative);
         },
       });
@@ -316,7 +326,9 @@ export async function createBackup(
           rel,
         );
         databases.push({ path: rel, ...snapshot });
+        filesDone += 1;
         bytesDone += snapshot.size;
+        currentModule = modules.addDone(rel, snapshot.size);
         emit('db', rel, true);
       }
       emit('finalize', undefined, true);

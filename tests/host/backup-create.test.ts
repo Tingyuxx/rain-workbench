@@ -428,12 +428,23 @@ describe('backup create', () => {
   it('reports monotonic progress ending at finalize', async () => {
     await writeFile('data/a.txt', 'A');
     await writeFile('data/b.md', 'BB');
-    const events: Array<{ phase: string; filesDone: number }> = [];
+    const events: Array<{
+      phase: string;
+      filesDone: number;
+      filesTotal: number;
+      bytesDone: number;
+      bytesTotal: number;
+      modules?: Array<{
+        filesDone: number;
+        filesTotal: number;
+        bytesDone: number;
+        bytesTotal: number;
+      }>;
+    }> = [];
     await createBackup(
       { profileDir, targetDir, kind: 'manual', appVersion: '1' },
       {
-        onProgress: (progress) =>
-          events.push({ phase: progress.phase, filesDone: progress.filesDone }),
+        onProgress: (progress) => events.push(progress),
       },
     );
     expect(events.length).toBeGreaterThan(0);
@@ -444,6 +455,17 @@ describe('backup create', () => {
         events[i - 1].filesDone,
       );
     }
+
+    // 模块汇总应与整体进度一致，且扫描阶段就带上模块清单
+    const scan = events[0];
+    expect(scan.modules?.length).toBeGreaterThan(0);
+    const final = events[events.length - 1];
+    const sum = (pick: 'filesDone' | 'filesTotal' | 'bytesDone' | 'bytesTotal') =>
+      final.modules?.reduce((total, module) => total + module[pick], 0) ?? 0;
+    expect(sum('filesTotal')).toBe(final.filesTotal);
+    expect(sum('filesDone')).toBe(final.filesDone);
+    expect(sum('bytesTotal')).toBe(final.bytesTotal);
+    expect(sum('bytesDone')).toBe(final.bytesDone);
   });
 
   it('evicts the oldest auto backup when space is short and retries', async () => {

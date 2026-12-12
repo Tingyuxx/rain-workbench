@@ -5,6 +5,8 @@ import type {
 } from '@workbench/shared/backup/backup';
 import { formatBytes, formatUpdateTime } from '../lib/update';
 import {
+  backupModuleLabel,
+  backupModulePercent,
   backupPercent,
   backupPhaseLabel,
   backupStatusText,
@@ -216,6 +218,41 @@ export function BackupCard() {
             {backupPhaseLabel(progress.phase)} · {backupPercent(progress)}%（
             {progress.filesDone}/{progress.filesTotal} 个文件）
           </p>
+          {progress.modules && progress.modules.length > 0 && (
+            <div className="backup-modules" data-testid="backup-modules">
+              {progress.modules.map((module) => {
+                const percent = backupModulePercent(module);
+                return (
+                  <div
+                    className="backup-module"
+                    key={module.id}
+                    data-testid={`backup-module-${module.id}`}
+                  >
+                    <div className="backup-module-head">
+                      <span>{backupModuleLabel(module.id)}</span>
+                      <span className="muted">
+                        {percent}% · {module.filesDone}/{module.filesTotal}{' '}
+                        个文件
+                      </span>
+                    </div>
+                    <div
+                      className="progress"
+                      role="progressbar"
+                      aria-label={`${backupModuleLabel(module.id)} 进度`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={percent}
+                    >
+                      <div
+                        className="progress-bar"
+                        style={{ width: `${percent}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <div className="button-row">
             <button
               className="btn secondary"

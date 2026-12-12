@@ -364,3 +364,21 @@
   transition: width 0.2s ease;
 }
 
+.backup-modules {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.backup-module-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.85rem;
+}
+
+.backup-module .progress {
+  height: 4px;
+  margin-top: 4px;
+}
+

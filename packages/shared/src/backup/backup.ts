@@ -37,6 +37,25 @@ export const DEFAULT_DRILL_INTERVAL_DAYS = 30;
 export const MIN_DRILL_INTERVAL_DAYS = 7;
 export const MAX_DRILL_INTERVAL_DAYS = 90;
 
+/** 备份进度按功能模块归组。 */
+export type BackupModuleId =
+  | 'notes'
+  | 'media'
+  | 'finance'
+  | 'habits'
+  | 'navigation'
+  | 'ai'
+  | 'plugins'
+  | 'other';
+
+export interface BackupModuleProgress {
+  id: BackupModuleId;
+  filesDone: number;
+  filesTotal: number;
+  bytesDone: number;
+  bytesTotal: number;
+}
+
 export interface BackupProgress {
   phase: 'scan' | 'copy' | 'db' | 'finalize';
   filesDone: number;
@@ -44,6 +63,10 @@ export interface BackupProgress {
   bytesDone: number;
   bytesTotal: number;
   currentPath?: string;
+  /** 当前正在处理的模块 */
+  currentModule?: BackupModuleId;
+  /** 各模块累计进度（只含有内容的模块，顺序固定） */
+  modules?: BackupModuleProgress[];
 }
 
 export interface BackupStatus {

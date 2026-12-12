@@ -1,5 +1,7 @@
 import type {
   BackupKind,
+  BackupModuleId,
+  BackupModuleProgress,
   BackupProgress,
   BackupStatus,
 } from '@workbench/shared/backup/backup';
@@ -85,6 +87,37 @@ export function backupPhaseLabel(phase: BackupProgress['phase']): string {
     default:
       return '';
   }
+}
+
+const MODULE_LABELS: Record<BackupModuleId, string> = {
+  notes: '笔记与模板',
+  media: '媒体文件',
+  finance: '财务',
+  habits: '打卡',
+  navigation: '导航',
+  ai: 'AI 会话',
+  plugins: '插件配置',
+  other: '其他数据',
+};
+
+export function backupModuleLabel(id: BackupModuleId): string {
+  return MODULE_LABELS[id];
+}
+
+export function backupModulePercent(module: BackupModuleProgress): number {
+  if (module.bytesTotal > 0) {
+    return Math.min(
+      100,
+      Math.round((module.bytesDone / module.bytesTotal) * 100),
+    );
+  }
+  if (module.filesTotal > 0) {
+    return Math.min(
+      100,
+      Math.round((module.filesDone / module.filesTotal) * 100),
+    );
+  }
+  return 0;
 }
 
 export function backupPercent(progress: BackupProgress): number {
