@@ -79,6 +79,7 @@ export class BackupService {
       settings,
       status,
       defaultTargetDir: this.options.defaultTargetDir,
+      currentAppVersion: this.options.appVersion,
       backups: await listBackupSummaries(settings.targetDir),
     };
   }

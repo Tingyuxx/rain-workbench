@@ -24,6 +24,8 @@ export interface RestorePlan {
   safetyName: string;
   /** 备份的媒体范围；非 all 时恢复需保留当前未备份的媒体 */
   mediaMode: 'all' | 'no-videos' | 'data-only';
+  /** 备份创建时的应用版本；旧备份可能缺失 */
+  appVersion: string | null;
 }
 
 export interface RestoreHooks {
@@ -113,9 +115,13 @@ export function planRestore(
     databases?: unknown;
     media?: unknown;
     mediaMode?: unknown;
+    appVersion?: unknown;
   };
   if (record.format !== 1) {
-    throw new Error('不支持的备份格式');
+    throw new Error(
+      `备份格式 v${String(record.format ?? '?')} 与当前应用不兼容，` +
+        '请先升级应用或使用对应版本恢复',
+    );
   }
   const mediaMode: RestorePlan['mediaMode'] =
     record.mediaMode === 'all' ||
@@ -137,6 +143,10 @@ export function planRestore(
     ),
     safetyName: `data.restore-backup-${stamp}`,
     mediaMode,
+    appVersion:
+      typeof record.appVersion === 'string' && record.appVersion
+        ? record.appVersion
+        : null,
   };
 }
 

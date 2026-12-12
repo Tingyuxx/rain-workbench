@@ -49,6 +49,28 @@ describe('restore planning', () => {
     expect(plan.safetyName).toBe('data.restore-backup-20260101-000000');
   });
 
+  it('exposes the app version recorded in the manifest', () => {
+    const plan = planRestore(
+      '/b',
+      '/p',
+      {
+        format: 1,
+        files: [],
+        databases: [],
+        appVersion: '2026.12.11.5',
+      },
+      's',
+    );
+    expect(plan.appVersion).toBe('2026.12.11.5');
+    const legacy = planRestore(
+      '/b',
+      '/p',
+      { format: 1, files: [], databases: [] },
+      's',
+    );
+    expect(legacy.appVersion).toBeNull();
+  });
+
   it('rejects unsafe, duplicate or unsupported manifests', () => {
     const base = { format: 1, databases: [] as unknown[] };
     expect(() =>

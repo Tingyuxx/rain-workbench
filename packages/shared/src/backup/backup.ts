@@ -93,6 +93,8 @@ export interface BackupView {
   settings: BackupSettings;
   status: BackupStatus;
   defaultTargetDir: string;
+  /** 当前应用版本，用于恢复确认提示 */
+  currentAppVersion: string;
   backups: BackupSummary[];
 }
 
