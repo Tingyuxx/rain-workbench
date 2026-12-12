@@ -25,6 +25,7 @@ import {
   togglePlugin,
 } from './profile-store';
 import { aiCorePlugin } from './ai-plugin';
+import { backupCreateRoute } from './backup-create';
 import { financeStorePlugin } from './finance-plugin';
 import { habitsV4Plugin } from './habits-v4-plugin';
 import { mediaStorePlugin } from './media-plugin';
@@ -277,6 +278,7 @@ async function main(): Promise<void> {
 
     'ai.config.get': (params) => kernel.invoke('ai.config.get', params),
     'ai.config.set': (params) => kernel.invoke('ai.config.set', params),
+    'backup.create': backupCreateRoute(profileDir), // 仅主进程调用
 
     'bundle.list': () => {
       const profile = readProfile(profileDir, bundleIds);

@@ -1,0 +1,249 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { RpcResponse } from '@workbench/shared/protocol/envelope';
+import type {
+  BackupKind,
+  BackupSummary,
+  BackupView,
+} from '@workbench/shared/backup/backup';
+import { BackupSettingsStore } from './backup-settings';
+import { planRestore, writeRestoreMarker } from './backup-restore';
+
+// 全量含媒体可能较慢，宿主调用放宽到 10 分钟（默认 30s 不够）。
+const BACKUP_TIMEOUT_MS = 10 * 60 * 1000;
+
+export interface BackupServiceOptions {
+  profileDir: string;
+  appVersion: string;
+  defaultTargetDir: string;
+  callHost: (
+    method: string,
+    params?: unknown,
+    timeoutMs?: number,
+  ) => Promise<RpcResponse>;
+}
+
+interface HostBackupResult {
+  path: string;
+  createdAt: string;
+  totalBytes: number;
+}
+
+function unwrap(response: RpcResponse): unknown {
+  if ('error' in response) throw new Error(response.error.message);
+  return response.result;
+}
+
+function isInside(parent: string, child: string): boolean {
+  const rel = path.relative(path.resolve(parent), path.resolve(child));
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+export class BackupService {
+  private readonly store: BackupSettingsStore;
+  private busy = false;
+  private idleWaiters: Array<() => void> = [];
+  private listeners = new Set<(view: BackupView) => void>();
+
+  constructor(private readonly options: BackupServiceOptions) {
+    this.store = new BackupSettingsStore(
+      options.profileDir,
+      options.defaultTargetDir,
+    );
+  }
+
+  private async listBackups(targetDir: string): Promise<BackupSummary[]> {
+    let items;
+    try {
+      items = await fs.readdir(targetDir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+
+    const summaries: BackupSummary[] = [];
+    for (const item of items) {
+      if (!item.isDirectory() || !item.name.startsWith('workbench-')) continue;
+      try {
+        const raw = await fs.readFile(
+          path.join(targetDir, item.name, 'manifest.json'),
+          'utf8',
+        );
+        const manifest = JSON.parse(raw) as Record<string, unknown>;
+        if (manifest.format !== 1) continue;
+        summaries.push({
+          path: path.join(targetDir, item.name),
+          kind: manifest.kind === 'auto' ? 'auto' : 'manual',
+          createdAt: String(manifest.createdAt ?? ''),
+          totalBytes: Number(manifest.totalBytes ?? 0),
+          fileCount: Array.isArray(manifest.files)
+            ? manifest.files.length
+            : 0,
+          dbCount: Array.isArray(manifest.databases)
+            ? manifest.databases.length
+            : 0,
+        });
+      } catch {
+        // 无 manifest 的目录忽略
+      }
+    }
+
+    summaries.sort((a, b) =>
+      a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0,
+    );
+    return summaries;
+  }
+
+  async getView(): Promise<BackupView> {
+    const [settings, status] = await Promise.all([
+      this.store.loadSettings(),
+      this.store.loadStatus(),
+    ]);
+    return {
+      settings,
+      status,
+      defaultTargetDir: this.options.defaultTargetDir,
+      backups: await this.listBackups(settings.targetDir),
+    };
+  }
+
+  isBusy(): boolean {
+    return this.busy;
+  }
+
+  /** 订阅状态变化（手动/自动备份、设置变更），返回退订函数。 */
+  subscribe(listener: (view: BackupView) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notify(view: BackupView): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(view);
+      } catch {
+        // 推送失败不影响备份本身
+      }
+    }
+  }
+
+  /** 等待进行中的备份结束；超时后放行（退出流程用）。 */
+  waitIdle(timeoutMs = 60_000): Promise<void> {
+    if (!this.busy) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        this.idleWaiters = this.idleWaiters.filter((fn) => fn !== waiter);
+        resolve();
+      }, timeoutMs);
+      const waiter = (): void => {
+        clearTimeout(timer);
+        resolve();
+      };
+      this.idleWaiters.push(waiter);
+    });
+  }
+
+  private setIdle(): void {
+    this.busy = false;
+    const waiters = this.idleWaiters;
+    this.idleWaiters = [];
+    for (const waiter of waiters) waiter();
+  }
+
+  async create(kind: BackupKind): Promise<BackupView> {
+    if (this.busy) throw new Error('已有备份正在进行，请稍后再试');
+    this.busy = true;
+    try {
+      const settings = await this.store.loadSettings();
+      const status = await this.store.loadStatus();
+      try {
+        const response = await this.options.callHost(
+          'backup.create',
+          {
+            targetDir: settings.targetDir,
+            kind,
+            appVersion: this.options.appVersion,
+          },
+          BACKUP_TIMEOUT_MS,
+        );
+        const result = unwrap(response) as HostBackupResult;
+        await this.store.saveStatus({
+          lastSuccessAt: result.createdAt,
+          lastError: null,
+          lastSize: result.totalBytes,
+          lastPath: result.path,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await this.store.saveStatus({ ...status, lastError: message });
+        throw error;
+      }
+    } finally {
+      this.setIdle();
+    }
+    const view = await this.getView();
+    this.notify(view);
+    return view;
+  }
+
+  /** 每日首次启动自动备份：当天已备份或已关闭则跳过。 */
+  async runDailyBackup(today: string): Promise<void> {
+    const settings = await this.store.loadSettings();
+    if (!settings.enabled || settings.lastAutoDate === today) return;
+    await this.create('auto');
+    const latest = await this.store.loadSettings();
+    await this.store.saveSettings({ ...latest, lastAutoDate: today });
+  }
+
+  async setEnabled(enabled: boolean): Promise<BackupView> {
+    const settings = await this.store.loadSettings();
+    await this.store.saveSettings({ ...settings, enabled });
+    const view = await this.getView();
+    this.notify(view);
+    return view;
+  }
+
+  async setTargetDir(targetDir: string): Promise<BackupView> {
+    const resolved = path.resolve(targetDir);
+    if (isInside(this.options.profileDir, resolved)) {
+      throw new Error('备份目录不能位于 profile 内部');
+    }
+    await fs.mkdir(resolved, { recursive: true });
+    const settings = await this.store.loadSettings();
+    await this.store.saveSettings({ ...settings, targetDir: resolved });
+    const view = await this.getView();
+    this.notify(view);
+    return view;
+  }
+
+  async targetDir(): Promise<string> {
+    const settings = await this.store.loadSettings();
+    return settings.targetDir;
+  }
+
+  /**
+   * 校验所选备份并写入恢复标记；真正的数据替换在下次启动时进行。
+   * 这里只做清单与路径安全预检，SHA-256 全量校验留到重启时。
+   */
+  async prepareRestore(backupDir: string): Promise<void> {
+    const resolved = path.resolve(backupDir);
+    const manifestRaw = await fs
+      .readFile(path.join(resolved, 'manifest.json'), 'utf8')
+      .catch(() => null);
+    if (!manifestRaw) {
+      throw new Error('所选目录不是有效备份（缺少 manifest.json）');
+    }
+    let manifest: unknown;
+    try {
+      manifest = JSON.parse(manifestRaw);
+    } catch {
+      throw new Error('备份清单无法解析');
+    }
+    planRestore(resolved, this.options.profileDir, manifest, 'precheck');
+    await writeRestoreMarker(this.options.profileDir, {
+      backupDir: resolved,
+      createdAt: new Date().toISOString(),
+    });
+  }
+}

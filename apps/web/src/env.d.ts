@@ -3,6 +3,7 @@ import type {
   UpdateState,
 } from '@workbench/shared/update/update';
 import type { AiStreamEvent } from '@workbench/shared/ai/chat';
+import type { BackupView } from '@workbench/shared/backup/backup';
 
 export {};
 
@@ -37,6 +38,17 @@ declare global {
         onMaximizedChange: (
           listener: (maximized: boolean) => void,
         ) => () => void;
+      };
+      backup?: {
+        getState: () => Promise<BackupView>;
+        create: () => Promise<BackupView>;
+        setEnabled: (enabled: boolean) => Promise<BackupView>;
+        chooseTarget: () => Promise<BackupView>;
+        openFolder: () => Promise<{ ok: boolean; opened: boolean }>;
+        restore: (
+          path: string,
+        ) => Promise<{ ok: boolean; restartRequired: boolean; relaunched: boolean }>;
+        onState: (listener: (view: BackupView) => void) => () => void;
       };
       host?: {
         onFailed: (listener: (message: string) => void) => () => void;

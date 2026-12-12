@@ -1,0 +1,99 @@
+import {
+  app,
+  dialog,
+  ipcMain,
+  shell,
+  type BrowserWindow,
+  type IpcMainInvokeEvent,
+} from 'electron';
+import type { BackupService } from './backup-service';
+
+interface RegisterBackupIpcOptions {
+  service: BackupService;
+  getWindow: () => BrowserWindow | null;
+}
+
+export function registerBackupIpc({
+  service,
+  getWindow,
+}: RegisterBackupIpcOptions): void {
+  const isTrusted = (event: IpcMainInvokeEvent): boolean => {
+    const window = getWindow();
+    return (
+      window !== null &&
+      !window.isDestroyed() &&
+      event.senderFrame === window.webContents.mainFrame
+    );
+  };
+
+  const handle = (
+    channel: string,
+    action: (params?: unknown) => unknown,
+  ): void => {
+    ipcMain.handle(channel, (event, params) => {
+      if (!isTrusted(event)) {
+        throw new Error('unauthorized sender');
+      }
+      return action(params);
+    });
+  };
+
+  handle('workbench:backup:get-state', () => service.getView());
+
+  handle('workbench:backup:create', () => service.create('manual'));
+
+  handle('workbench:backup:set-enabled', (params) => {
+    const enabled = (params as { enabled?: unknown } | undefined)?.enabled;
+    if (typeof enabled !== 'boolean') {
+      throw new Error('缺少 enabled 参数');
+    }
+    return service.setEnabled(enabled);
+  });
+
+  handle('workbench:backup:choose-target', async () => {
+    if (process.env.WORKBENCH_E2E === '1') return service.getView();
+    const window = getWindow();
+    const result = window
+      ? await dialog.showOpenDialog(window, {
+          title: '选择备份文件夹',
+          properties: ['openDirectory', 'createDirectory'],
+        })
+      : await dialog.showOpenDialog({
+          title: '选择备份文件夹',
+          properties: ['openDirectory', 'createDirectory'],
+        });
+    const chosen = result.canceled ? undefined : result.filePaths[0];
+    return chosen ? service.setTargetDir(chosen) : service.getView();
+  });
+
+  handle('workbench:backup:open-folder', async () => {
+    if (process.env.WORKBENCH_E2E === '1') return { ok: true, opened: false };
+    const message = await shell.openPath(await service.targetDir());
+    if (message) throw new Error(message);
+    return { ok: true, opened: true };
+  });
+
+  handle('workbench:backup:restore', async (params) => {
+    const backupDir = (params as { path?: unknown } | undefined)?.path;
+    if (typeof backupDir !== 'string' || !backupDir) {
+      throw new Error('缺少备份路径');
+    }
+    await service.prepareRestore(backupDir);
+    if (process.env.WORKBENCH_E2E === '1') {
+      return { ok: true, restartRequired: true, relaunched: false };
+    }
+    app.relaunch();
+    app.quit();
+    return { ok: true, restartRequired: true, relaunched: true };
+  });
+
+  service.subscribe((view) => {
+    const window = getWindow();
+    if (!window || window.isDestroyed()) return;
+    try {
+      window.webContents.send('workbench:backup:state', view);
+    } catch (error) {
+      console.error('[backup] 推送状态失败：', error);
+    }
+  });
+}

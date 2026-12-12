@@ -14,6 +14,7 @@ import type {
 } from '@workbench/shared/update/update';
 import { pluginColor } from '../lib/plugin-color';
 import { UpdateCard } from '../components/UpdateCard';
+import { BackupCard } from '../components/BackupCard';
 import type {
   AiConfig,
   AiConfigPatch,
@@ -135,6 +136,8 @@ export function SettingsPage({
         onAction={onUpdateAction}
         onPreferences={onUpdatePreferences}
       />
+
+      <BackupCard />
 
       <div className="settings-grid">
         <Card title="功能包" extra={`${bundles.length} 个`}>

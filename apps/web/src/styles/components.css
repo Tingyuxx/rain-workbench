@@ -31,6 +31,17 @@
   background: var(--surface);
 }
 
+.btn.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.btn.danger:hover {
+  background: #a8231a;
+  border-color: #a8231a;
+}
+
 .button-row {
   display: flex;
   flex-wrap: wrap;

@@ -4,12 +4,16 @@ interface CardProps {
   title?: string;
   extra?: ReactNode;
   className?: string;
+  testId?: string;
   children: ReactNode;
 }
 
-export function Card({ title, extra, className, children }: CardProps) {
+export function Card({ title, extra, className, testId, children }: CardProps) {
   return (
-    <section className={`card${className ? ` ${className}` : ''}`}>
+    <section
+      className={`card${className ? ` ${className}` : ''}`}
+      data-testid={testId}
+    >
       {(title || extra) && (
         <div className="card-header">
           {title ? <h2>{title}</h2> : <span />}

@@ -4,6 +4,7 @@ import type {
   UpdateState,
 } from '@workbench/shared/update/update';
 import type { AiStreamEvent } from '@workbench/shared/ai/chat';
+import type { BackupView } from '@workbench/shared/backup/backup';
 
 const update = {
   getState: (): Promise<UpdateState> =>
@@ -75,6 +76,32 @@ const windowControls = {
   },
 };
 
+const backup = {
+  getState: (): Promise<BackupView> =>
+    ipcRenderer.invoke('workbench:backup:get-state'),
+  create: (): Promise<BackupView> =>
+    ipcRenderer.invoke('workbench:backup:create'),
+  setEnabled: (enabled: boolean): Promise<BackupView> =>
+    ipcRenderer.invoke('workbench:backup:set-enabled', { enabled }),
+  chooseTarget: (): Promise<BackupView> =>
+    ipcRenderer.invoke('workbench:backup:choose-target'),
+  openFolder: (): Promise<{ ok: boolean; opened: boolean }> =>
+    ipcRenderer.invoke('workbench:backup:open-folder'),
+  restore: (
+    backupPath: string,
+  ): Promise<{ ok: boolean; restartRequired: boolean; relaunched: boolean }> =>
+    ipcRenderer.invoke('workbench:backup:restore', { path: backupPath }),
+  onState: (listener: (view: BackupView) => void): (() => void) => {
+    const handler = (_event: IpcRendererEvent, view: BackupView): void => {
+      listener(view);
+    };
+    ipcRenderer.on('workbench:backup:state', handler);
+    return () => {
+      ipcRenderer.removeListener('workbench:backup:state', handler);
+    };
+  },
+};
+
 const host = {
   onFailed: (listener: (message: string) => void): (() => void) => {
     const handler = (_event: IpcRendererEvent, message: string): void => {
@@ -106,6 +133,7 @@ contextBridge.exposeInMainWorld('workbench', {
   invoke: (method: string, params?: unknown): Promise<unknown> =>
     ipcRenderer.invoke('workbench:invoke', method, params),
   update,
+  backup,
   window: windowControls,
   host,
   ai,

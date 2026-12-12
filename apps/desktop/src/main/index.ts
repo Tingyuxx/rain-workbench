@@ -30,6 +30,9 @@ import {
 import { registerMediaProtocol } from './media-protocol';
 import { registerPluginProtocol } from './plugin-protocol';
 import { registerUpdateIpc } from './update/update-ipc';
+import { registerBackup } from './backup/backup-bootstrap';
+import { restoreOnStartup } from './backup/backup-restore';
+import type { BackupService } from './backup/backup-service';
 import { createUpdateScheduler } from './update/update-scheduler';
 import { createUpdateService } from './update/create-update-service';
 
@@ -70,7 +73,9 @@ let hostReady: Promise<void> | null = null;
 let mainWindow: BrowserWindow | null = null;
 let nextRequestId = 0;
 let quitting = false;
+let waitingForBackup = false;
 let aiIpc: AiIpc | null = null;
+let backupService: BackupService | null = null;
 
 const pending = new Map<
   string,
@@ -161,6 +166,7 @@ function startHost(): Promise<void> {
 async function callHost(
   method: string,
   params?: unknown,
+  timeoutMs = 30000,
 ): Promise<RpcResponse> {
   await startHost();
   if (!host) {
@@ -173,7 +179,7 @@ async function callHost(
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error(`desktop-host 请求超时：${method}`));
-    }, 30000);
+    }, timeoutMs);
 
     pending.set(id, { resolve, reject, timer });
     host!.send({ type: 'rpc', request: { id, method, params } });
@@ -275,6 +281,16 @@ if (!hasSingleInstanceLock) {
 app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return;
   Menu.setApplicationMenu(null);
+  // 若上次请求了恢复备份，必须在宿主/更新服务读写数据之前完成替换
+  await restoreOnStartup(profileDirPath(), {
+    showError: (message) => {
+      console.error('[backup]', message);
+      // E2E 下不弹阻塞式对话框，避免卡住启动
+      if (process.env.WORKBENCH_E2E !== '1') {
+        dialog.showErrorBox('恢复备份失败', message);
+      }
+    },
+  });
   registerPluginProtocol(pluginsRoot(isDev, projectRoot));
   registerMediaProtocol(mediaRootPath());
 
@@ -288,6 +304,13 @@ app.whenReady().then(async () => {
   });
   registerUpdateIpc({
     service: updateService,
+    getWindow: () => mainWindow,
+  });
+
+  backupService = registerBackup({
+    profileDir: profileDirPath(),
+    appVersion: app.getVersion(),
+    callHost,
     getWindow: () => mainWindow,
   });
 
@@ -363,6 +386,15 @@ app.whenReady().then(async () => {
             )
           );
         }
+        // 备份只允许经专用 IPC（workbench:backup:*）调用，禁止渲染层绕过
+        // BackupService 直接触发宿主备份
+        if (method.startsWith('backup.')) {
+          return fail(
+            'main',
+            ErrorCodes.MethodNotFound,
+            `unknown method: ${method}`,
+          );
+        }
         return await callHost(method, params);
       } catch (error) {
         return fail(
@@ -406,8 +438,15 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
   if (quitting) return;
+  // 备份进行中：先等它结束（最多 60 秒），避免半截快照与残留临时目录。
+  if (!waitingForBackup && backupService?.isBusy()) {
+    waitingForBackup = true;
+    event.preventDefault();
+    void backupService.waitIdle(60000).finally(() => app.quit());
+    return;
+  }
   quitting = true;
   host?.send({ type: 'shutdown' });
   setTimeout(() => {
