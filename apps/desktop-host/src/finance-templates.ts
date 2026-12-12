@@ -1,6 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { SqliteDatabase } from '@workbench/storage';
-import { getAccount, getCategory } from './finance-accounts';
+import {
+  getAccount,
+  getCategory,
+  listAccounts,
+  listCategories,
+} from './finance-accounts';
 import { listRecentTransactions } from './finance-ledger';
 import { normalizeTags } from './finance-tags';
 
@@ -92,9 +97,14 @@ function assertActiveAccount(db: SqliteDatabase, id: string): void {
   if (account.archived) throw new Error('账户已归档');
 }
 
-function assertActiveCategory(db: SqliteDatabase, id: string): void {
+function assertActiveCategory(
+  db: SqliteDatabase,
+  id: string,
+  kind: 'expense' | 'income',
+): void {
   const category = getCategory(db, id);
   if (!category || category.kind === 'adjust') throw new Error('分类不存在');
+  if (category.kind !== kind) throw new Error('分类与模板收支类型不一致');
   if (category.archived) throw new Error('分类已归档');
   if (category.parentId) {
     const parent = getCategory(db, category.parentId);
@@ -135,7 +145,7 @@ export function saveTemplate(
     if (!accountId) throw new Error('请选择账户');
     if (!categoryId) throw new Error('请选择分类');
     assertActiveAccount(db, accountId);
-    assertActiveCategory(db, categoryId);
+    assertActiveCategory(db, categoryId, input.kind);
     toAccountId = undefined;
   }
 
@@ -209,21 +219,11 @@ export function deleteTemplate(db: SqliteDatabase, id: string): void {
   db.prepare('DELETE FROM transaction_templates WHERE id = ?').run(id);
 }
 
-function isActiveAccount(db: SqliteDatabase, id: string): boolean {
-  const account = getAccount(db, id);
-  return Boolean(account && !account.archived);
-}
-
-function isActiveCategory(db: SqliteDatabase, id: string): boolean {
-  const category = getCategory(db, id);
-  if (!category || category.kind === 'adjust' || category.archived) {
-    return false;
-  }
-  if (category.parentId) {
-    const parent = getCategory(db, category.parentId);
-    if (!parent || parent.archived) return false;
-  }
-  return true;
+function recentKey(parts: unknown[]): string {
+  return createHash('sha1')
+    .update(JSON.stringify(parts))
+    .digest('hex')
+    .slice(0, 16);
 }
 
 /** 最近使用：仅取恰好两条分录的普通交易，去重后供快捷复用。 */
@@ -232,6 +232,29 @@ export function recentPresets(
   limit = 8,
 ): EntryPreset[] {
   const transactions = listRecentTransactions(db, 50);
+  // 一次性取活跃账户/分类，避免按交易逐条查询
+  const accountById = new Map(
+    listAccounts(db).map((account) => [account.id, account]),
+  );
+  const categoryById = new Map(
+    listCategories(db, true).map((category) => [category.id, category]),
+  );
+  const activeAccount = (id: string): boolean => {
+    const account = accountById.get(id);
+    return Boolean(account && !account.archived);
+  };
+  const activeCategory = (id: string): boolean => {
+    const category = categoryById.get(id);
+    if (!category || category.kind === 'adjust' || category.archived) {
+      return false;
+    }
+    if (category.parentId) {
+      const parent = categoryById.get(category.parentId);
+      if (!parent || parent.archived) return false;
+    }
+    return true;
+  };
+
   const presets = new Map<string, EntryPreset>();
 
   for (const transaction of transactions) {
@@ -252,16 +275,20 @@ export function recentPresets(
       const from = accountPostings.find((posting) => posting.amountMinor < 0);
       const to = accountPostings.find((posting) => posting.amountMinor > 0);
       if (!from?.accountId || !to?.accountId) continue;
-      if (
-        !isActiveAccount(db, from.accountId) ||
-        !isActiveAccount(db, to.accountId)
-      ) {
+      if (!activeAccount(from.accountId) || !activeAccount(to.accountId)) {
         continue;
       }
-      const key = `transfer|${from.accountId}|${to.accountId}|${transaction.payee}|${transaction.note}|${[...tags].sort().join(',')}`;
+      const key = recentKey([
+        'transfer',
+        from.accountId,
+        to.accountId,
+        transaction.payee,
+        transaction.note,
+        [...tags].sort(),
+      ]);
       if (presets.has(key)) continue;
       presets.set(key, {
-        id: key,
+        id: `recent-${key}`,
         source: 'recent',
         name: `转账 ${from.accountName ?? ''} → ${to.accountName ?? ''}`,
         kind: 'transfer',
@@ -278,17 +305,24 @@ export function recentPresets(
     if (!categoryPosting?.categoryId) continue;
     const accountId = accountPostings[0].accountId;
     if (
-      !isActiveAccount(db, accountId) ||
-      !isActiveCategory(db, categoryPosting.categoryId)
+      !activeAccount(accountId) ||
+      !activeCategory(categoryPosting.categoryId)
     ) {
       continue;
     }
     const kind: PresetKind =
       transaction.kind === 'income' ? 'income' : 'expense';
-    const key = `${kind}|${accountId}|${categoryPosting.categoryId}|${transaction.payee}|${transaction.note}|${[...tags].sort().join(',')}`;
+    const key = recentKey([
+      kind,
+      accountId,
+      categoryPosting.categoryId,
+      transaction.payee,
+      transaction.note,
+      [...tags].sort(),
+    ]);
     if (presets.has(key)) continue;
     presets.set(key, {
-      id: key,
+      id: `recent-${key}`,
       source: 'recent',
       name:
         categoryPosting.categoryName ??

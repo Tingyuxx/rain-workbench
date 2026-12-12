@@ -144,6 +144,22 @@
   color: var(--fin-primary);
 }
 
+.preset-chip {
+  display: inline-flex;
+  align-items: center;
+}
+
+.preset-chips .preset-apply {
+  border-radius: 999px 0 0 999px;
+}
+
+.preset-delete {
+  border-left: none;
+  border-radius: 0 999px 999px 0;
+  color: var(--muted);
+  padding: 4px 8px;
+}
+
 .preset-star {
   color: var(--fin-primary);
   font-size: 11px;

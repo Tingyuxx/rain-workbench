@@ -121,6 +121,15 @@ export default function App() {
     }
   }
 
+  async function deletePreset(id: string): Promise<void> {
+    try {
+      await invoke('finance.deletePreset', { id });
+      await refreshAll();
+    } catch (deleteError) {
+      setError(errorMessage(deleteError));
+    }
+  }
+
   function editTransaction(transaction: TransactionView): void {
     if (transaction.kind === 'adjust') return;
     if (transaction.postings.length > 2) {
@@ -248,6 +257,7 @@ export default function App() {
           accounts={state.accounts}
           onClose={() => setTxDialog(null)}
           onSaved={refreshAll}
+          onDeleteTemplate={(id) => void deletePreset(id)}
         />
       )}
 

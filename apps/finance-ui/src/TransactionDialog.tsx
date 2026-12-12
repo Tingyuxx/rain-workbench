@@ -26,6 +26,7 @@ interface TransactionDialogProps {
   accounts: AccountView[];
   onClose: () => void;
   onSaved: () => Promise<void> | void;
+  onDeleteTemplate?: (id: string) => void;
 }
 
 export function TransactionDialog({
@@ -37,6 +38,7 @@ export function TransactionDialog({
   accounts,
   onClose,
   onSaved,
+  onDeleteTemplate,
 }: TransactionDialogProps) {
   const modalProps = useModalProps(onClose);
   const categoryById = new Map(
@@ -238,6 +240,7 @@ export function TransactionDialog({
           presets={presets ?? []}
           onApply={applyPreset}
           onSaveTemplate={saveAsTemplate}
+          onDeleteTemplate={onDeleteTemplate}
         />
 
         <div className="entry-types">
@@ -282,7 +285,10 @@ export function TransactionDialog({
           <CategoryPicker
             categories={visibleCategories}
             value={categoryId}
-            onChange={setCategoryId}
+            onChange={(id) => {
+              setError('');
+              setCategoryId(id);
+            }}
           />
         )}
 
@@ -300,7 +306,10 @@ export function TransactionDialog({
             <select
               data-testid="finance-tx-account"
               value={accountId}
-              onChange={(event) => setAccountId(event.target.value)}
+              onChange={(event) => {
+                setError('');
+                setAccountId(event.target.value);
+              }}
             >
               {activeAccounts.map((account) => (
                 <option key={account.id} value={account.id}>
@@ -316,7 +325,10 @@ export function TransactionDialog({
               <select
                 data-testid="finance-tx-to-account"
                 value={toAccountId}
-                onChange={(event) => setToAccountId(event.target.value)}
+                onChange={(event) => {
+                  setError('');
+                  setToAccountId(event.target.value);
+                }}
               >
                 {activeAccounts.map((account) => (
                   <option key={account.id} value={account.id}>

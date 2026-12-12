@@ -6,12 +6,15 @@ interface PresetChipsProps {
   onApply: (preset: EntryPreset) => void;
   /** 传了就显示「存为模板」输入行；抛错时由外部显示错误。 */
   onSaveTemplate?: (name: string) => Promise<void> | void;
+  /** 传了就允许删除模板。 */
+  onDeleteTemplate?: (id: string) => void;
 }
 
 export function PresetChips({
   presets,
   onApply,
   onSaveTemplate,
+  onDeleteTemplate,
 }: PresetChipsProps) {
   const [name, setName] = useState('');
 
@@ -34,21 +37,33 @@ export function PresetChips({
       {presets.length > 0 && (
         <div className="preset-chips">
           {presets.map((preset) => (
-            <button
-              key={`${preset.source}-${preset.id}`}
-              data-testid={`finance-preset-${preset.source}-${preset.id}`}
-              title={
-                preset.source === 'template'
-                  ? `模板：${preset.name}`
-                  : '最近使用'
-              }
-              onClick={() => onApply(preset)}
-            >
-              {preset.source === 'template' && (
-                <span className="preset-star">★</span>
+            <span className="preset-chip" key={`${preset.source}-${preset.id}`}>
+              <button
+                className="preset-apply"
+                data-testid={`finance-preset-${preset.source}-${preset.id}`}
+                title={
+                  preset.source === 'template'
+                    ? `模板：${preset.name}`
+                    : '最近使用'
+                }
+                onClick={() => onApply(preset)}
+              >
+                {preset.source === 'template' && (
+                  <span className="preset-star">★</span>
+                )}
+                {preset.name}
+              </button>
+              {preset.source === 'template' && onDeleteTemplate && (
+                <button
+                  className="preset-delete"
+                  data-testid={`finance-preset-delete-${preset.id}`}
+                  title="删除模板"
+                  onClick={() => onDeleteTemplate(preset.id)}
+                >
+                  ×
+                </button>
               )}
-              {preset.name}
-            </button>
+            </span>
           ))}
         </div>
       )}

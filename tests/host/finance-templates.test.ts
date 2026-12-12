@@ -104,6 +104,10 @@ describe('finance templates and presets', () => {
     );
     expect(presets.some((preset) => preset.kind === 'transfer')).toBe(true);
     expect(presets.some((preset) => preset.payee === '拆分')).toBe(false);
+    expect(presets.find((preset) => preset.kind === 'transfer')).toMatchObject({
+      accountId: bank.id,
+      toAccountId: cash.id,
+    });
   });
 
   it('skips adjust transactions in recent presets', () => {
@@ -127,6 +131,47 @@ describe('finance templates and presets', () => {
         categoryId: 'cat-food',
       }),
     ).toThrow();
+  });
+
+  it('rejects a template whose category kind does not match', () => {
+    const cash = createAccount('现金', 'cash', '100.00');
+    expect(() =>
+      store.saveTemplate({
+        name: '错配',
+        kind: 'expense',
+        accountId: cash.id,
+        categoryId: 'cat-salary',
+      }),
+    ).toThrow();
+  });
+
+  it('falls back to empty tags for corrupted template rows', async () => {
+    const badDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'workbench-finance-bad-'),
+    );
+    const db = openDatabase(
+      path.join(badDir, 'finance.db'),
+      financeMigrations,
+    );
+    db.prepare(
+      `INSERT INTO transaction_templates (id, name, kind, tags, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(
+      'bad',
+      '坏模板',
+      'expense',
+      'not-json',
+      '2026-12-12T00:00:00.000Z',
+      '2026-12-12T00:00:00.000Z',
+    );
+    db.close();
+
+    const badStore = new FinanceStore(badDir);
+    badStore.init();
+    expect(badStore.listTemplates()[0].tags).toEqual([]);
+    badStore.close();
+
+    await fs.rm(badDir, { recursive: true, force: true });
   });
 
   it('upgrades an existing v2 database without losing data', async () => {
