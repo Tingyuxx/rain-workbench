@@ -4,6 +4,7 @@ import type { Context } from 'cordis';
 import type { KernelPluginConfig } from '@workbench/kernel';
 import {
   currentMonthKey,
+  isValidDateKey,
   isValidMonthKey,
   localTodayKey,
 } from './finance-format';
@@ -68,7 +69,9 @@ const transactionSchema = z.object({
 
 const deleteSchema = z.object({ id: z.string().min(1) });
 
-const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const dateKeySchema = z
+  .string()
+  .refine((value) => isValidDateKey(value), '日期无效');
 
 const transactionSearchSchema = z.object({
   query: z.string().max(100).optional(),

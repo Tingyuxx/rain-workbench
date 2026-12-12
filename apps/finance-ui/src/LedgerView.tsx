@@ -115,7 +115,7 @@ export function LedgerView({
         });
     }, 250);
     return () => clearTimeout(timer);
-  }, [filters, searchingActive]);
+  }, [filters, searchingActive, report]);
 
   return (
     <div className="ledger-view">
@@ -192,7 +192,9 @@ export function LedgerView({
             <p className="fin-error">{searchError}</p>
           ) : (
             <>
-              <p className="fin-hint">找到 {results?.length ?? 0} 条</p>
+              <p className="fin-hint">
+                找到 {results?.length ?? 0} 条（最多显示 200 条，回看最近 2000 条）
+              </p>
               <TransactionList
                 transactions={results ?? []}
                 categories={categories}

@@ -276,12 +276,10 @@ test('finance: two-level categories, tags and tag report', async () => {
       '12.00',
     );
     await expect(plugin.getByTestId(`finance-heat-${today}`)).toBeVisible();
-    await expect(
-      plugin.locator('.category-bars', { hasText: '现金' }),
-    ).toBeVisible();
-    await expect(
-      plugin.locator('.category-bars', { hasText: '日常' }),
-    ).toBeVisible();
+    await expect(plugin.getByTestId('finance-year-accounts')).toContainText(
+      '现金',
+    );
+    await expect(plugin.getByTestId('finance-year-tags')).toContainText('日常');
   } finally {
     await app.close();
   }

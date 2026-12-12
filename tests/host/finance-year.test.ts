@@ -106,11 +106,29 @@ describe('finance year report', () => {
     expect(cells.find((cell) => cell.date === '2028-02-11')?.future).toBe(true);
   });
 
-  it('totals accounts while excluding transfers', () => {
+  it('totals accounts while excluding transfers and adjustments', () => {
+    const adjust: TransactionView = {
+      id: 'a1',
+      date: '2027-01-11',
+      payee: '',
+      note: '',
+      kind: 'adjust',
+      amountMinor: 500,
+      postings: [
+        { accountId: 'cash', accountName: '现金', amountMinor: 500 },
+        {
+          categoryId: 'cat-adjust',
+          categoryName: '余额调整',
+          categoryKind: 'adjust',
+          amountMinor: -500,
+        },
+      ],
+    };
     const items = accountTotals([
       expense('2027-01-05', 1000, 'cash'),
       income('2027-01-06', 5000),
       transfer,
+      adjust,
     ]);
     expect(items.find((item) => item.id === 'cash')).toMatchObject({
       expenseMinor: 1000,

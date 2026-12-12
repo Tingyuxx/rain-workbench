@@ -66,7 +66,10 @@ export function ReportsView({
       <button
         className={mode === 'year' ? 'active' : ''}
         data-testid="finance-report-mode-year"
-        onClick={() => setMode('year')}
+        onClick={() => {
+          setMode('year');
+          setYear(Number(month.slice(0, 4)));
+        }}
       >
         年
       </button>
@@ -82,7 +85,7 @@ export function ReportsView({
             <button
               aria-label="上一年"
               data-testid="finance-year-prev"
-              onClick={() => setYear((value) => value - 1)}
+              onClick={() => setYear((value) => Math.max(1970, value - 1))}
             >
               <ChevronLeft size={16} />
             </button>

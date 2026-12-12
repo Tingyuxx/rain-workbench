@@ -87,13 +87,13 @@ export function YearReportView({ year }: { year: number }) {
       </section>
 
       <div className="report-columns">
-        <section className="fin-card">
+        <section className="fin-card" data-testid="finance-year-accounts">
           <header className="fin-card-head">
             <h2>按账户对比</h2>
           </header>
           <AccountBars items={report.byAccount} />
         </section>
-        <section className="fin-card">
+        <section className="fin-card" data-testid="finance-year-tags">
           <header className="fin-card-head">
             <h2>按标签对比</h2>
           </header>
