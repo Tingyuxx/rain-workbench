@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { categoryIcon } from './icons';
 import { formatCents, shortMonth } from './money';
 import type {
@@ -5,6 +6,7 @@ import type {
   CategoryTotal,
   DailyTotal,
   NetWorthPoint,
+  TagTotal,
 } from './types';
 
 export function NetWorthBars({ points }: { points: NetWorthPoint[] }) {
@@ -43,24 +45,104 @@ export function CategoryBars({
   categories: Category[];
   tone: 'income' | 'expense';
 }) {
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const total = items.reduce((sum, item) => sum + item.amountMinor, 0);
   if (items.length === 0) {
     return <p className="fin-empty">本月还没有数据</p>;
   }
+
+  function renderBar(
+    key: string,
+    id: string,
+    name: string,
+    amount: number,
+    nested: boolean,
+    hasChildren: boolean,
+  ) {
+    const share = total > 0 ? (amount / total) * 100 : 0;
+    const Icon = categoryIcon(
+      categories.find((category) => category.id === id)?.icon ?? 'more',
+    );
+    return (
+      <li key={key} className={nested ? 'category-bar-child' : ''}>
+        <span className={`category-dot ${tone}`}>
+          <Icon size={13} />
+        </span>
+        <span className="category-name">{name}</span>
+        {hasChildren && (
+          <button
+            className="category-expand"
+            aria-label="展开子分类"
+            data-testid={`finance-category-expand-${id}`}
+            onClick={() =>
+              setExpanded((current) => ({ ...current, [id]: !current[id] }))
+            }
+          >
+            {expanded[id] ? '−' : '+'}
+          </button>
+        )}
+        <span className="category-track">
+          <span
+            className={`category-fill ${tone}`}
+            style={{ width: `${share}%` }}
+          />
+        </span>
+        <span className="category-amount">
+          {formatCents(amount)}
+          <small>{Math.round(share)}%</small>
+        </span>
+      </li>
+    );
+  }
+
+  return (
+    <ul className="category-bars">
+      {items.flatMap((item) => {
+        const parent = renderBar(
+          item.id,
+          item.id,
+          item.name,
+          item.amountMinor,
+          false,
+          Boolean(item.children?.length),
+        );
+        if (!expanded[item.id] || !item.children) return [parent];
+        return [
+          parent,
+          ...item.children.map((child) =>
+            renderBar(
+              `${item.id}-${child.id}`,
+              child.id,
+              child.name,
+              child.amountMinor,
+              true,
+              false,
+            ),
+          ),
+        ];
+      })}
+    </ul>
+  );
+}
+
+export function TagBars({
+  items,
+  tone,
+}: {
+  items: TagTotal[];
+  tone: 'income' | 'expense';
+}) {
+  if (items.length === 0) {
+    return <p className="fin-empty">本月还没有标签数据</p>;
+  }
+  const total = items.reduce((sum, item) => sum + item.amountMinor, 0);
   return (
     <ul className="category-bars">
       {items.map((item) => {
         const share = total > 0 ? (item.amountMinor / total) * 100 : 0;
-        const Icon = categoryIcon(
-          categories.find((category) => category.id === item.id)?.icon ??
-            'more',
-        );
         return (
-          <li key={item.id}>
-            <span className={`category-dot ${tone}`}>
-              <Icon size={13} />
-            </span>
-            <span className="category-name">{item.name}</span>
+          <li key={item.tag}>
+            <span className="tx-tag">{item.tag}</span>
             <span className="category-track">
               <span
                 className={`category-fill ${tone}`}

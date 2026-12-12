@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { CategoryBars, DailyBars, NetWorthBars } from './charts';
+import { CategoryBars, DailyBars, NetWorthBars, TagBars } from './charts';
 import { FinanceCalendar } from './FinanceCalendar';
 import {
   currentMonthKey,
@@ -33,6 +33,7 @@ export function ReportsView({
   onAdd,
 }: ReportsViewProps) {
   const [selected, setSelected] = useState('');
+  const [dimension, setDimension] = useState<'category' | 'tag'>('category');
   const canGoNext = month < currentMonthKey();
 
   useEffect(() => {
@@ -99,28 +100,53 @@ export function ReportsView({
           <NetWorthBars points={report.netWorthTrend} />
         </section>
 
+        <div className="report-dimension">
+          <button
+            className={dimension === 'category' ? 'active' : ''}
+            data-testid="finance-report-dim-category"
+            onClick={() => setDimension('category')}
+          >
+            按分类
+          </button>
+          <button
+            className={dimension === 'tag' ? 'active' : ''}
+            data-testid="finance-report-dim-tag"
+            onClick={() => setDimension('tag')}
+          >
+            按标签
+          </button>
+        </div>
+
         <div className="report-columns">
           <section className="fin-card">
             <header className="fin-card-head">
-              <h2>支出分类</h2>
+              <h2>{dimension === 'category' ? '支出分类' : '支出标签'}</h2>
               <small>{formatCents(report.summary.expenseMinor)}</small>
             </header>
-            <CategoryBars
-              items={report.expenseCategories}
-              categories={categories}
-              tone="expense"
-            />
+            {dimension === 'category' ? (
+              <CategoryBars
+                items={report.expenseCategories}
+                categories={categories}
+                tone="expense"
+              />
+            ) : (
+              <TagBars items={report.expenseTags ?? []} tone="expense" />
+            )}
           </section>
           <section className="fin-card">
             <header className="fin-card-head">
-              <h2>收入分类</h2>
+              <h2>{dimension === 'category' ? '收入分类' : '收入标签'}</h2>
               <small>{formatCents(report.summary.incomeMinor)}</small>
             </header>
-            <CategoryBars
-              items={report.incomeCategories}
-              categories={categories}
-              tone="income"
-            />
+            {dimension === 'category' ? (
+              <CategoryBars
+                items={report.incomeCategories}
+                categories={categories}
+                tone="income"
+              />
+            ) : (
+              <TagBars items={report.incomeTags ?? []} tone="income" />
+            )}
           </section>
         </div>
 

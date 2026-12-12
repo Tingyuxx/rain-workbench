@@ -11,6 +11,11 @@ interface CategoryManagerProps {
   onChanged: () => Promise<void> | void;
 }
 
+const GROUPS: Array<{ kind: 'expense' | 'income'; label: string }> = [
+  { kind: 'expense', label: '支出分类' },
+  { kind: 'income', label: '收入分类' },
+];
+
 export function CategoryManager({
   categories,
   onClose,
@@ -20,22 +25,46 @@ export function CategoryManager({
   const [name, setName] = useState('');
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
   const [icon, setIcon] = useState('more');
+  const [parentId, setParentId] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  async function add(): Promise<void> {
+  function resetForm(): void {
+    setName('');
+    setKind('expense');
+    setIcon('more');
+    setParentId('');
+    setEditingId(null);
+  }
+
+  async function submit(): Promise<void> {
     if (!name.trim()) return;
     setBusy(true);
     setError('');
     try {
-      await invoke('finance.saveCategory', { name: name.trim(), kind, icon });
-      setName('');
+      await invoke('finance.saveCategory', {
+        ...(editingId ? { id: editingId } : {}),
+        name: name.trim(),
+        kind,
+        icon,
+        parentId: parentId || null,
+      });
+      resetForm();
       await onChanged();
-    } catch (addError) {
-      setError(errorMessage(addError));
+    } catch (submitError) {
+      setError(errorMessage(submitError));
     } finally {
       setBusy(false);
     }
+  }
+
+  function startEdit(category: Category): void {
+    setEditingId(category.id);
+    setName(category.name);
+    setKind(category.kind === 'income' ? 'income' : 'expense');
+    setIcon(category.icon);
+    setParentId(category.parentId ?? '');
   }
 
   async function toggle(category: Category): Promise<void> {
@@ -54,10 +83,45 @@ export function CategoryManager({
     }
   }
 
-  const groups: Array<{ kind: 'expense' | 'income'; label: string }> = [
-    { kind: 'expense', label: '支出分类' },
-    { kind: 'income', label: '收入分类' },
-  ];
+  // 可选父分类：同收支、未归档、本身是大项，且不是正在编辑的分类
+  const parentOptions = categories.filter(
+    (category) =>
+      !category.archived &&
+      category.kind === kind &&
+      !category.parentId &&
+      category.id !== editingId,
+  );
+
+  function renderCategory(category: Category, nested: boolean) {
+    const Icon = categoryIcon(category.icon);
+    return (
+      <li
+        key={category.id}
+        className={`${category.archived ? 'archived' : ''} ${
+          nested ? 'nested' : ''
+        }`}
+      >
+        <span className={`category-dot ${category.kind}`}>
+          <Icon size={13} />
+        </span>
+        <span>{category.name}</span>
+        <button
+          data-testid={`finance-category-edit-${category.id}`}
+          onClick={() => startEdit(category)}
+          disabled={busy}
+        >
+          编辑
+        </button>
+        <button
+          data-testid={`finance-category-toggle-${category.id}`}
+          onClick={() => void toggle(category)}
+          disabled={busy}
+        >
+          {category.archived ? '恢复' : '归档'}
+        </button>
+      </li>
+    );
+  }
 
   return (
     <div
@@ -77,18 +141,31 @@ export function CategoryManager({
             data-testid="finance-category-name"
             value={name}
             maxLength={20}
-            placeholder="新分类名称"
+            placeholder="分类名称"
             onChange={(event) => setName(event.target.value)}
           />
           <select
             data-testid="finance-category-kind"
             value={kind}
-            onChange={(event) =>
-              setKind(event.target.value as 'expense' | 'income')
-            }
+            onChange={(event) => {
+              setKind(event.target.value as 'expense' | 'income');
+              setParentId('');
+            }}
           >
             <option value="expense">支出</option>
             <option value="income">收入</option>
+          </select>
+          <select
+            data-testid="finance-category-parent"
+            value={parentId}
+            onChange={(event) => setParentId(event.target.value)}
+          >
+            <option value="">无（大项）</option>
+            {parentOptions.map((category) => (
+              <option key={category.id} value={category.id}>
+                属于：{category.name}
+              </option>
+            ))}
           </select>
           <select
             data-testid="finance-category-icon"
@@ -104,43 +181,40 @@ export function CategoryManager({
           <button
             className="fin-primary"
             data-testid="finance-category-add"
-            onClick={() => void add()}
+            onClick={() => void submit()}
             disabled={busy || !name.trim()}
           >
-            添加
+            {editingId ? '保存' : '添加'}
           </button>
+          {editingId && (
+            <button onClick={resetForm} disabled={busy}>
+              取消编辑
+            </button>
+          )}
         </div>
 
         <div className="category-groups">
-          {groups.map((group) => {
+          {GROUPS.map((group) => {
             const items = categories.filter(
               (category) => category.kind === group.kind,
+            );
+            const parents = items.filter((category) => !category.parentId);
+            const orphans = items.filter(
+              (category) =>
+                category.parentId &&
+                !items.some((item) => item.id === category.parentId),
             );
             return (
               <section key={group.kind}>
                 <h3>{group.label}</h3>
                 <ul className="category-list">
-                  {items.map((category) => {
-                    const Icon = categoryIcon(category.icon);
-                    return (
-                      <li
-                        key={category.id}
-                        className={category.archived ? 'archived' : ''}
-                      >
-                        <span className={`category-dot ${group.kind}`}>
-                          <Icon size={13} />
-                        </span>
-                        <span>{category.name}</span>
-                        <button
-                          data-testid={`finance-category-toggle-${category.id}`}
-                          onClick={() => void toggle(category)}
-                          disabled={busy}
-                        >
-                          {category.archived ? '恢复' : '归档'}
-                        </button>
-                      </li>
-                    );
-                  })}
+                  {parents.flatMap((parent) => [
+                    renderCategory(parent, false),
+                    ...items
+                      .filter((category) => category.parentId === parent.id)
+                      .map((child) => renderCategory(child, true)),
+                  ])}
+                  {orphans.map((orphan) => renderCategory(orphan, true))}
                 </ul>
               </section>
             );

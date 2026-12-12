@@ -154,3 +154,74 @@ test('finance: accounts, ledger, reports, calendar and csv import', async () => 
     await app.close();
   }
 });
+
+test('finance: two-level categories, tags and tag report', async () => {
+  const profileDir = path.resolve('test-results/e2e-finance-tags-profile');
+  fs.rmSync(profileDir, { recursive: true, force: true });
+
+  const app = await launchWorkbench(profileDir);
+
+  try {
+    const window = await app.firstWindow();
+    window.setDefaultTimeout(20_000);
+    await expect(
+      window.getByTestId('nav-plugin-finance-ui'),
+    ).toBeVisible({ timeout: 20_000 });
+    await window.getByTestId('nav-plugin-finance-ui').click();
+    const plugin = window.frameLocator('iframe.plugin-frame');
+    await expect(plugin.getByTestId('finance-app')).toBeVisible();
+
+    // 账户
+    await plugin.getByTestId('finance-tab-accounts').click();
+    await plugin.getByTestId('finance-account-add').click();
+    await plugin.getByTestId('finance-account-name').fill('现金');
+    await plugin.getByTestId('finance-account-opening').fill('1000.00');
+    await plugin.getByTestId('finance-account-save').click();
+
+    // 分类管理：给默认「餐饮」加子项「早餐」
+    await plugin.getByTestId('finance-tab-ledger').click();
+    await plugin.getByTestId('finance-categories').click();
+    await expect(
+      plugin.getByTestId('finance-category-manager'),
+    ).toBeVisible();
+    await plugin.getByTestId('finance-category-name').fill('早餐');
+    await plugin
+      .getByTestId('finance-category-parent')
+      .selectOption({ label: '属于：餐饮' });
+    await plugin.getByTestId('finance-category-add').click();
+    await expect(
+      plugin.locator('.category-list', { hasText: '早餐' }),
+    ).toBeVisible();
+    await plugin
+      .getByTestId('finance-category-manager')
+      .getByLabel('关闭')
+      .click();
+
+    // 记一笔：选子分类 + 用途 + 标签
+    await plugin.getByTestId('finance-add-ledger').click();
+    await plugin.getByTestId('finance-tx-amount').fill('12.00');
+    await plugin.getByTestId('finance-tx-category-cat-food').click();
+    await plugin.locator('.category-children button', { hasText: '早餐' }).click();
+    await plugin.getByTestId('finance-tx-note').fill('早餐');
+    await plugin.getByTestId('finance-tx-tag-input').fill('日常');
+    await plugin.getByTestId('finance-tx-tag-input').press('Enter');
+    await plugin.getByTestId('finance-tx-account').selectOption({ label: '现金' });
+    await plugin.getByTestId('finance-tx-save').click();
+
+    // 流水显示标签
+    const row = plugin.locator('.tx-row', { hasText: '早餐' });
+    await expect(row).toContainText('日常');
+
+    // 报表：按分类看到大项，按标签看到标签
+    await plugin.getByTestId('finance-tab-reports').click();
+    await expect(
+      plugin.locator('.category-bars', { hasText: '餐饮' }),
+    ).toBeVisible();
+    await plugin.getByTestId('finance-report-dim-tag').click();
+    await expect(
+      plugin.locator('.category-bars', { hasText: '日常' }),
+    ).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});

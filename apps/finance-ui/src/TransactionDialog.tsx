@@ -1,11 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useModalProps } from '../../shared-ui/src/use-modal';
-import { categoryIcon } from './icons';
+import { CategoryPicker } from './CategoryPicker';
+import { NoteField } from './NoteField';
+import { TagsInput } from './TagsInput';
 import { errorMessage, formatInput, todayKey } from './money';
 import { invoke } from './rpc';
 import type {
   AccountView,
   Category,
+  FinanceSuggestions,
   TransactionView,
 } from './types';
 
@@ -29,12 +32,21 @@ export function TransactionDialog({
   onSaved,
 }: TransactionDialogProps) {
   const modalProps = useModalProps(onClose);
-  const activeAccounts = accounts.filter((account) => !account.archived);
-  const activeCategories = categories.filter(
-    (category) =>
-      !category.archived &&
-      (category.kind === 'income' || category.kind === 'expense'),
+  const categoryById = new Map(
+    categories.map((category) => [category.id, category]),
   );
+  const activeAccounts = accounts.filter((account) => !account.archived);
+  // 只保留可用分类：自身未归档，且父分类（若有）也未归档
+  const activeCategories = categories.filter((category) => {
+    if (category.archived) return false;
+    if (category.kind !== 'income' && category.kind !== 'expense') return false;
+    if (category.parentId) {
+      const parent = categoryById.get(category.parentId);
+      if (!parent || parent.archived) return false;
+    }
+    return true;
+  });
+
   const initialType: EntryType =
     transaction?.kind === 'income'
       ? 'income'
@@ -71,15 +83,27 @@ export function TransactionDialog({
       activeCategories.find((category) => category.kind === kind)?.id ?? ''
     );
   });
-  const [entryDate, setEntryDate] = useState(transaction?.date ?? date ?? todayKey());
+  const [entryDate, setEntryDate] = useState(
+    transaction?.date ?? date ?? todayKey(),
+  );
   const [payee, setPayee] = useState(transaction?.payee ?? '');
   const [note, setNote] = useState(transaction?.note ?? '');
+  const [tags, setTags] = useState<string[]>(transaction?.tags ?? []);
+  const [suggestions, setSuggestions] = useState<FinanceSuggestions>({
+    tags: [],
+    notes: [],
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    void invoke<FinanceSuggestions>('finance.suggestions')
+      .then((result) => setSuggestions(result ?? { tags: [], notes: [] }))
+      .catch(() => {});
+  }, []);
+
   const visibleCategories = activeCategories.filter(
-    (category) =>
-      category.kind === (type === 'income' ? 'income' : 'expense'),
+    (category) => category.kind === (type === 'income' ? 'income' : 'expense'),
   );
 
   function switchType(next: EntryType): void {
@@ -130,6 +154,7 @@ export function TransactionDialog({
         date: entryDate,
         payee: payee.trim(),
         note: note.trim(),
+        tags,
         postings,
       });
       await onSaved();
@@ -192,25 +217,19 @@ export function TransactionDialog({
         </div>
 
         {type !== 'transfer' && (
-          <div className="category-grid">
-            {visibleCategories.map((category) => {
-              const Icon = categoryIcon(category.icon);
-              return (
-                <button
-                  key={category.id}
-                  className={categoryId === category.id ? 'active' : ''}
-                  data-testid={`finance-tx-category-${category.id}`}
-                  onClick={() => setCategoryId(category.id)}
-                >
-                  <Icon size={16} />
-                  <span>{category.name}</span>
-                </button>
-              );
-            })}
-            {visibleCategories.length === 0 && (
-              <p className="fin-empty">没有可用分类，请先到分类管理添加。</p>
-            )}
-          </div>
+          <CategoryPicker
+            categories={visibleCategories}
+            value={categoryId}
+            onChange={setCategoryId}
+          />
+        )}
+
+        {type !== 'transfer' && (
+          <NoteField
+            value={note}
+            onChange={setNote}
+            suggestions={suggestions.notes}
+          />
         )}
 
         <div className="entry-fields">
@@ -267,17 +286,15 @@ export function TransactionDialog({
               onChange={(event) => setPayee(event.target.value)}
             />
           </label>
-
-          <label className="fin-field">
-            <span>备注</span>
-            <input
-              data-testid="finance-tx-note"
-              value={note}
-              maxLength={200}
-              onChange={(event) => setNote(event.target.value)}
-            />
-          </label>
         </div>
+
+        {type !== 'transfer' && (
+          <TagsInput
+            tags={tags}
+            onChange={setTags}
+            suggestions={suggestions.tags}
+          />
+        )}
 
         <footer className="fin-dialog-actions">
           <button onClick={onClose}>取消</button>

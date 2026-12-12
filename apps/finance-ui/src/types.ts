@@ -26,6 +26,7 @@ export interface Category {
   hidden: boolean;
   archived: boolean;
   sort: number;
+  parentId?: string | null;
 }
 
 export interface PostingView {
@@ -34,6 +35,8 @@ export interface PostingView {
   categoryId?: string;
   categoryName?: string;
   categoryKind?: CategoryKind;
+  categoryParentId?: string;
+  categoryParentName?: string;
   amountMinor: number;
 }
 
@@ -45,6 +48,7 @@ export interface TransactionView {
   kind: TransactionKind;
   amountMinor: number;
   postings: PostingView[];
+  tags?: string[];
 }
 
 export interface MonthSummary {
@@ -53,11 +57,28 @@ export interface MonthSummary {
   netMinor: number;
 }
 
+export interface CategoryChild {
+  id: string;
+  name: string;
+  amountMinor: number;
+}
+
 export interface CategoryTotal {
   id: string;
   name: string;
   kind: 'income' | 'expense';
   amountMinor: number;
+  children?: CategoryChild[];
+}
+
+export interface TagTotal {
+  tag: string;
+  amountMinor: number;
+}
+
+export interface FinanceSuggestions {
+  tags: string[];
+  notes: string[];
 }
 
 export interface DailyTotal {
@@ -88,6 +109,8 @@ export interface MonthReport {
   summary: MonthSummary;
   expenseCategories: CategoryTotal[];
   incomeCategories: CategoryTotal[];
+  expenseTags?: TagTotal[];
+  incomeTags?: TagTotal[];
   daily: DailyTotal[];
   netWorthTrend: NetWorthPoint[];
 }

@@ -90,6 +90,15 @@ function TransactionRow({
           {accountLabel(transaction)}
           {transaction.note ? ` · ${transaction.note}` : ''}
         </small>
+        {transaction.tags && transaction.tags.length > 0 && (
+          <span className="tx-tags">
+            {transaction.tags.map((tag) => (
+              <span key={tag} className="tx-tag">
+                {tag}
+              </span>
+            ))}
+          </span>
+        )}
       </span>
       <span className={`tx-amount ${tone}`}>
         {sign}
