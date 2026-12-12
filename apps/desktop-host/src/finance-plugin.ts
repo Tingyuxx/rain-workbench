@@ -67,6 +67,20 @@ const transactionSchema = z.object({
 
 const deleteSchema = z.object({ id: z.string().min(1) });
 
+const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+const transactionSearchSchema = z.object({
+  query: z.string().max(100).optional(),
+  kind: z.enum(['expense', 'income', 'transfer']).optional(),
+  accountId: z.string().min(1).optional(),
+  categoryId: z.string().min(1).optional(),
+  tag: z.string().max(20).optional(),
+  from: dateKeySchema.optional(),
+  to: dateKeySchema.optional(),
+  minAmount: moneySchema.optional(),
+  maxAmount: moneySchema.optional(),
+});
+
 const presetSchema = z.object({
   id: z.string().min(1).optional(),
   name: z.string().trim().min(1).max(20),
@@ -132,11 +146,15 @@ export async function financeStorePlugin(
     const today = localTodayKey();
     const month = currentMonthKey(today);
     const transactions = store.listMonthTransactions(month);
+    const todayTransactions = transactions.filter(
+      (transaction) => transaction.date === today,
+    );
     return {
       accounts,
       categories,
       netWorthMinor: store.netWorthNow(),
       monthSummary: summarizeTransactions(transactions),
+      todaySummary: summarizeTransactions(todayTransactions),
       recentTransactions: store.listRecentTransactions(5),
       presets: store.listPresets(),
       netWorthTrend: buildNetWorthTrendWith(
@@ -170,6 +188,23 @@ export async function financeStorePlugin(
   });
 
   config.register('finance.suggestions', () => store.listSuggestions());
+
+  config.register('finance.transactions', (params) => {
+    const filters = transactionSearchSchema.parse(params ?? {});
+    return {
+      transactions: store.searchTransactions({
+        ...filters,
+        minAmount:
+          filters.minAmount !== undefined
+            ? String(filters.minAmount)
+            : undefined,
+        maxAmount:
+          filters.maxAmount !== undefined
+            ? String(filters.maxAmount)
+            : undefined,
+      }),
+    };
+  });
 
   config.register('finance.presets', () => store.listPresets());
 

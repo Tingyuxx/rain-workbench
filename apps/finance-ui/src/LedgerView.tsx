@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -5,24 +6,30 @@ import {
   Import,
   Plus,
 } from 'lucide-react';
+import { LedgerFilters } from './LedgerFilters';
 import {
   currentMonthKey,
   dateLabel,
+  errorMessage,
   formatCents,
   monthLabel,
 } from './money';
 import { PresetChips } from './PresetChips';
+import { invoke } from './rpc';
 import { TransactionList } from './TransactionList';
 import type {
+  AccountView,
   Category,
   EntryPreset,
   MonthReport,
+  TransactionFilters,
   TransactionView,
 } from './types';
 
 interface LedgerViewProps {
   report: MonthReport | null;
   categories: Category[];
+  accounts: AccountView[];
   month: string;
   loading: boolean;
   onShiftMonth: (delta: number) => void;
@@ -38,6 +45,7 @@ interface LedgerViewProps {
 export function LedgerView({
   report,
   categories,
+  accounts,
   month,
   loading,
   onShiftMonth,
@@ -57,6 +65,57 @@ export function LedgerView({
   }
   const dates = [...grouped.keys()].sort((a, b) => b.localeCompare(a));
   const canGoNext = month < currentMonthKey();
+
+  const [filters, setFilters] = useState<TransactionFilters>({});
+  const [results, setResults] = useState<TransactionView[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const searchSeq = useRef(0);
+  const searchingActive = Boolean(
+    filters.query ||
+      filters.kind ||
+      filters.accountId ||
+      filters.categoryId ||
+      filters.tag ||
+      filters.from ||
+      filters.to ||
+      filters.minAmount ||
+      filters.maxAmount,
+  );
+
+  useEffect(() => {
+    if (!searchingActive) {
+      setResults(null);
+      setSearchError('');
+      setSearching(false);
+      return;
+    }
+    const current = searchSeq.current + 1;
+    searchSeq.current = current;
+    setSearching(true);
+    setSearchError('');
+    const timer = setTimeout(() => {
+      void invoke<{ transactions: TransactionView[] }>(
+        'finance.transactions',
+        filters,
+      )
+        .then((result) => {
+          if (current === searchSeq.current) {
+            setResults(result.transactions ?? []);
+          }
+        })
+        .catch((error) => {
+          if (current === searchSeq.current) {
+            setResults([]);
+            setSearchError(errorMessage(error));
+          }
+        })
+        .finally(() => {
+          if (current === searchSeq.current) setSearching(false);
+        });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [filters, searchingActive]);
 
   return (
     <div className="ledger-view">
@@ -112,13 +171,39 @@ export function LedgerView({
         </div>
       </header>
 
+      <LedgerFilters
+        accounts={accounts}
+        categories={categories}
+        value={filters}
+        onChange={setFilters}
+      />
+
       {presets.length > 0 && (
         <div className="ledger-presets">
           <PresetChips presets={presets} onApply={onUsePreset} />
         </div>
       )}
 
-      {loading || !report ? (
+      {searchingActive ? (
+        <div className="ledger-search" data-testid="finance-search-results">
+          {searching ? (
+            <p className="fin-empty">搜索中…</p>
+          ) : searchError ? (
+            <p className="fin-error">{searchError}</p>
+          ) : (
+            <>
+              <p className="fin-hint">找到 {results?.length ?? 0} 条</p>
+              <TransactionList
+                transactions={results ?? []}
+                categories={categories}
+                onEdit={onEdit}
+                onDelete={onDelete}
+                emptyText="没有匹配的流水。"
+              />
+            </>
+          )}
+        </div>
+      ) : loading || !report ? (
         <p className="fin-empty">正在加载…</p>
       ) : dates.length === 0 ? (
         <p className="fin-empty">这个月还没有流水，点「记一笔」开始。</p>

@@ -188,3 +188,37 @@
   border-radius: 8px;
   background: #fff;
 }
+
+.ledger-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 0 8px;
+}
+
+.ledger-filters input,
+.ledger-filters select {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.ledger-filters input[data-testid='finance-filter-query'] {
+  flex: 1;
+  min-width: 180px;
+}
+
+.ledger-filter-range {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ledger-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

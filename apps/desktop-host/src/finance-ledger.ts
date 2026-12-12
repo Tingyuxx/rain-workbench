@@ -19,7 +19,7 @@ import {
 } from './finance-format';
 import { loadTagsFor, normalizeTags } from './finance-tags';
 
-interface TransactionRow {
+export interface TransactionRow {
   id: string;
   date: string;
   payee: string;
@@ -100,7 +100,7 @@ function toView(
   };
 }
 
-function loadViews(
+export function loadViews(
   db: SqliteDatabase,
   rows: TransactionRow[],
 ): TransactionView[] {

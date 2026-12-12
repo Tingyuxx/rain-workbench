@@ -113,11 +113,24 @@ export interface NetWorthPoint {
   netWorthMinor: number;
 }
 
+export interface TransactionFilters {
+  query?: string;
+  kind?: 'expense' | 'income' | 'transfer';
+  accountId?: string;
+  categoryId?: string;
+  tag?: string;
+  from?: string;
+  to?: string;
+  minAmount?: string;
+  maxAmount?: string;
+}
+
 export interface FinanceState {
   accounts: AccountView[];
   categories: Category[];
   netWorthMinor: number;
   monthSummary: MonthSummary;
+  todaySummary: MonthSummary;
   recentTransactions: TransactionView[];
   presets: PresetList;
   netWorthTrend: NetWorthPoint[];

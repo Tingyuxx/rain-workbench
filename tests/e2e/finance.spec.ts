@@ -107,7 +107,9 @@ test('finance: accounts, ledger, reports, calendar and csv import', async () => 
     await plugin.getByTestId('finance-tab-overview').click();
     await expect(plugin.locator('.stat-card.net')).toContainText('2,450.00');
     await expect(plugin.locator('.stat-card.income')).toContainText('2,000.00');
-    await expect(plugin.locator('.stat-card.expense')).toContainText('50.00');
+    await expect(plugin.getByTestId('finance-month-expense')).toContainText(
+      '50.00',
+    );
 
     // 报表与账单日历
     await plugin.getByTestId('finance-tab-reports').click();
@@ -212,6 +214,13 @@ test('finance: two-level categories, tags and tag report', async () => {
     const row = plugin.locator('.tx-row', { hasText: '早餐' });
     await expect(row).toContainText('日常');
 
+    // 概览今日花费
+    await plugin.getByTestId('finance-tab-overview').click();
+    await expect(plugin.getByTestId('finance-today-spend')).toContainText(
+      '12.00',
+    );
+    await plugin.getByTestId('finance-tab-ledger').click();
+
     // 存为模板
     await plugin.getByTestId('finance-add-ledger').click();
     await plugin.getByTestId('finance-tx-category-cat-food').click();
@@ -235,6 +244,15 @@ test('finance: two-level categories, tags and tag report', async () => {
     await expect(plugin.getByTestId('finance-tx-amount')).toHaveValue('');
     await expect(plugin.getByTestId('finance-tx-tag-日常')).toBeVisible();
     await plugin.getByTestId('finance-tx-dialog').getByLabel('关闭').click();
+
+    // 流水筛选与重置
+    await plugin.getByTestId('finance-filter-query').fill('早餐');
+    await expect(plugin.getByTestId('finance-search-results')).toContainText(
+      '找到 1 条',
+    );
+    await expect(plugin.locator('.tx-row', { hasText: '早餐' })).toBeVisible();
+    await plugin.getByTestId('finance-filter-reset').click();
+    await expect(plugin.getByTestId('finance-search-results')).toHaveCount(0);
 
     // 报表：按分类看到大项，按标签看到标签
     await plugin.getByTestId('finance-tab-reports').click();

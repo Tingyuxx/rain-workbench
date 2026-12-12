@@ -30,13 +30,21 @@ export function OverviewView({
           <strong>{formatCents(state.netWorthMinor)}</strong>
           <em>{state.accounts.filter((item) => !item.archived).length} 个账户</em>
         </article>
+        <article className="stat-card expense">
+          <small>今日花费</small>
+          <strong data-testid="finance-today-spend">
+            {formatCents(state.todaySummary.expenseMinor)}
+          </strong>
+        </article>
         <article className="stat-card income">
           <small>本月收入</small>
           <strong>{formatCents(summary.incomeMinor)}</strong>
         </article>
         <article className="stat-card expense">
-          <small>本月支出</small>
-          <strong>{formatCents(summary.expenseMinor)}</strong>
+          <small>本月花费</small>
+          <strong data-testid="finance-month-expense">
+            {formatCents(summary.expenseMinor)}
+          </strong>
         </article>
         <article className="stat-card">
           <small>本月结余</small>

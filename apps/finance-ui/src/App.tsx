@@ -203,6 +203,7 @@ export default function App() {
           <LedgerView
             report={report}
             categories={state?.categories ?? []}
+            accounts={state?.accounts ?? []}
             month={month}
             loading={monthLoading}
             onShiftMonth={(delta) => {

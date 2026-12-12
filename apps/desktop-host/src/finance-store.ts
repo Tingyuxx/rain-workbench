@@ -31,6 +31,7 @@ import {
   saveTransaction,
 } from './finance-ledger';
 import { listSuggestions } from './finance-tags';
+import { searchTransactions as searchTransactionsInDb } from './finance-search';
 import {
   deleteTemplate,
   listPresets,
@@ -111,6 +112,10 @@ export class FinanceStore {
 
   listRecentTransactions(limit?: number) {
     return listRecentTransactions(this.database(), limit);
+  }
+
+  searchTransactions(filters: Parameters<typeof searchTransactionsInDb>[1]) {
+    return searchTransactionsInDb(this.database(), filters);
   }
 
   listSuggestions() {
