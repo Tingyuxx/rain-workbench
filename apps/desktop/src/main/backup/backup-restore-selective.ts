@@ -82,10 +82,14 @@ export async function applySelectiveRestore(
   try {
     for (const root of plan.roots) {
       const live = livePath(root);
-      const exists = await fsp
-        .stat(live)
-        .then(() => true)
-        .catch(() => false);
+      const exists = await fsp.stat(live).then(
+        () => true,
+        (error: NodeJS.ErrnoException) => {
+          // 只有确实不存在才视为 absent；权限等错误必须中止，避免误删
+          if (error.code === 'ENOENT') return false;
+          throw error;
+        },
+      );
       if (!exists) {
         absent.push(root);
         continue;

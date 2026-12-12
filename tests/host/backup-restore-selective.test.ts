@@ -48,20 +48,20 @@ async function seedProfile(): Promise<string> {
 
 describe('selective restore', () => {
   it('rejects traversal segments before module filtering', () => {
-    const manifest = {
-      format: 1,
-      files: [
-        {
-          path: 'data/notes-store/../finance-store/finance.db',
-          size: 1,
-          sha256: 'a'.repeat(64),
-        },
-      ],
-      databases: [],
-    };
-    expect(() =>
-      planSelectiveRestore('/b', '/p', manifest, 's', ['notes']),
-    ).toThrow(/不安全/);
+    for (const badPath of [
+      'data/notes-store/../finance-store/finance.db',
+      'data/notes-store/./notes/a.md',
+      'data//notes-store/notes/a.md',
+    ]) {
+      const manifest = {
+        format: 1,
+        files: [{ path: badPath, size: 1, sha256: 'a'.repeat(64) }],
+        databases: [],
+      };
+      expect(() =>
+        planSelectiveRestore('/b', '/p', manifest, 's', ['notes']),
+      ).toThrow(/不安全/);
+    }
   });
 
   it('filters the plan to the selected modules', () => {
@@ -308,6 +308,13 @@ describe('selective restore', () => {
     const marker = await readRestoreMarker(profileDir);
     // 字段存在但全部非法时保留空数组，不能退化为完整恢复
     expect(marker?.modules).toEqual([]);
+
+    await writeRestoreMarker(profileDir, {
+      backupDir: '/b',
+      createdAt: '2026-12-12T10:00:00.000Z',
+      modules: 'notes' as never,
+    });
+    expect((await readRestoreMarker(profileDir))?.modules).toEqual([]);
   });
 
   it('keeps data when the marker has no valid modules', async () => {

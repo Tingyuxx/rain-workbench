@@ -50,13 +50,18 @@ export async function readRestoreMarker(
     );
     const parsed = JSON.parse(raw) as Partial<RestoreMarker>;
     if (typeof parsed.backupDir !== 'string' || !parsed.backupDir) return null;
-    const modules = Array.isArray(parsed.modules)
-      ? parsed.modules.filter(
-          (id): id is BackupModuleId =>
-            typeof id === 'string' &&
-            RESTORABLE_BACKUP_MODULES.includes(id as BackupModuleId),
-        )
-      : undefined;
+    const rawModules = parsed.modules;
+    const modules =
+      rawModules === undefined
+        ? undefined
+        : Array.isArray(rawModules)
+          ? rawModules.filter(
+              (id): id is BackupModuleId =>
+                typeof id === 'string' &&
+                RESTORABLE_BACKUP_MODULES.includes(id as BackupModuleId),
+            )
+          : // 字段存在但不是数组视为损坏，保留空数组以阻止退化为完整恢复
+            [];
     return {
       backupDir: parsed.backupDir,
       createdAt: String(parsed.createdAt ?? ''),

@@ -79,6 +79,14 @@ describe('backup settings store', () => {
           totalBytes: 10,
         },
         { kind: 'bad' },
+        {
+          kind: 'manual',
+          startedAt: 'a',
+          finishedAt: 'b',
+          ok: true,
+          durationMs: null,
+          totalBytes: 10,
+        },
         null,
       ]),
     );
