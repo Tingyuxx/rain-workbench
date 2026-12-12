@@ -16,6 +16,9 @@ export interface BackupManifestSummary {
   copiedFiles?: number;
   linkedBytes?: number;
   linkedFiles?: number;
+  /** 当前应用是否支持该 manifest 格式 */
+  compatible: boolean;
+  format: number;
 }
 
 function optionalNumber(value: unknown): number | undefined {
@@ -24,14 +27,18 @@ function optionalNumber(value: unknown): number | undefined {
     : undefined;
 }
 
-/** 读取备份目录的 manifest 摘要；格式不支持或损坏时返回 null。 */
+/**
+ * 读取备份目录的 manifest 摘要。格式不兼容时仍返回摘要（compatible=false），
+ * 供历史列表展示并提示升级；文件损坏/缺失时返回 null。
+ */
 export async function readBackupManifest(
   backupDir: string,
 ): Promise<BackupManifestSummary | null> {
   try {
     const raw = await fs.readFile(path.join(backupDir, 'manifest.json'), 'utf8');
     const manifest = JSON.parse(raw) as Record<string, unknown>;
-    if (manifest.format !== 1) return null;
+    const format = Number(manifest.format ?? 0);
+    const compatible = format === 1;
     const mediaMode =
       manifest.mediaMode === 'all' ||
       manifest.mediaMode === 'no-videos' ||
@@ -47,16 +54,22 @@ export async function readBackupManifest(
           ? manifest.appVersion
           : undefined,
       mediaMode,
-      totalBytes: Number(manifest.totalBytes ?? 0),
-      fileCount: Array.isArray(manifest.files) ? manifest.files.length : 0,
-      dbCount: Array.isArray(manifest.databases)
-        ? manifest.databases.length
-        : 0,
+      totalBytes: Number(manifest.totalBytes ?? 0) || 0,
+      fileCount:
+        compatible && Array.isArray(manifest.files)
+          ? manifest.files.length
+          : 0,
+      dbCount:
+        compatible && Array.isArray(manifest.databases)
+          ? manifest.databases.length
+          : 0,
       durationMs: optionalNumber(manifest.durationMs),
       copiedBytes: optionalNumber(manifest.copiedBytes),
       copiedFiles: optionalNumber(manifest.copiedFiles),
       linkedBytes: optionalNumber(manifest.linkedBytes),
       linkedFiles: optionalNumber(manifest.linkedFiles),
+      compatible,
+      format,
     };
   } catch {
     return null;

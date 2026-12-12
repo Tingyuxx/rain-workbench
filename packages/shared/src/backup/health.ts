@@ -85,14 +85,19 @@ export function retryDelayMs(attempt: number): number | null {
   return BACKUP_RETRY_DELAYS_MS[attempt] ?? null;
 }
 
-/** 恢复演练是否到期（从未演练视为到期）。 */
+/**
+ * 恢复演练是否到期：从未演练视为到期；上次失败则在 1 天后重试，
+ * 避免一次失败把下次演练推迟整个间隔。
+ */
 export function isDrillDue(
   lastDrillAt: string | null,
   intervalDays: number,
   now: Date,
+  lastDrillOk: boolean | null = null,
 ): boolean {
   if (!lastDrillAt) return true;
   const last = Date.parse(lastDrillAt);
   if (!Number.isFinite(last)) return true;
-  return now.getTime() - last >= intervalDays * DAY_MS;
+  const interval = lastDrillOk === false ? 1 : intervalDays;
+  return now.getTime() - last >= interval * DAY_MS;
 }

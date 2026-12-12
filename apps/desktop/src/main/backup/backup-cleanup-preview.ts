@@ -2,7 +2,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { BackupCleanupPreview } from '@workbench/shared/backup/backup';
 import type { RetentionPolicy } from '@workbench/shared/backup/retention';
-import { selectAutoKeep } from '@workbench/shared/backup/retention';
+import {
+  retentionTimestamp,
+  selectAutoKeep,
+} from '@workbench/shared/backup/retention';
 import { readBackupManifest } from './backup-manifest';
 
 /**
@@ -28,11 +31,12 @@ export async function previewCleanup(
     if (!item.isDirectory() || !item.name.startsWith('workbench-')) continue;
     const dir = path.join(targetDir, item.name);
     const manifest = await readBackupManifest(dir);
-    if (!manifest || manifest.kind !== 'auto') continue;
-    const parsed = Date.parse(manifest.createdAt);
+    if (!manifest || manifest.kind !== 'auto' || manifest.compatible === false) {
+      continue;
+    }
     autos.push({
       dir,
-      createdAt: Number.isFinite(parsed) ? parsed : 0,
+      createdAt: retentionTimestamp(manifest.createdAt, item.name, now),
       createdAtIso: manifest.createdAt,
       totalBytes: manifest.totalBytes,
     });

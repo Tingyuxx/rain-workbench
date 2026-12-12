@@ -32,6 +32,7 @@ export function startBackupScheduler(options: BackupSchedulerOptions): {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let retries = 0;
+  let retryDay: string | null = null;
 
   const schedule = (delay: number): void => {
     if (stopped) return;
@@ -81,26 +82,37 @@ export function startBackupScheduler(options: BackupSchedulerOptions): {
     const attemptDate = localDateKey(now());
     try {
       const outcome = await options.service.runDailyBackup(attemptDate);
-      retries = 0;
-      await checkStale();
       if (outcome === 'busy') {
+        // 备份/校验进行中：稍后重试，不做超期检查，避免误报「从未备份」
+        retries = 0;
+        retryDay = null;
         schedule(BUSY_RETRY_MS);
-      } else {
-        scheduleNextMidnight();
+        return;
       }
+      retries = 0;
+      retryDay = null;
+      await checkStale();
+      scheduleNextMidnight();
     } catch (error) {
       if (stopped) return;
       console.error('[backup] 每日自动备份失败：', error);
+      const today = localDateKey(now());
+      // 跨天后重置退避序列，新的一天重新从 15 分钟档开始
+      if (retryDay !== null && retryDay !== today) {
+        retries = 0;
+        retryDay = null;
+      }
       const delay = retryDelayMs(retries);
-      // 跨天后交给每日巡检重试，不在新的一天继续旧的退避序列
-      if (delay !== null && localDateKey(now()) === attemptDate) {
+      if (delay !== null && today === attemptDate) {
+        retryDay = today;
         retries += 1;
         schedule(delay);
         return;
       }
       retries = 0;
+      retryDay = null;
+      // 失败已由 onFailure 通知，不再叠加超期提醒
       options.onFailure?.(error);
-      await checkStale();
       scheduleNextMidnight();
     }
   };

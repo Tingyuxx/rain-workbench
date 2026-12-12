@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { previewCleanup } from '../../apps/desktop/src/main/backup/backup-cleanup-preview';
+import { cleanupAutoBackups } from '../../apps/desktop-host/src/backup-cleanup';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date(2026, 11, 12, 12);
@@ -20,13 +21,14 @@ async function seedBackup(
   kind: 'auto' | 'manual',
   daysAgo: number,
   totalBytes = 1024,
+  format = 1,
 ): Promise<string> {
   const dir = path.join(targetDir, name);
   await fsp.mkdir(dir, { recursive: true });
   await fsp.writeFile(
     path.join(dir, 'manifest.json'),
     JSON.stringify({
-      format: 1,
+      format,
       kind,
       createdAt: new Date(NOW.getTime() - daysAgo * DAY).toISOString(),
       totalBytes,
@@ -93,5 +95,43 @@ describe('cleanup preview', () => {
     // 新备份占满唯一保留位，已有 auto 被列出；manual/损坏目录不受影响
     expect(preview.remove).toHaveLength(1);
     expect(preview.remove[0].path.endsWith('workbench-a')).toBe(true);
+  });
+
+  it('ignores backups written in an unsupported format', async () => {
+    const target = await tempDir();
+    await seedBackup(target, 'workbench-a', 'auto', 1);
+    await seedBackup(target, 'workbench-legacy', 'auto', 2, 1024, 2);
+
+    const preview = await previewCleanup(
+      target,
+      { daily: 0, weekly: 0, monthly: 0 },
+      NOW,
+    );
+
+    expect(preview.remove).toHaveLength(1);
+    expect(preview.remove[0].path.endsWith('workbench-a')).toBe(true);
+  });
+
+  it('matches the real cleanup selection', async () => {
+    const target = await tempDir();
+    await seedBackup(target, 'workbench-a', 'auto', 1);
+    await seedBackup(target, 'workbench-b', 'auto', 2);
+    await seedBackup(target, 'workbench-c', 'auto', 3);
+    await seedBackup(target, 'workbench-d', 'auto', 4);
+    const retention = { daily: 2, weekly: 0, monthly: 0 };
+
+    const preview = await previewCleanup(target, retention, NOW);
+    // 模拟下一次自动备份已生成
+    await seedBackup(target, 'workbench-new', 'auto', 0);
+    const cleanup = await cleanupAutoBackups(
+      target,
+      retention,
+      new Date(NOW),
+      path.join(target, 'workbench-new'),
+    );
+
+    expect(cleanup.removed.sort()).toEqual(
+      preview.remove.map((entry) => entry.path).sort(),
+    );
   });
 });

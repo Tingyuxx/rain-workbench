@@ -11,6 +11,42 @@ export interface RetentionEntry {
   createdAt: number;
 }
 
+const FUTURE_TOLERANCE_MS = 60 * 60 * 1000;
+
+/**
+ * 备份创建时间：优先 manifest.createdAt；非法或明显超前（时钟回拨）
+ * 时回退到 `workbench-YYYYMMDD-HHMMSS` 目录名，避免错误排序导致误删最新备份。
+ */
+export function retentionTimestamp(
+  createdAt: string | null | undefined,
+  dirName: string,
+  now = new Date(),
+): number {
+  const parsed = Date.parse(createdAt ?? '');
+  if (
+    Number.isFinite(parsed) &&
+    parsed <= now.getTime() + FUTURE_TOLERANCE_MS
+  ) {
+    return parsed;
+  }
+  const match = /workbench-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(
+    dirName,
+  );
+  if (match) {
+    const [, year, month, day, hour, minute, second] = match;
+    const fallback = new Date(
+      Number(year),
+      Number(month) - 1,
+      Number(day),
+      Number(hour),
+      Number(minute),
+      Number(second),
+    ).getTime();
+    if (Number.isFinite(fallback)) return fallback;
+  }
+  return 0;
+}
+
 function weekKey(ms: number): string {
   const date = new Date(ms);
   const offset = (date.getDay() + 6) % 7; // 周一为一周起点

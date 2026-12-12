@@ -1,5 +1,6 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { retentionTimestamp } from '@workbench/shared/backup/retention';
 import { TRASH_DIR } from './backup-cleanup';
 
 /** 预检额外余量：给 manifest、数据库临时文件与文件系统留出缓冲。 */
@@ -33,7 +34,10 @@ export async function freeBytesOf(dir: string): Promise<number | null> {
   }
 }
 
-async function listAutoCandidates(targetDir: string): Promise<AutoCandidate[]> {
+async function listAutoCandidates(
+  targetDir: string,
+  now: Date,
+): Promise<AutoCandidate[]> {
   let items;
   try {
     items = await fsp.readdir(targetDir, { withFileTypes: true });
@@ -52,10 +56,9 @@ async function listAutoCandidates(targetDir: string): Promise<AutoCandidate[]> {
         createdAt?: string;
       };
       if (manifest.format !== 1 || manifest.kind !== 'auto') continue;
-      const parsed = Date.parse(manifest.createdAt ?? '');
       candidates.push({
         dir,
-        createdAt: Number.isFinite(parsed) ? parsed : 0,
+        createdAt: retentionTimestamp(manifest.createdAt, item.name, now),
       });
     } catch {
       // 无 manifest 或损坏的目录不参与空间淘汰，避免误删
@@ -80,8 +83,14 @@ function shortfallMessage(needed: number, available: number, evicted: number): s
 export async function ensureSpace(
   targetDir: string,
   neededBytes: number,
-  options: { probe?: FreeBytesProbe } = {},
+  options: {
+    probe?: FreeBytesProbe;
+    /** 不得淘汰的目录（例如本次硬链接复用的来源） */
+    protectDirs?: string[];
+    now?: Date;
+  } = {},
 ): Promise<SpaceResult> {
+  const now = options.now ?? new Date();
   const probe = options.probe ?? (() => freeBytesOf(targetDir));
   const needed = neededBytes + SPACE_MARGIN_BYTES;
   const initial = await probe();
@@ -101,11 +110,16 @@ export async function ensureSpace(
     return { evicted: [], purgedTrash };
   }
 
-  const candidates = await listAutoCandidates(targetDir);
+  const candidates = await listAutoCandidates(targetDir, now);
+  const protectedDirs = new Set(
+    (options.protectDirs ?? []).map((dir) => path.resolve(dir)),
+  );
+  const newest = candidates[candidates.length - 1];
+  if (newest) protectedDirs.add(newest.dir);
+
   const evicted: string[] = [];
-  // 最后一项是最新自动备份，永不淘汰
-  for (let index = 0; index < candidates.length - 1; index += 1) {
-    const candidate = candidates[index];
+  for (const candidate of candidates) {
+    if (protectedDirs.has(candidate.dir)) continue;
     const removed = await fsp
       .rm(candidate.dir, { recursive: true, force: true })
       .then(() => true, () => false);

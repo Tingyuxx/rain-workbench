@@ -238,6 +238,7 @@ export async function createBackup(
       (mediaMode === 'data-only' && isMediaPath(rel)) ||
       (mediaMode === 'no-videos' && isVideoPath(rel));
 
+    let evicted: string[] = [];
     try {
       // 1) 扫描文件，找上一份可复用备份，估算实际需复制的字节
       const sources = await walkFiles(profileDir, isSkipped);
@@ -256,7 +257,10 @@ export async function createBackup(
       );
       const space = await ensureSpace(targetDir, copyBytes + dbSourceBytes, {
         probe: hooks.spaceProbe,
+        now,
+        protectDirs: prev ? [path.join(targetDir, prev.dirName)] : [],
       });
+      evicted = space.evicted;
 
       // 进度上报（复制阶段节流：200ms 或每 50 个文件）
       const bytesTotal =
@@ -347,7 +351,16 @@ export async function createBackup(
       const finalDir = await uniqueDir(targetDir, `workbench-${stamp}`);
       await fsp.rename(tmpRoot, finalDir);
 
-      const cleanup = await cleanupAutoBackups(targetDir, retention);
+      // 备份已原子落盘；清理失败不影响本次备份成功
+      let cleanup: { removed: string[]; purged: number } = {
+        removed: [],
+        purged: 0,
+      };
+      try {
+        cleanup = await cleanupAutoBackups(targetDir, retention, now, finalDir);
+      } catch (error) {
+        console.error('[backup] 清理旧备份失败：', error);
+      }
 
       return {
         path: finalDir,
@@ -358,10 +371,18 @@ export async function createBackup(
         dbCount: databases.length,
         removed: cleanup.removed,
         purged: cleanup.purged,
-        evicted: space.evicted,
+        evicted,
       };
     } catch (error) {
       await fsp.rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
+      if (evicted.length > 0) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(
+          `空间不足已清理 ${evicted.length} 份最旧自动备份，` +
+            `但本次备份仍失败：${message}`,
+          { cause: error },
+        );
+      }
       throw error;
     }
   } finally {

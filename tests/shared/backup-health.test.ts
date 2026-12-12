@@ -192,4 +192,31 @@ describe('drill due', () => {
       isDrillDue(new Date(NOW.getTime() - 30 * DAY).toISOString(), 30, NOW),
     ).toBe(true);
   });
+
+  it('retries a failed drill after one day instead of the full interval', () => {
+    expect(
+      isDrillDue(
+        new Date(NOW.getTime() - DAY).toISOString(),
+        30,
+        NOW,
+        false,
+      ),
+    ).toBe(true);
+    expect(
+      isDrillDue(
+        new Date(NOW.getTime() - 60 * 60_000).toISOString(),
+        30,
+        NOW,
+        false,
+      ),
+    ).toBe(false);
+    expect(
+      isDrillDue(
+        new Date(NOW.getTime() - 2 * DAY).toISOString(),
+        30,
+        NOW,
+        true,
+      ),
+    ).toBe(false);
+  });
 });

@@ -117,6 +117,52 @@ describe('space eviction', () => {
     expect(await exists(manual)).toBe(true);
   });
 
+  it('never evicts explicitly protected directories', async () => {
+    const target = await tempDir();
+    const oldest = await seedBackup(target, 'workbench-oldest', 'auto', '2026-01-01');
+    const protectedDir = await seedBackup(
+      target,
+      'workbench-protected',
+      'auto',
+      '2026-01-02',
+    );
+    const newest = await seedBackup(target, 'workbench-newest', 'auto', '2026-01-03');
+    let calls = 0;
+
+    const result = await ensureSpace(target, 1, {
+      probe: async () => {
+        calls += 1;
+        return calls <= 2 ? 1 : SPACE_MARGIN_BYTES * 2;
+      },
+      protectDirs: [protectedDir],
+    });
+
+    expect(result.evicted).toEqual([oldest]);
+    expect(await exists(oldest)).toBe(false);
+    expect(await exists(protectedDir)).toBe(true);
+    expect(await exists(newest)).toBe(true);
+  });
+
+  it('throws without evicting protected directories', async () => {
+    const target = await tempDir();
+    const protectedDir = await seedBackup(
+      target,
+      'workbench-protected',
+      'auto',
+      '2026-01-01',
+    );
+    const newest = await seedBackup(target, 'workbench-newest', 'auto', '2026-01-02');
+
+    await expect(
+      ensureSpace(target, 1, {
+        probe: async () => 1,
+        protectDirs: [protectedDir],
+      }),
+    ).rejects.toThrow(/磁盘空间不足/);
+    expect(await exists(protectedDir)).toBe(true);
+    expect(await exists(newest)).toBe(true);
+  });
+
   it('throws after evicting everything it may delete', async () => {
     const target = await tempDir();
     const oldest = await seedBackup(target, 'workbench-old', 'auto', '2026-01-01');

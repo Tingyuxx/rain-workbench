@@ -156,14 +156,18 @@
 
 | Seam | 能抓 | 漏 |
 |---|---|---|
-| `tests/shared/backup-health.test.ts`：健康级别、下次提示、退避序列、新字段 normalize | 纯逻辑与旧配置兼容 | 调度器真实定时行为 |
-| `tests/shared/retention.test.ts`：GFS 选择、最新自动保护、虚拟新备份 | 保留/预览口径一致 | 真实目录操作 |
-| `tests/host/backup-cleanup.test.ts` 扩展：隔离移动、7 天清理、rename 失败保留 | 隔离与物理删除边界 | 断电等异常时序 |
-| `tests/host/backup-space.test.ts`：淘汰顺序、跳过 manual/最新、注入可用空间 | 空间联动决策 | 真实磁盘耗尽 |
+| `tests/shared/backup-health.test.ts`：健康级别、下次提示、退避序列、演练到期、新字段 normalize | 纯逻辑与旧配置兼容 | 调度器真实定时行为 |
+| `tests/shared/retention.test.ts`：GFS 选择、时间戳回退 | 保留/异常日期口径 | 真实目录操作 |
+| `tests/host/backup-cleanup.test.ts`：隔离移动、7 天清理、保护目录、trash 不可用保留 | 隔离与物理删除边界 | 断电等异常时序 |
+| `tests/host/backup-space.test.ts`：淘汰顺序、跳过 manual/最新/保护目录、注入可用空间 | 空间联动决策 | 真实磁盘耗尽 |
 | `tests/host/backup-create.test.ts` 扩展：注入低可用空间触发淘汰并重试成功 | 端到端接线 | statfs 平台差异 |
+| `tests/main/backup-schedule.test.ts`：补跑、退避、跨天重置、busy 不误报超期 | 调度分支逻辑 | 真实系统时钟/休眠 |
+| `tests/main/backup-settings.test.ts`：并发 mutate 合并 | 状态写回不互相覆盖 | 跨进程并发 |
+| `tests/main/backup-list.test.ts`：不兼容格式仍展示 | 版本提示入口 | 真实旧版本产物 |
 | `tests/main/backup-drill.test.ts`：完好备份演练通过、篡改文件失败、DB 副本 integrity | 抽样复制与校验真实性 | 超大数据量性能 |
 | `tests/host/backup-restore.test.ts` 扩展：`appVersion` 透出、format 报错文案 | 版本信息与错误提示 | 跨真实版本升级 |
-| E2E `backup-ops.spec.ts`：健康区渲染、立即演练成功、清理预览空态 | 主进程↔UI 接线 | 长期定时（跨天）行为 |
+| `tests/main/backup-cleanup-preview.test.ts`：预览与真实清理口径一致 | 两套实现不漂移 | 并发备份 |
+| E2E `backup-ops.spec.ts`：健康区渲染、立即演练成功、清理预览空态、恢复版本提示 | 主进程↔UI 接线 | 长期定时（跨天）行为 |
 
 验证命令：每个提交 `pnpm check`；UI/接线提交跑 `pnpm build && node node_modules/@playwright/test/cli.js test tests/e2e/backup-ops.spec.ts`；发版前 `pnpm gate`。
 

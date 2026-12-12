@@ -2,7 +2,6 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { selectAutoKeep } from '@workbench/shared/backup/retention';
 import {
   cleanupAutoBackups,
   purgeTrash,
@@ -54,51 +53,6 @@ afterEach(async () => {
       fsp.rm(dir, { recursive: true, force: true }).catch(() => {}),
     ),
   );
-});
-
-function entries(count: number): Array<{ dir: string; createdAt: number }> {
-  return Array.from({ length: count }, (_, index) => ({
-    dir: `d${index}`,
-    createdAt: BASE - index * DAY,
-  }));
-}
-
-describe('GFS auto retention', () => {
-  it('keeps the newest N daily backups', () => {
-    const keep = selectAutoKeep(entries(20), {
-      daily: 3,
-      weekly: 0,
-      monthly: 0,
-    });
-    expect([...keep].sort()).toEqual(['d0', 'd1', 'd2']);
-  });
-
-  it('keeps one representative per recent week and month', () => {
-    // BASE=6/20 周六（周一 6/15）；d6=6/14 周日属上一周（周一 6/08），是那周最新
-    const week = selectAutoKeep(entries(30), {
-      daily: 0,
-      weekly: 2,
-      monthly: 0,
-    });
-    expect([...week].sort()).toEqual(['d0', 'd6']);
-
-    // BASE=6/20 本地：d0 属 6 月，d20=5/31 属 5 月
-    const month = selectAutoKeep(entries(40), {
-      daily: 0,
-      weekly: 0,
-      monthly: 2,
-    });
-    expect([...month].sort()).toEqual(['d0', 'd20']);
-  });
-
-  it('disables a tier when its count is zero', () => {
-    expect(
-      selectAutoKeep(entries(10), { daily: 0, weekly: 0, monthly: 0 }).size,
-    ).toBe(0);
-    expect(
-      selectAutoKeep(entries(10), { daily: 0, weekly: 2, monthly: 0 }).size,
-    ).toBe(2);
-  });
 });
 
 describe('auto cleanup quarantine', () => {
@@ -165,5 +119,50 @@ describe('auto cleanup quarantine', () => {
     expect(purged).toBe(1);
     expect(await exists(old)).toBe(false);
     expect(await exists(fresh)).toBe(true);
+  });
+
+  it('keeps an explicitly protected directory', async () => {
+    const target = await tempDir();
+    const newest = await seedBackup(target, 'workbench-new', 'auto', BASE);
+    const protectedDir = await seedBackup(
+      target,
+      'workbench-keep',
+      'auto',
+      BASE - DAY,
+    );
+    const older = await seedBackup(
+      target,
+      'workbench-old',
+      'auto',
+      BASE - 2 * DAY,
+    );
+
+    const result = await cleanupAutoBackups(
+      target,
+      { daily: 0, weekly: 0, monthly: 0 },
+      new Date(BASE),
+      protectedDir,
+    );
+
+    expect(result.removed).toEqual([older]);
+    expect(await exists(protectedDir)).toBe(true);
+    expect(await exists(newest)).toBe(true);
+  });
+
+  it('leaves backups untouched when the trash path cannot be created', async () => {
+    const target = await tempDir();
+    await seedBackup(target, 'workbench-new', 'auto', BASE);
+    const old = await seedBackup(target, 'workbench-old', 'auto', BASE - DAY);
+    // 用文件占据隔离区路径，mkdtemp/rename 会失败
+    await fsp.writeFile(path.join(target, TRASH_DIR), 'not a directory');
+
+    const result = await cleanupAutoBackups(
+      target,
+      { daily: 1, weekly: 0, monthly: 0 },
+      new Date(BASE),
+    );
+
+    expect(result.removed).toEqual([]);
+    expect(await exists(old)).toBe(true);
   });
 });

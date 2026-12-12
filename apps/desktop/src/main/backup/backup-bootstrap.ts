@@ -9,6 +9,8 @@ import { startBackupScheduler } from './backup-schedule';
 
 /** 启动后延迟检查恢复演练，避开启动备份高峰。 */
 const DRILL_CHECK_DELAY_MS = 10 * 60_000;
+/** 备份/校验进行中或还没有备份时，稍后再检查。 */
+const DRILL_RETRY_MS = 30 * 60_000;
 
 export interface RegisterBackupOptions {
   profileDir: string;
@@ -69,25 +71,36 @@ function notifyDrillFailure(message: string): void {
   }
 }
 
-function scheduleDrillCheck(service: BackupService): void {
+function scheduleDrillCheck(
+  service: BackupService,
+  delay = DRILL_CHECK_DELAY_MS,
+): void {
   const timer = setTimeout(() => {
     void (async () => {
       const { settings, status } = await service.health();
       if (!settings.drillEnabled) return;
       if (
-        !isDrillDue(status.lastDrillAt, settings.drillIntervalDays, new Date())
+        !isDrillDue(
+          status.lastDrillAt,
+          settings.drillIntervalDays,
+          new Date(),
+          status.lastDrillOk,
+        )
       ) {
+        return;
+      }
+      // 备份/校验进行中或还没有备份：稍后再试，不当作演练失败
+      if (!(await service.drillReady())) {
+        scheduleDrillCheck(service, DRILL_RETRY_MS);
         return;
       }
       const result = await service.runDrill();
       if (!result.ok) notifyDrillFailure(result.error ?? '未知错误');
     })().catch((error: unknown) => {
-      console.error('[backup] 恢复演练失败：', error);
-      notifyDrillFailure(
-        error instanceof Error ? error.message : String(error),
-      );
+      console.error('[backup] 恢复演练未执行：', error);
+      scheduleDrillCheck(service, DRILL_RETRY_MS);
     });
-  }, DRILL_CHECK_DELAY_MS);
+  }, delay);
   timer.unref?.();
 }
 

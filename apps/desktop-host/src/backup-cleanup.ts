@@ -1,6 +1,7 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import {
+  retentionTimestamp,
   selectAutoKeep,
   type RetentionPolicy,
   type RetentionEntry,
@@ -46,7 +47,10 @@ export async function cleanupStaleTemp(targetDir: string): Promise<void> {
   }
 }
 
-async function listAutoEntries(targetDir: string): Promise<AutoEntry[]> {
+async function listAutoEntries(
+  targetDir: string,
+  now: Date,
+): Promise<AutoEntry[]> {
   let items;
   try {
     items = await fsp.readdir(targetDir, { withFileTypes: true });
@@ -61,10 +65,9 @@ async function listAutoEntries(targetDir: string): Promise<AutoEntry[]> {
       const raw = await fsp.readFile(path.join(dir, 'manifest.json'), 'utf8');
       const manifest = JSON.parse(raw) as ManifestBrief;
       if (manifest.format === 1 && manifest.kind === 'auto') {
-        const parsed = Date.parse(manifest.createdAt ?? '');
         autos.push({
           dir,
-          createdAt: Number.isFinite(parsed) ? parsed : 0,
+          createdAt: retentionTimestamp(manifest.createdAt, item.name, now),
         });
       }
     } catch {
@@ -93,19 +96,27 @@ export async function purgeTrash(
     const stat = await fsp.stat(full).catch(() => null);
     if (!stat) continue;
     if (now.getTime() - stat.mtimeMs < TRASH_GRACE_MS) continue;
-    await fsp.rm(full, { recursive: true, force: true }).catch(() => {});
-    purged += 1;
+    const removed = await fsp
+      .rm(full, { recursive: true, force: true })
+      .then(() => true, () => false);
+    if (removed) purged += 1;
   }
   return purged;
 }
+
+type QuarantineResult = 'ok' | 'untimed' | 'failed';
 
 async function quarantine(
   targetDir: string,
   dir: string,
   now: Date,
-): Promise<boolean> {
+): Promise<QuarantineResult> {
   const trashDir = path.join(targetDir, TRASH_DIR);
-  await fsp.mkdir(trashDir, { recursive: true });
+  try {
+    await fsp.mkdir(trashDir, { recursive: true });
+  } catch {
+    return 'failed';
+  }
   const base = path.basename(dir);
   let candidate = path.join(trashDir, `${base}-${now.getTime()}`);
   let suffix = 1;
@@ -115,13 +126,15 @@ async function quarantine(
   }
   try {
     await fsp.rename(dir, candidate);
-    // 隔离时间以移入时刻为准，避免沿用旧目录的修改时间
-    await fsp.utimes(candidate, now, now).catch(() => {});
-    return true;
   } catch {
     // 移入失败则保留原目录（宁可不删，不直接 rm）
-    return false;
+    return 'failed';
   }
+  // 隔离时间以移入时刻为准；设置失败时本轮跳过物理删除，避免误删
+  const timed = await fsp
+    .utimes(candidate, now, now)
+    .then(() => true, () => false);
+  return timed ? 'ok' : 'untimed';
 }
 
 /**
@@ -132,19 +145,24 @@ export async function cleanupAutoBackups(
   targetDir: string,
   retention: AutoRetention,
   now = new Date(),
+  protectDir?: string,
 ): Promise<CleanupResult> {
-  const autos = await listAutoEntries(targetDir);
+  const autos = await listAutoEntries(targetDir, now);
   const keep = selectAutoKeep(autos, retention);
   if (autos.length > 0) keep.add(autos[0].dir);
+  if (protectDir) keep.add(path.resolve(protectDir));
 
   const removed: string[] = [];
+  let allTimed = true;
   for (const entry of autos) {
     if (keep.has(entry.dir)) continue;
-    if (await quarantine(targetDir, entry.dir, now)) {
-      removed.push(entry.dir);
-    }
+    const result = await quarantine(targetDir, entry.dir, now);
+    if (result === 'failed') continue;
+    if (result === 'untimed') allTimed = false;
+    removed.push(entry.dir);
   }
-  const purged = await purgeTrash(targetDir, now);
+  // 有隔离条目无法写入时间戳时跳过物理删除，避免宽限期失效
+  const purged = allTimed ? await purgeTrash(targetDir, now) : 0;
   return { removed, purged };
 }
 

@@ -117,6 +117,52 @@ describe('backup scheduler', () => {
     scheduler.stop();
   });
 
+  it('does not raise stale alerts while a backup is running', async () => {
+    const s = stub({
+      settings: { staleAlertDays: 3 },
+      status: { lastSuccessAt: new Date(2026, 11, 8, 12).toISOString() },
+      run: async () => 'busy',
+    });
+    const onStale = vi.fn();
+    const scheduler = startBackupScheduler({
+      service: s.service,
+      now: () => NOW,
+      delayMs: 0,
+      onStale,
+    });
+    await flush();
+
+    expect(s.runDailyBackup).toHaveBeenCalledTimes(1);
+    expect(onStale).not.toHaveBeenCalled();
+    scheduler.stop();
+  });
+
+  it('resets the backoff when a retry crosses midnight', async () => {
+    let current = new Date(2026, 11, 12, 23, 50);
+    const s = stub({
+      status: { lastSuccessAt: current.toISOString() },
+      run: async () => {
+        throw new Error('boom');
+      },
+    });
+    const scheduler = startBackupScheduler({
+      service: s.service,
+      now: () => current,
+      delayMs: 0,
+    });
+    await flush();
+    expect(s.runDailyBackup).toHaveBeenCalledTimes(1);
+
+    current = new Date(2026, 11, 13, 0, 5);
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(s.runDailyBackup).toHaveBeenCalledTimes(2);
+
+    // 新的一天重新从 15 分钟档开始，而不是继续 1 小时档
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(s.runDailyBackup).toHaveBeenCalledTimes(3);
+    scheduler.stop();
+  });
+
   it('schedules the next check at midnight after success', async () => {
     const s = stub({ status: { lastSuccessAt: NOW.toISOString() } });
     const scheduler = startBackupScheduler({

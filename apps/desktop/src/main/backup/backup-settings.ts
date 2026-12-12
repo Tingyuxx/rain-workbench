@@ -42,10 +42,16 @@ export class BackupSettingsStore {
     }
   }
 
-  saveSettings(settings: BackupSettings): Promise<void> {
+  /** 在串行队列内读取最新值再合并，避免旧快照覆盖并发写入。 */
+  mutateSettings(
+    mutate: (current: BackupSettings) => BackupSettings,
+  ): Promise<void> {
     const next = this.settingsChain
       .catch(() => {})
-      .then(() => writeJsonAtomic(this.settingsFile, settings));
+      .then(async () => {
+        const current = await this.loadSettings();
+        await writeJsonAtomic(this.settingsFile, mutate(current));
+      });
     this.settingsChain = next;
     return next;
   }
@@ -59,10 +65,14 @@ export class BackupSettingsStore {
     }
   }
 
-  saveStatus(status: BackupStatus): Promise<void> {
+  /** 在串行队列内读取最新值再合并，避免旧快照覆盖并发写入。 */
+  mutateStatus(mutate: (current: BackupStatus) => BackupStatus): Promise<void> {
     const next = this.statusChain
       .catch(() => {})
-      .then(() => writeJsonAtomic(this.statusFile, status));
+      .then(async () => {
+        const current = await this.loadStatus();
+        await writeJsonAtomic(this.statusFile, mutate(current));
+      });
     this.statusChain = next;
     return next;
   }

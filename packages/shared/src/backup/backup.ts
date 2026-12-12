@@ -87,6 +87,10 @@ export interface BackupSummary {
   mediaMode?: BackupMediaMode;
   /** 备份创建时的应用版本 */
   appVersion?: string;
+  /** manifest.format 是否为当前应用支持的版本 */
+  compatible?: boolean;
+  /** manifest 格式版本 */
+  format?: number;
 }
 
 export interface BackupView {

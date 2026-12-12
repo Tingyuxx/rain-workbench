@@ -89,8 +89,15 @@ export function BackupHistoryList({
               {item.durationMs
                 ? ` · 耗时 ${Math.max(1, Math.round(item.durationMs / 1000))} 秒`
                 : ''}
-              {item.appVersion ? ` · 来自 v${item.appVersion}` : ''}
+              {item.appVersion
+                ? ` · 来自 v${item.appVersion}`
+                : ' · 来自 未知版本'}
             </small>
+            {item.compatible === false ? (
+              <small className="muted" data-testid={`backup-incompatible-${index}`}>
+                备份格式 v{item.format ?? '?'} 与当前应用不兼容，请升级应用或使用对应版本恢复
+              </small>
+            ) : null}
             {(item.copiedFiles ?? 0) > 0 || (item.linkedFiles ?? 0) > 0 ? (
               <small className="muted">
                 变化 {item.copiedFiles ?? 0} 个文件（
@@ -101,6 +108,9 @@ export function BackupHistoryList({
               </small>
             ) : null}
           </div>
+          {item.compatible === false && (
+            <StatusPill tone="warning">格式不兼容</StatusPill>
+          )}
           {verifyMap[item.path]?.state === 'ok' && (
             <StatusPill tone="success">校验通过</StatusPill>
           )}
@@ -111,7 +121,11 @@ export function BackupHistoryList({
             className="btn secondary"
             data-testid={`backup-verify-${index}`}
             onClick={() => void runVerify(item.path)}
-            disabled={!api || verifyMap[item.path]?.state === 'checking'}
+            disabled={
+              !api ||
+              item.compatible === false ||
+              verifyMap[item.path]?.state === 'checking'
+            }
             title={verifyMap[item.path]?.message}
           >
             {verifyMap[item.path]?.state === 'checking' ? '校验中…' : '校验'}
@@ -149,7 +163,7 @@ export function BackupHistoryList({
                 onRestoreNotice('');
                 setConfirmPath(item.path);
               }}
-              disabled={!api}
+              disabled={!api || item.compatible === false}
             >
               恢复
             </button>

@@ -15,7 +15,7 @@ import { BackupSettingsStore } from './backup-settings';
 import { previewCleanup as computeCleanupPreview } from './backup-cleanup-preview';
 import { runRestoreDrill } from './backup-drill';
 import { listBackupSummaries } from './backup-list';
-import { planRestore, writeRestoreMarker } from './backup-restore';
+import { prepareRestorePlan } from './backup-restore-prep';
 import type { BackupVerifyResult } from './backup-verify';
 import { verifyBackup } from './backup-verify';
 
@@ -159,9 +159,11 @@ export class BackupService {
     this.busy = true;
     try {
       const settings = await this.store.loadSettings();
-      const status = await this.store.loadStatus();
       const attemptedAt = new Date().toISOString();
-      await this.store.saveStatus({ ...status, lastAttemptAt: attemptedAt });
+      await this.store.mutateStatus((current) => ({
+        ...current,
+        lastAttemptAt: attemptedAt,
+      }));
       const task = this.options.callHostStream(
         'backup.create',
         {
@@ -182,8 +184,8 @@ export class BackupService {
       try {
         const result = unwrap(await task.promise) as HostBackupResult;
         const evicted = result.evicted?.length ?? 0;
-        await this.store.saveStatus({
-          ...status,
+        await this.store.mutateStatus((current) => ({
+          ...current,
           lastAttemptAt: attemptedAt,
           lastSuccessAt: result.createdAt,
           lastError: null,
@@ -193,11 +195,15 @@ export class BackupService {
             evicted > 0
               ? `空间不足，已删除 ${evicted} 份最旧自动备份（保留最新一份）`
               : null,
-        });
+        }));
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (!isCancelledMessage(message)) {
-          await this.store.saveStatus({ ...status, lastError: message });
+          await this.store.mutateStatus((current) => ({
+            ...current,
+            lastAttemptAt: attemptedAt,
+            lastError: message,
+          }));
         }
         throw error;
       } finally {
@@ -235,8 +241,10 @@ export class BackupService {
       }
       throw error;
     }
-    const latest = await this.store.loadSettings();
-    await this.store.saveSettings({ ...latest, lastAutoDate: today });
+    await this.store.mutateSettings((current) => ({
+      ...current,
+      lastAutoDate: today,
+    }));
     return 'done';
   }
 
@@ -251,13 +259,14 @@ export class BackupService {
 
   /** 记录超期提醒日期，避免同一天重复通知。 */
   async recordStaleNotice(date: string): Promise<void> {
-    const status = await this.store.loadStatus();
-    await this.store.saveStatus({ ...status, lastStaleNoticeDate: date });
+    await this.store.mutateStatus((current) => ({
+      ...current,
+      lastStaleNoticeDate: date,
+    }));
   }
 
   async setEnabled(enabled: boolean): Promise<BackupView> {
-    const settings = await this.store.loadSettings();
-    await this.store.saveSettings({ ...settings, enabled });
+    await this.store.mutateSettings((current) => ({ ...current, enabled }));
     const view = await this.getView();
     this.notify(view);
     return view;
@@ -269,8 +278,10 @@ export class BackupService {
       throw new Error('备份目录不能位于 profile 内部');
     }
     await fs.mkdir(resolved, { recursive: true });
-    const settings = await this.store.loadSettings();
-    await this.store.saveSettings({ ...settings, targetDir: resolved });
+    await this.store.mutateSettings((current) => ({
+      ...current,
+      targetDir: resolved,
+    }));
     const view = await this.getView();
     this.notify(view);
     return view;
@@ -297,12 +308,12 @@ export class BackupService {
       >
     >,
   ): Promise<BackupView> {
-    const settings = await this.store.loadSettings();
-    const next = normalizeBackupSettings(
-      { ...settings, ...patch },
-      this.options.defaultTargetDir,
+    await this.store.mutateSettings((current) =>
+      normalizeBackupSettings(
+        { ...current, ...patch },
+        this.options.defaultTargetDir,
+      ),
     );
-    await this.store.saveSettings(next);
     const view = await this.getView();
     this.notify(view);
     return view;
@@ -313,24 +324,7 @@ export class BackupService {
    * 这里只做清单与路径安全预检，SHA-256 全量校验留到重启时。
    */
   async prepareRestore(backupDir: string): Promise<void> {
-    const resolved = path.resolve(backupDir);
-    const manifestRaw = await fs
-      .readFile(path.join(resolved, 'manifest.json'), 'utf8')
-      .catch(() => null);
-    if (!manifestRaw) {
-      throw new Error('所选目录不是有效备份（缺少 manifest.json）');
-    }
-    let manifest: unknown;
-    try {
-      manifest = JSON.parse(manifestRaw);
-    } catch {
-      throw new Error('备份清单无法解析');
-    }
-    planRestore(resolved, this.options.profileDir, manifest, 'precheck');
-    await writeRestoreMarker(this.options.profileDir, {
-      backupDir: resolved,
-      createdAt: new Date().toISOString(),
-    });
+    await prepareRestorePlan(this.options.profileDir, backupDir);
   }
 
   /** 预览下一次自动备份后的清理结果（不删除任何文件）。 */
@@ -343,25 +337,34 @@ export class BackupService {
     });
   }
 
-  /** 立即执行一次恢复演练：抽样复制最新备份并校验，结果写入状态。 */
+  /** 自动演练前置条件：没有任务在跑，且至少有一份格式兼容的备份。 */
+  async drillReady(): Promise<boolean> {
+    if (this.busy || this.verifying) return false;
+    const settings = await this.store.loadSettings();
+    const backups = await listBackupSummaries(settings.targetDir);
+    return backups.some((item) => item.compatible !== false);
+  }
+
+  /** 立即执行一次恢复演练：抽样复制最新兼容备份并校验，结果写入状态。 */
   async runDrill(): Promise<BackupDrillResult> {
     if (this.busy) throw new Error('备份进行中，请稍后再试');
     if (this.verifying) throw new Error('正在校验备份，请稍候');
     this.busy = true;
     try {
       const settings = await this.store.loadSettings();
-      const latest = (await listBackupSummaries(settings.targetDir))[0];
+      const latest = (await listBackupSummaries(settings.targetDir)).find(
+        (item) => item.compatible !== false,
+      );
       if (!latest) throw new Error('没有可演练的备份');
       const result = await runRestoreDrill({ backupDir: latest.path });
-      const status = await this.store.loadStatus();
-      await this.store.saveStatus({
-        ...status,
+      await this.store.mutateStatus((current) => ({
+        ...current,
         lastDrillAt: result.at,
         lastDrillOk: result.ok,
         lastDrillError: result.error ?? null,
         lastDrillFiles: result.files,
         lastDrillBytes: result.bytes,
-      });
+      }));
       this.notify(await this.getView());
       return result;
     } finally {
@@ -376,12 +379,11 @@ export class BackupService {
     this.verifying = true;
     try {
       const result = await verifyBackup(backupDir, this.options.profileDir);
-      const status = await this.store.loadStatus();
-      await this.store.saveStatus({
-        ...status,
+      await this.store.mutateStatus((current) => ({
+        ...current,
         lastVerifyAt: new Date().toISOString(),
         lastVerifyOk: result.ok,
-      });
+      }));
       this.notify(await this.getView());
       return result;
     } finally {
