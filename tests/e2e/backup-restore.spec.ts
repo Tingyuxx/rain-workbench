@@ -47,8 +47,19 @@ test('backup: restore replaces data after a restart', async () => {
     // 把数据改成 B
     fs.writeFileSync(markerFile, 'B', 'utf8');
 
-    // 触发恢复：E2E 只写标记，不自动重启
+    // 恢复前差异预览：marker 由 A 改成 B，应显示为「修改」
     await window.getByTestId('backup-restore-0').click();
+    await window.getByTestId('backup-restore-diff').waitFor();
+    await expect(
+      window.getByTestId('backup-restore-diff-summary'),
+    ).toContainText('修改');
+    await expect(
+      window
+        .getByTestId('backup-restore-diff')
+        .locator('.backup-diff-row', { hasText: 'e2e-restore-marker.txt' }),
+    ).toContainText('修改');
+
+    // 触发恢复：E2E 只写标记，不自动重启
     await window.getByTestId('backup-restore-confirm').click();
     await expect(
       window.getByTestId('backup-restore-notice'),

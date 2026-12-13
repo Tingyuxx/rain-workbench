@@ -321,3 +321,35 @@ export function normalizeBackupStatus(value: unknown): BackupStatus {
     lastNotice: str(obj.lastNotice),
   };
 }
+
+/** 恢复差异预览：单个文件的变化类型。 */
+export type RestoreDiffStatus = 'added' | 'modified' | 'deleted';
+
+export interface RestoreDiffEntry {
+  /** profile 相对 POSIX 路径 */
+  relative: string;
+  module: BackupModuleId;
+  status: RestoreDiffStatus;
+  /** 备份侧文件大小；删除项没有 */
+  backupSize?: number;
+  /** 当前磁盘上的文件大小；新增项没有 */
+  currentSize?: number;
+  /** 是否为数据库文件（按整库快照替换，内容比对参考价值较低） */
+  database?: boolean;
+}
+
+export interface RestoreDiffSummary {
+  added: number;
+  modified: number;
+  deleted: number;
+  unchanged: number;
+  addedBytes: number;
+  modifiedBytes: number;
+  deletedBytes: number;
+  /** 读取失败而保守处理（计入 modified 或无法扫描）的数量 */
+  unverified: number;
+  /** 变化项超过展示上限时为 true */
+  truncated: boolean;
+  /** 仅含新增 / 修改 / 删除项 */
+  entries: RestoreDiffEntry[];
+}

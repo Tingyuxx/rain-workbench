@@ -5,7 +5,7 @@ import {
   isDatabaseFile,
   isExcludedPath,
   isMediaPath,
-} from './backup-exclude';
+} from '@workbench/shared/backup/exclude';
 import { sha256File } from './backup-files';
 
 const BUSY_RETRIES = 3;

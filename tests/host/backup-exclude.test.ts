@@ -3,7 +3,7 @@ import {
   isDatabaseFile,
   isExcludedPath,
   toPosix,
-} from '../../apps/desktop-host/src/backup-exclude';
+} from '@workbench/shared/backup/exclude';
 
 describe('backup exclude rules', () => {
   it('recognises managed database files only under data/', () => {

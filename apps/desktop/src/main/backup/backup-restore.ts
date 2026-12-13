@@ -148,7 +148,7 @@ export function planRestore(
   };
 }
 
-async function sha256File(file: string): Promise<string> {
+export async function sha256File(file: string): Promise<string> {
   const hash = crypto.createHash('sha256');
   const stream = fs.createReadStream(file);
   for await (const chunk of stream) {

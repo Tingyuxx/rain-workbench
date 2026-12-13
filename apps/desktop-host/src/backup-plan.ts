@@ -5,11 +5,7 @@ import type {
   BackupMediaMode,
   BackupPreviewStats,
 } from '@workbench/shared/backup/backup';
-import {
-  isExcludedPath,
-  isMediaPath,
-  isVideoPath,
-} from './backup-exclude';
+import { makeSkipFilter } from '@workbench/shared/backup/exclude';
 import { findDbFiles } from './backup-db';
 import {
   shouldLink,
@@ -37,16 +33,6 @@ export interface BackupScanPlan {
   prev: (PreviousFiles & { dirName: string }) | null;
   databases: BackupDatabaseSource[];
   stats: BackupPreviewStats;
-}
-
-/** 生成与备份一致的跳过规则（排除项 + 媒体三态）。 */
-export function makeSkipFilter(
-  mediaMode: BackupMediaMode,
-): (relative: string) => boolean {
-  return (relative) =>
-    isExcludedPath(relative) ||
-    (mediaMode === 'data-only' && isMediaPath(relative)) ||
-    (mediaMode === 'no-videos' && isVideoPath(relative));
 }
 
 /**

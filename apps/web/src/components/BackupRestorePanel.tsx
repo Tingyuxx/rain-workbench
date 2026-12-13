@@ -4,6 +4,7 @@ import type {
   BackupSummary,
 } from '@workbench/shared/backup/backup';
 import { backupModuleLabel } from '../lib/backup';
+import { BackupRestoreDiff } from './BackupRestoreDiff';
 
 interface BackupRestorePanelProps {
   item: BackupSummary;
@@ -107,6 +108,11 @@ export function BackupRestorePanel({
           </small>
         </div>
       )}
+      <BackupRestoreDiff
+        item={item}
+        mode={mode}
+        modules={mode === 'partial' ? selected : undefined}
+      />
       <div className="button-row">
         <button
           className="btn danger"

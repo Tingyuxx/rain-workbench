@@ -10,6 +10,7 @@ import type {
   BackupPreviewStats,
   BackupProgress,
   BackupView,
+  RestoreDiffSummary,
 } from '@workbench/shared/backup/backup';
 
 export {};
@@ -66,6 +67,10 @@ declare global {
           path: string,
           modules?: BackupModuleId[],
         ) => Promise<{ ok: boolean; restartRequired: boolean; relaunched: boolean }>;
+        previewRestore: (
+          path: string,
+          modules?: BackupModuleId[],
+        ) => Promise<RestoreDiffSummary>;
         cancel: () => Promise<{ ok: boolean }>;
         verify: (
           path: string,

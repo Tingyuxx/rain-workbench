@@ -17,6 +17,28 @@ interface RegisterBackupIpcOptions {
   getWindow: () => BrowserWindow | null;
 }
 
+/** 解析并校验部分恢复的模块参数；未传则返回 undefined（完整恢复）。 */
+function parseRestoreModules(
+  input: { modules?: unknown } | undefined,
+): BackupModuleId[] | undefined {
+  if (input?.modules === undefined) return undefined;
+  if (!Array.isArray(input.modules)) {
+    throw new Error('modules 参数无效');
+  }
+  const modules = input.modules.filter(
+    (id): id is BackupModuleId =>
+      typeof id === 'string' &&
+      RESTORABLE_BACKUP_MODULES.includes(id as BackupModuleId),
+  );
+  if (modules.length !== input.modules.length) {
+    throw new Error('包含不支持部分恢复的模块');
+  }
+  if (modules.length === 0) {
+    throw new Error('请至少选择一个恢复模块');
+  }
+  return modules;
+}
+
 export function registerBackupIpc({
   service,
   getWindow,
@@ -168,29 +190,22 @@ export function registerBackupIpc({
     return { ok: true, opened: true };
   });
 
+  handle('workbench:backup:restore-diff', (params) => {
+    const input = params as { path?: unknown; modules?: unknown } | undefined;
+    const backupDir = input?.path;
+    if (typeof backupDir !== 'string' || !backupDir) {
+      throw new Error('缺少备份路径');
+    }
+    return service.previewRestore(backupDir, parseRestoreModules(input));
+  });
+
   handle('workbench:backup:restore', async (params) => {
     const input = params as { path?: unknown; modules?: unknown } | undefined;
     const backupDir = input?.path;
     if (typeof backupDir !== 'string' || !backupDir) {
       throw new Error('缺少备份路径');
     }
-    let modules: BackupModuleId[] | undefined;
-    if (input?.modules !== undefined) {
-      if (!Array.isArray(input.modules)) {
-        throw new Error('modules 参数无效');
-      }
-      modules = input.modules.filter(
-        (id): id is BackupModuleId =>
-          typeof id === 'string' &&
-          RESTORABLE_BACKUP_MODULES.includes(id as BackupModuleId),
-      );
-      if (modules.length !== input.modules.length) {
-        throw new Error('包含不支持部分恢复的模块');
-      }
-      if (modules.length === 0) {
-        throw new Error('请至少选择一个恢复模块');
-      }
-    }
+    const modules = parseRestoreModules(input);
     await service.prepareRestore(backupDir, modules);
     if (process.env.WORKBENCH_E2E === '1') {
       return { ok: true, restartRequired: true, relaunched: false };

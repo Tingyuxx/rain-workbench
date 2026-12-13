@@ -1,0 +1,71 @@
+.backup-diff {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.backup-diff-summary {
+  font-size: 0.9rem;
+}
+
+.backup-diff-list {
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+.backup-diff-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.backup-diff-status {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+.backup-diff-status.added {
+  color: var(--success);
+}
+
+.backup-diff-status.modified {
+  color: var(--warning);
+}
+
+.backup-diff-status.deleted {
+  color: var(--danger);
+}
+
+.backup-diff-module {
+  flex: 0 0 auto;
+}
+
+.backup-diff-tag {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+}
+
+.backup-diff-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.backup-diff-size {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}

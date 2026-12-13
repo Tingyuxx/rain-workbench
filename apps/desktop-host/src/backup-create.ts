@@ -7,7 +7,7 @@ import type {
   BackupProgress,
 } from '@workbench/shared/backup/backup';
 import { BackupProgressReporter } from './backup-progress';
-import { EXCLUDED_PATTERNS } from './backup-exclude';
+import { EXCLUDED_PATTERNS } from '@workbench/shared/backup/exclude';
 import {
   BackupCancelledError,
   copyFiles,

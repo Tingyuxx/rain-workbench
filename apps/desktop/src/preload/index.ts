@@ -11,6 +11,7 @@ import type {
   BackupPreviewStats,
   BackupProgress,
   BackupView,
+  RestoreDiffSummary,
 } from '@workbench/shared/backup/backup';
 
 const update = {
@@ -110,6 +111,14 @@ const backup = {
     modules?: BackupModuleId[],
   ): Promise<{ ok: boolean; restartRequired: boolean; relaunched: boolean }> =>
     ipcRenderer.invoke('workbench:backup:restore', {
+      path: backupPath,
+      modules,
+    }),
+  previewRestore: (
+    backupPath: string,
+    modules?: BackupModuleId[],
+  ): Promise<RestoreDiffSummary> =>
+    ipcRenderer.invoke('workbench:backup:restore-diff', {
       path: backupPath,
       modules,
     }),

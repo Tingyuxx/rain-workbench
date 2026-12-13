@@ -1,7 +1,7 @@
-import path from 'node:path';
+import type { BackupMediaMode } from './backup';
 
 /**
- * 备份排除规则与数据库识别。全部为纯函数，便于单测。
+ * 备份排除规则与数据库识别。全部为纯函数，便于单测并供宿主与主进程共用。
  * 入参统一为相对 profile 根的路径，比较前转为 POSIX 分隔符。
  */
 
@@ -59,7 +59,7 @@ const TEMP_FILE_PATTERN = /(^|\/)\..*\.tmp$/;
 const DB_WAL_SUFFIXES = ['.db-wal', '.db-shm', '.db-journal'];
 
 export function toPosix(relativePath: string): string {
-  return relativePath.split(path.sep).join('/').replace(/^\.\//, '');
+  return relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
 /** 是否为受管的 SQLite 数据库文件（仅 data/ 下的 .db）。 */
@@ -108,6 +108,25 @@ export function isExcludedPath(relativePath: string): boolean {
   if (DB_WAL_SUFFIXES.some((suffix) => rel.endsWith(suffix))) return true;
 
   return false;
+}
+
+export interface SkipFilterOptions {
+  /** 差异预览需要保留数据库文件参与比对，即使普通复制会跳过它们 */
+  keepDatabases?: boolean;
+}
+
+/** 生成与备份一致的跳过规则（排除项 + 媒体三态），供备份与差异预览共用。 */
+export function makeSkipFilter(
+  mediaMode: BackupMediaMode,
+  options: SkipFilterOptions = {},
+): (relative: string) => boolean {
+  const keepDatabases = options.keepDatabases === true;
+  return (relative) => {
+    if (mediaMode === 'data-only' && isMediaPath(relative)) return true;
+    if (mediaMode === 'no-videos' && isVideoPath(relative)) return true;
+    if (keepDatabases && isDatabaseFile(relative)) return false;
+    return isExcludedPath(relative);
+  };
 }
 
 /** 写入 manifest 的排除说明，供恢复端与用户查看。 */

@@ -12,6 +12,7 @@ import {
   type BackupSettings,
   type BackupStatus,
   type BackupView,
+  type RestoreDiffSummary,
 } from '@workbench/shared/backup/backup';
 import { BackupSettingsStore } from './backup-settings';
 import { runBackupCreateJob } from './backup-job';
@@ -25,6 +26,7 @@ import {
 import { runRestoreDrill } from './backup-drill';
 import { listBackupSummaries } from './backup-list';
 import { prepareRestorePlan } from './backup-restore-prep';
+import { computeRestoreDiff } from './backup-restore-diff';
 import { verifyBackup, type BackupVerifyResult } from './backup-verify';
 
 export interface BackupServiceOptions {
@@ -52,6 +54,8 @@ export class BackupService {
   private activeCancel: (() => void) | null = null;
   private verifying = false;
   private deleting = false;
+  /** 差异预览请求序号：新请求会让仍在跑的旧请求尽快中止 */
+  private diffToken = 0;
 
   constructor(private readonly options: BackupServiceOptions) {
     this.store = new BackupSettingsStore(
@@ -276,6 +280,23 @@ export class BackupService {
     if (this.verifying) throw new Error('正在校验备份，请稍候');
     if (this.deleting) throw new Error('正在删除备份，请稍候');
     await prepareRestorePlan(this.options.profileDir, backupDir, modules);
+  }
+
+  /** 只读预览：该备份与当前 profile 的文件级差异（不修改任何文件）。 */
+  previewRestore(
+    backupDir: string,
+    modules?: BackupModuleId[],
+  ): Promise<RestoreDiffSummary> {
+    if (this.busy) throw new Error('备份进行中，请稍后再试');
+    if (this.verifying) throw new Error('正在校验备份，请稍候');
+    if (this.deleting) throw new Error('正在删除备份，请稍候');
+    const token = (this.diffToken += 1);
+    return computeRestoreDiff({
+      profileDir: this.options.profileDir,
+      backupDir,
+      modules,
+      isCancelled: () => token !== this.diffToken,
+    });
   }
 
   /** 只读预览本次备份将新增/修改/复用多少文件。 */

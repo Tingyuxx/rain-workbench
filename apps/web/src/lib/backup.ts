@@ -4,6 +4,7 @@ import type {
   BackupModuleProgress,
   BackupProgress,
   BackupStatus,
+  RestoreDiffStatus,
 } from '@workbench/shared/backup/backup';
 import type { BackupHealthLevel } from '@workbench/shared/backup/health';
 import { formatBytes } from './update';
@@ -103,6 +104,19 @@ const MODULE_LABELS: Record<BackupModuleId, string> = {
 
 export function backupModuleLabel(id: BackupModuleId): string {
   return (MODULE_LABELS as Record<string, string>)[id] ?? '其他数据';
+}
+
+export function restoreDiffStatusLabel(status: RestoreDiffStatus): string {
+  switch (status) {
+    case 'added':
+      return '新增';
+    case 'modified':
+      return '修改';
+    case 'deleted':
+      return '删除';
+    default:
+      return '';
+  }
 }
 
 export function backupModulePercent(module: BackupModuleProgress): number {
