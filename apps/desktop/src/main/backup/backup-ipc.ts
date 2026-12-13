@@ -1,3 +1,4 @@
+import path from 'node:path';
 import {
   app,
   dialog,
@@ -5,6 +6,8 @@ import {
   shell,
   type BrowserWindow,
   type IpcMainInvokeEvent,
+  type OpenDialogOptions,
+  type SaveDialogOptions,
 } from 'electron';
 import {
   RESTORABLE_BACKUP_MODULES,
@@ -252,6 +255,64 @@ export function registerBackupIpc({
     return { ok: true, opened: true };
   });
 
+  handle('workbench:backup:export-package', async (params) => {
+    const input = params as { path?: unknown } | undefined;
+    const backupPath = input?.path;
+    if (typeof backupPath !== 'string' || !backupPath) {
+      throw new Error('缺少备份路径');
+    }
+    // 生产环境一律走系统保存对话框，拒绝渲染层指定任意目标路径。
+    let dest =
+      process.env.WORKBENCH_E2E === '1'
+        ? process.env.WORKBENCH_PACKAGE_EXPORT_PATH
+        : undefined;
+    if (!dest) {
+      const window = getWindow();
+      const options: SaveDialogOptions = {
+        title: '导出备份整包',
+        defaultPath: `听雨工作台备份-${path.basename(backupPath)}.zip`,
+        filters: [{ name: 'ZIP 压缩包', extensions: ['zip'] }],
+      };
+      const result = window
+        ? await dialog.showSaveDialog(window, options)
+        : await dialog.showSaveDialog(options);
+      if (result.canceled || !result.filePath) return { ok: false };
+      dest = result.filePath;
+    }
+    await service.packages.export(backupPath, dest);
+    return { ok: true, path: dest };
+  });
+
+  handle('workbench:backup:import-package', async () => {
+    // 生产环境一律走系统打开对话框，不接受渲染层指定 zip 路径。
+    let zipPath =
+      process.env.WORKBENCH_E2E === '1'
+        ? process.env.WORKBENCH_PACKAGE_IMPORT_PATH
+        : undefined;
+    if (!zipPath) {
+      const window = getWindow();
+      const options: OpenDialogOptions = {
+        title: '导入备份整包',
+        properties: ['openFile'],
+        filters: [{ name: 'ZIP 压缩包', extensions: ['zip'] }],
+      };
+      const result = window
+        ? await dialog.showOpenDialog(window, options)
+        : await dialog.showOpenDialog(options);
+      if (result.canceled || result.filePaths.length === 0) {
+        return { ok: false };
+      }
+      zipPath = result.filePaths[0];
+    }
+    const view = await service.packages.import(zipPath);
+    return { ok: true, view };
+  });
+
+  handle('workbench:backup:package-cancel', () => {
+    service.packages.cancel();
+    return { ok: true };
+  });
+
   service.subscribe((view) => {
     const window = getWindow();
     if (!window || window.isDestroyed()) return;
@@ -269,6 +330,16 @@ export function registerBackupIpc({
       window.webContents.send('workbench:backup:progress', progress);
     } catch (error) {
       console.error('[backup] 推送进度失败：', error);
+    }
+  });
+
+  service.packages.subscribe((progress) => {
+    const window = getWindow();
+    if (!window || window.isDestroyed()) return;
+    try {
+      window.webContents.send('workbench:backup:package-progress', progress);
+    } catch (error) {
+      console.error('[backup] 推送整包进度失败：', error);
     }
   });
 }

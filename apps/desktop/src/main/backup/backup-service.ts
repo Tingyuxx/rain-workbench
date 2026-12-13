@@ -27,7 +27,8 @@ import { runRestoreDrill } from './backup-drill';
 import { listBackupSummaries } from './backup-list';
 import { prepareRestorePlan } from './backup-restore-prep';
 import { computeRestoreDiff } from './backup-restore-diff';
-import { BackupOperationsController } from './backup-operations';
+import { BackupOperationsController, isInsidePath } from './backup-operations';
+import { BackupPackageController } from './backup-package-service';
 import { verifyBackup, type BackupVerifyResult } from './backup-verify';
 
 export interface BackupServiceOptions {
@@ -41,14 +42,10 @@ export interface BackupServiceOptions {
   ) => { promise: Promise<RpcResponse>; cancel: () => void };
 }
 
-function isInside(parent: string, child: string): boolean {
-  const rel = path.relative(path.resolve(parent), path.resolve(child));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-}
-
 export class BackupService {
   private readonly store: BackupSettingsStore;
   readonly operations: BackupOperationsController;
+  readonly packages: BackupPackageController;
   private busy = false;
   private idleWaiters: Array<() => void> = [];
   private listeners = new Set<(view: BackupView) => void>();
@@ -68,6 +65,12 @@ export class BackupService {
       profileDir: options.profileDir,
       assertIdle: () => this.assertIdle(),
     });
+    this.packages = new BackupPackageController({
+      store: this.store,
+      assertIdle: () => this.assertIdle(),
+      getView: () => this.getView(),
+      notifyView: (view) => this.notify(view),
+    });
   }
 
   getView(): Promise<BackupView> {
@@ -78,7 +81,7 @@ export class BackupService {
   }
 
   isBusy(): boolean {
-    return this.busy;
+    return this.busy || this.packages.isBusy();
   }
 
   /** 订阅状态变化（手动/自动备份、设置变更），返回退订函数。 */
@@ -123,14 +126,19 @@ export class BackupService {
     this.activeCancel?.();
   }
 
-  /** 等待进行中的备份结束；超时后放行（退出流程用）。 */
-  waitIdle(timeoutMs = 60_000): Promise<void> {
-    if (!this.busy) return Promise.resolve();
+  /** 等待进行中的备份或整包操作结束；超时后放行（退出流程用）。 */
+  async waitIdle(timeoutMs = 60_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (this.packages.isBusy() && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (!this.busy) return;
+    const remaining = Math.max(0, deadline - Date.now());
     return new Promise<void>((resolve) => {
       const timer = setTimeout(() => {
         this.idleWaiters = this.idleWaiters.filter((fn) => fn !== waiter);
         resolve();
-      }, timeoutMs);
+      }, remaining);
       const waiter = (): void => {
         clearTimeout(timer);
         resolve();
@@ -146,17 +154,23 @@ export class BackupService {
     for (const waiter of waiters) waiter();
   }
 
-  /** 与备份 / 校验 / 删除互斥的统一预检。 */
+  /** 与备份 / 校验 / 删除 / 整包操作互斥的统一预检。 */
   private assertIdle(): void {
     if (this.busy) throw new Error('备份进行中，请稍后再试');
     if (this.verifying) throw new Error('正在校验备份，请稍候');
     if (this.deleting) throw new Error('正在删除备份，请稍候');
+    if (this.packages.isBusy()) {
+      throw new Error('整包导出/导入进行中，请稍后再试');
+    }
   }
 
   async create(kind: BackupKind): Promise<BackupView> {
     if (this.busy) throw new Error('已有备份正在进行，请稍后再试');
     if (this.verifying) throw new Error('正在校验备份，请稍后再试');
     if (this.deleting) throw new Error('正在删除备份，请稍后再试');
+    if (this.packages.isBusy()) {
+      throw new Error('整包导出/导入进行中，请稍后再试');
+    }
     this.busy = true;
     try {
       await runBackupCreateJob(kind, {
@@ -189,15 +203,16 @@ export class BackupService {
     const settings = await this.store.loadSettings();
     if (!settings.enabled) return 'disabled';
     if (settings.lastAutoDate === today) return 'already';
-    if (this.busy || this.verifying) return 'busy';
+    if (this.busy || this.verifying || this.packages.isBusy()) return 'busy';
     try {
       await this.create('auto');
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      // 仅当与手动备份/校验撞车时稍后重试；其它错误（如快照校验失败）仍上抛
+      // 仅当与手动备份/校验/整包撞车时稍后重试；其它错误（如快照校验失败）仍上抛
       if (
         message.includes('已有备份') ||
-        message.includes('正在校验备份')
+        message.includes('正在校验备份') ||
+        message.includes('整包')
       ) {
         return 'busy';
       }
@@ -236,7 +251,7 @@ export class BackupService {
 
   async setTargetDir(targetDir: string): Promise<BackupView> {
     const resolved = path.resolve(targetDir);
-    if (isInside(this.options.profileDir, resolved)) {
+    if (isInsidePath(this.options.profileDir, resolved)) {
       throw new Error('备份目录不能位于 profile 内部');
     }
     await fs.mkdir(resolved, { recursive: true });
@@ -310,8 +325,7 @@ export class BackupService {
 
   /** 只读预览本次备份将新增/修改/复用多少文件。 */
   previewBackup(): Promise<BackupPreviewStats> {
-    if (this.busy) throw new Error('备份进行中，请稍后再试');
-    if (this.verifying) throw new Error('正在校验备份，请稍候');
+    this.assertIdle();
     return previewViaHost(this.store, this.options.callHostStream);
   }
 

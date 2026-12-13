@@ -8,6 +8,7 @@ import type {
   BackupDrillResult,
   BackupModuleId,
   BackupPreviewStats,
+  BackupPackageProgress,
   BackupProgress,
   BackupView,
   OperationSnapshotSummary,
@@ -80,6 +81,14 @@ declare global {
         openOperationFolder: (
           path: string,
         ) => Promise<{ ok: boolean; opened: boolean }>;
+        exportPackage: (
+          path: string,
+        ) => Promise<{ ok: boolean; path?: string }>;
+        importPackage: () => Promise<{ ok: boolean; view?: BackupView }>;
+        cancelPackage: () => Promise<{ ok: boolean }>;
+        onPackageProgress: (
+          listener: (progress: BackupPackageProgress) => void,
+        ) => () => void;
         cancel: () => Promise<{ ok: boolean }>;
         verify: (
           path: string,

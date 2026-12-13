@@ -354,6 +354,18 @@ export interface RestoreDiffSummary {
   entries: RestoreDiffEntry[];
 }
 
+/** 整包导出 / 导入的进度。 */
+export type BackupPackageKind = 'export' | 'import';
+
+export interface BackupPackageProgress {
+  kind: BackupPackageKind;
+  phase: 'scan' | 'zip' | 'extract' | 'verify';
+  filesDone: number;
+  filesTotal: number;
+  bytesDone: number;
+  bytesTotal: number;
+}
+
 /** 操作前自动快照的摘要（独立于整库备份历史）。 */
 export interface OperationSnapshotSummary {
   path: string;

@@ -12,6 +12,8 @@
 | @standard-schema/spec | 1.1.0 | MIT |
 | zod | 4.6.7 | MIT |
 | yaml | 2.9.1 | ISC |
+| yazl | 3.3.1 | MIT |
+| yauzl | 3.4.0 | MIT |
 | React | 19.3.1 | MIT |
 | React DOM | 19.3.1 | MIT |
 

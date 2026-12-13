@@ -9,6 +9,7 @@ import type {
   BackupDrillResult,
   BackupModuleId,
   BackupPreviewStats,
+  BackupPackageProgress,
   BackupProgress,
   BackupView,
   OperationSnapshotSummary,
@@ -141,6 +142,26 @@ const backup = {
     ipcRenderer.invoke('workbench:backup:operations-open-folder', {
       path: snapshotPath,
     }),
+  exportPackage: (backupPath: string): Promise<{ ok: boolean; path?: string }> =>
+    ipcRenderer.invoke('workbench:backup:export-package', { path: backupPath }),
+  importPackage: (): Promise<{ ok: boolean; view?: BackupView }> =>
+    ipcRenderer.invoke('workbench:backup:import-package'),
+  cancelPackage: (): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('workbench:backup:package-cancel'),
+  onPackageProgress: (
+    listener: (progress: BackupPackageProgress) => void,
+  ): (() => void) => {
+    const handler = (
+      _event: IpcRendererEvent,
+      progress: BackupPackageProgress,
+    ): void => {
+      listener(progress);
+    };
+    ipcRenderer.on('workbench:backup:package-progress', handler);
+    return () => {
+      ipcRenderer.removeListener('workbench:backup:package-progress', handler);
+    };
+  },
   cancel: (): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke('workbench:backup:cancel'),
   verify: (

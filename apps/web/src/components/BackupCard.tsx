@@ -20,6 +20,7 @@ import { BackupHealthPanel } from './BackupHealthPanel';
 import { BackupHistoryList } from './BackupHistoryList';
 import { BackupPolicyFields } from './BackupPolicyFields';
 import { BackupRunLog } from './BackupRunLog';
+import { BackupPackageTools } from './BackupPackageTools';
 import { OperationSnapshots } from './OperationSnapshots';
 import { useBackupSpeed } from '../lib/use-backup-speed';
 import { Card, StatusPill, Switch } from './ui';
@@ -372,6 +373,8 @@ export function BackupCard() {
           {restoreNotice}
         </p>
       )}
+
+      <BackupPackageTools onView={setView} />
 
       <BackupHistoryList
         backups={backups}

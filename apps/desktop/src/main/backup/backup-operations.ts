@@ -14,6 +14,12 @@ export function operationsRoot(profileDir: string): string {
   return path.join(profileDir, ...OPERATION_SNAPSHOT_SEGMENTS);
 }
 
+/** child 是否等于 parent 或位于其内部。 */
+export function isInsidePath(parent: string, child: string): boolean {
+  const relative = path.relative(path.resolve(parent), path.resolve(child));
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
 /** 校验路径确实位于 operations 目录内，且是一级 op-* 快照。 */
 export function resolveOperationPath(
   profileDir: string,

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type {
+  BackupPackageProgress,
   BackupSummary,
   BackupView,
 } from '@workbench/shared/backup/backup';
@@ -35,6 +36,16 @@ export function BackupHistoryList({
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [verifyMap, setVerifyMap] = useState<Record<string, VerifyState>>({});
+  const [exporting, setExporting] = useState<string | null>(null);
+  const [exportProgress, setExportProgress] =
+    useState<BackupPackageProgress | null>(null);
+
+  useEffect(() => {
+    if (!api) return undefined;
+    return api.onPackageProgress((next) => {
+      if (next.kind === 'export') setExportProgress(next);
+    });
+  }, [api]);
 
   const runVerify = async (backupPath: string): Promise<void> => {
     if (!api) return;
@@ -55,6 +66,24 @@ export function BackupHistoryList({
           message: cause instanceof Error ? cause.message : String(cause),
         },
       }));
+    }
+  };
+
+  const runExport = async (backupPath: string): Promise<void> => {
+    if (!api) return;
+    onError('');
+    onRestoreNotice('');
+    setExporting(backupPath);
+    try {
+      const result = await api.exportPackage(backupPath);
+      if (result.ok && result.path) {
+        onRestoreNotice(`已导出整包：${result.path}`);
+      }
+    } catch (cause) {
+      onError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setExporting(null);
+      setExportProgress(null);
     }
   };
 
@@ -148,6 +177,33 @@ export function BackupHistoryList({
           >
             {verifyMap[item.path]?.state === 'checking' ? '校验中…' : '校验'}
           </button>
+          <button
+            className="btn secondary"
+            data-testid={`backup-export-${index}`}
+            onClick={() => void runExport(item.path)}
+            disabled={
+              !api ||
+              item.compatible === false ||
+              deleting !== null ||
+              exporting !== null
+            }
+          >
+            {exporting === item.path ? '导出中…' : '导出整包'}
+          </button>
+          {exporting === item.path && (
+            <button
+              className="btn secondary"
+              data-testid={`backup-export-cancel-${index}`}
+              onClick={() => void api?.cancelPackage()}
+            >
+              取消导出
+            </button>
+          )}
+          {exporting === item.path && exportProgress && (
+            <small className="muted" data-testid="backup-export-progress">
+              {exportProgress.filesDone}/{exportProgress.filesTotal}
+            </small>
+          )}
           <button
             className="btn secondary"
             data-testid={`backup-open-${index}`}
