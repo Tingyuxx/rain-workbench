@@ -10,6 +10,7 @@ import type {
   BackupPreviewStats,
   BackupProgress,
   BackupView,
+  OperationSnapshotSummary,
   RestoreDiffSummary,
 } from '@workbench/shared/backup/backup';
 
@@ -71,6 +72,14 @@ declare global {
           path: string,
           modules?: BackupModuleId[],
         ) => Promise<RestoreDiffSummary>;
+        listOperations: () => Promise<OperationSnapshotSummary[]>;
+        restoreOperation: (
+          path: string,
+        ) => Promise<{ ok: boolean; restartRequired: boolean; relaunched: boolean }>;
+        deleteOperation: (path: string) => Promise<{ ok: boolean }>;
+        openOperationFolder: (
+          path: string,
+        ) => Promise<{ ok: boolean; opened: boolean }>;
         cancel: () => Promise<{ ok: boolean }>;
         verify: (
           path: string,

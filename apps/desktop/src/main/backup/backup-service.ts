@@ -27,6 +27,7 @@ import { runRestoreDrill } from './backup-drill';
 import { listBackupSummaries } from './backup-list';
 import { prepareRestorePlan } from './backup-restore-prep';
 import { computeRestoreDiff } from './backup-restore-diff';
+import { BackupOperationsController } from './backup-operations';
 import { verifyBackup, type BackupVerifyResult } from './backup-verify';
 
 export interface BackupServiceOptions {
@@ -47,6 +48,7 @@ function isInside(parent: string, child: string): boolean {
 
 export class BackupService {
   private readonly store: BackupSettingsStore;
+  readonly operations: BackupOperationsController;
   private busy = false;
   private idleWaiters: Array<() => void> = [];
   private listeners = new Set<(view: BackupView) => void>();
@@ -62,6 +64,10 @@ export class BackupService {
       options.profileDir,
       options.defaultTargetDir,
     );
+    this.operations = new BackupOperationsController({
+      profileDir: options.profileDir,
+      assertIdle: () => this.assertIdle(),
+    });
   }
 
   getView(): Promise<BackupView> {
@@ -138,6 +144,13 @@ export class BackupService {
     const waiters = this.idleWaiters;
     this.idleWaiters = [];
     for (const waiter of waiters) waiter();
+  }
+
+  /** 与备份 / 校验 / 删除互斥的统一预检。 */
+  private assertIdle(): void {
+    if (this.busy) throw new Error('备份进行中，请稍后再试');
+    if (this.verifying) throw new Error('正在校验备份，请稍候');
+    if (this.deleting) throw new Error('正在删除备份，请稍候');
   }
 
   async create(kind: BackupKind): Promise<BackupView> {
@@ -276,9 +289,7 @@ export class BackupService {
     backupDir: string,
     modules?: BackupModuleId[],
   ): Promise<void> {
-    if (this.busy) throw new Error('备份进行中，请稍后再试');
-    if (this.verifying) throw new Error('正在校验备份，请稍候');
-    if (this.deleting) throw new Error('正在删除备份，请稍候');
+    this.assertIdle();
     await prepareRestorePlan(this.options.profileDir, backupDir, modules);
   }
 
@@ -287,9 +298,7 @@ export class BackupService {
     backupDir: string,
     modules?: BackupModuleId[],
   ): Promise<RestoreDiffSummary> {
-    if (this.busy) throw new Error('备份进行中，请稍后再试');
-    if (this.verifying) throw new Error('正在校验备份，请稍候');
-    if (this.deleting) throw new Error('正在删除备份，请稍候');
+    this.assertIdle();
     const token = (this.diffToken += 1);
     return computeRestoreDiff({
       profileDir: this.options.profileDir,
@@ -313,9 +322,7 @@ export class BackupService {
 
   /** 删除单份备份（移入隔离区），并按剩余备份重算最近成功状态。 */
   async deleteBackup(backupDir: string): Promise<BackupView> {
-    if (this.busy) throw new Error('备份进行中，请稍后再试');
-    if (this.verifying) throw new Error('正在校验备份，请稍候');
-    if (this.deleting) throw new Error('正在删除备份，请稍候');
+    this.assertIdle();
     this.deleting = true;
     try {
       await deleteViaHost(this.store, this.options.callHostStream, backupDir);
@@ -342,9 +349,7 @@ export class BackupService {
 
   /** 立即执行一次恢复演练：抽样复制最新兼容备份并校验，结果写入状态。 */
   async runDrill(): Promise<BackupDrillResult> {
-    if (this.busy) throw new Error('备份进行中，请稍后再试');
-    if (this.verifying) throw new Error('正在校验备份，请稍候');
-    if (this.deleting) throw new Error('正在删除备份，请稍候');
+    this.assertIdle();
     this.busy = true;
     try {
       const settings = await this.store.loadSettings();
@@ -370,9 +375,7 @@ export class BackupService {
 
   /** 只读校验备份完整性（体检）；结果持久化到状态供健康面板展示。 */
   async verify(backupDir: string): Promise<BackupVerifyResult> {
-    if (this.busy) throw new Error('备份进行中，请稍后再试');
-    if (this.verifying) throw new Error('正在校验备份，请稍候');
-    if (this.deleting) throw new Error('正在删除备份，请稍候');
+    this.assertIdle();
     this.verifying = true;
     try {
       const result = await verifyBackup(backupDir, this.options.profileDir);

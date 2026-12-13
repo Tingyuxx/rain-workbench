@@ -35,3 +35,18 @@ export function moduleRoot(relative: string): string | null {
   const match = /^(data\/[^/]+)\//.exec(rel);
   return match ? match[1] : null;
 }
+
+const MODULE_ROOTS: Partial<Record<BackupModuleId, string>> = {
+  notes: 'data/notes-store',
+  media: 'data/media-store',
+  finance: 'data/finance-store',
+  habits: 'data/habits-store',
+  navigation: 'data/nav-store',
+  ai: 'data/ai-core',
+};
+
+/** 模块对应的数据根；无法用单一根描述的模块（plugins/other）返回空数组。 */
+export function moduleRoots(id: BackupModuleId): string[] {
+  const root = MODULE_ROOTS[id];
+  return root ? [root] : [];
+}

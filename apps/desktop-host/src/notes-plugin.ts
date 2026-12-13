@@ -7,6 +7,7 @@ import { propertiesSchema } from './notes-properties';
 import { NotesStore } from './notes-store';
 import { listTasks, tasksSchema, toggleTask } from './notes-tasks';
 import { NoteTemplates, templatesSchema } from './notes-templates';
+import { createOperationSnapshot } from './op-snapshot';
 
 const readSchema = z.object({ id: z.string().min(1) });
 const linkTitleSchema = z.object({ title: z.string().min(1).max(200) });
@@ -47,6 +48,21 @@ export async function notesStorePlugin(
   await store.init();
   const templates = new NoteTemplates(path.join(dataDir, 'templates'));
 
+  const profileDir =
+    typeof config.profileDir === 'string' ? config.profileDir : null;
+  const snapshotNotes = async (
+    trigger: string,
+    label: string,
+  ): Promise<void> => {
+    if (!profileDir) return;
+    await createOperationSnapshot({
+      profileDir,
+      modules: ['notes'],
+      trigger,
+      label,
+    });
+  };
+
   config.register('notes.info', () => ({ dataDir: store.dataDir }));
   config.register('notes.list', async () => ({ notes: await store.list() }));
   config.register('notes.read', (params) =>
@@ -61,7 +77,9 @@ export async function notesStorePlugin(
     return store.save(input);
   });
   config.register('notes.delete', async (params) => {
-    await store.delete(readSchema.parse(params).id);
+    const { id } = readSchema.parse(params);
+    await snapshotNotes('notes.delete', '删除笔记');
+    await store.delete(id);
     return { ok: true };
   });
   config.register('notes.search', async (params) => {
@@ -81,9 +99,15 @@ export async function notesStorePlugin(
   config.register('notes.resolve', (params) =>
     store.resolveTitle(linkTitleSchema.parse(params).title),
   );
-  config.register('notes.templates', (params) =>
-    templates.handle(templatesSchema.parse(params ?? {})),
-  );
+  config.register('notes.templates', async (params) => {
+    const input = templatesSchema.parse(params ?? {});
+    if (input.action === 'save' && input.id) {
+      await snapshotNotes('notes.templates.save', '覆盖模板');
+    } else if (input.action === 'delete' && input.id) {
+      await snapshotNotes('notes.templates.delete', '删除模板');
+    }
+    return templates.handle(input);
+  });
   config.register('notes.setProperty', (params) => {
     const input = setPropertySchema.parse(params);
     return store.setProperty(input.id, input.key, input.value);

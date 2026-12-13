@@ -22,6 +22,7 @@ import {
 } from './finance-csv';
 import { FinanceStore } from './finance-store';
 import { buildYearReport } from './finance-year';
+import { createOperationSnapshot } from './op-snapshot';
 
 const moneySchema = z.union([z.string().min(1), z.number()]);
 
@@ -148,6 +149,21 @@ export async function financeStorePlugin(
   const store = new FinanceStore(dataDir);
   store.init();
 
+  const profileDir =
+    typeof config.profileDir === 'string' ? config.profileDir : null;
+  const snapshotFinance = async (
+    trigger: string,
+    label: string,
+  ): Promise<void> => {
+    if (!profileDir) return;
+    await createOperationSnapshot({
+      profileDir,
+      modules: ['finance'],
+      trigger,
+      label,
+    });
+  };
+
   config.register('finance.state', async () => {
     const accounts = store.listAccounts();
     const categories = store.listCategories(false);
@@ -268,7 +284,7 @@ export async function financeStorePlugin(
     return previewCsv(text);
   });
 
-  config.register('finance.importCsv', (params) => {
+  config.register('finance.importCsv', async (params) => {
     const input = importSchema.parse(params);
     const account = store.getAccount(input.accountId);
     if (!account) throw new Error('账户不存在');
@@ -311,6 +327,10 @@ export async function financeStorePlugin(
       };
     }
 
+    if (rows.length > 0) {
+      await snapshotFinance('finance.importCsv', '财务导入');
+    }
+
     const { batchId, imported } = store.importBatch(rows, skipped);
     return {
       imported,
@@ -321,8 +341,9 @@ export async function financeStorePlugin(
     };
   });
 
-  config.register('finance.undoImport', (params) => {
+  config.register('finance.undoImport', async (params) => {
     const { batchId } = undoImportSchema.parse(params);
+    await snapshotFinance('finance.undoImport', '撤销导入');
     return store.undoImport(batchId);
   });
 }

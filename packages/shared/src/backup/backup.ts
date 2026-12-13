@@ -353,3 +353,15 @@ export interface RestoreDiffSummary {
   /** 仅含新增 / 修改 / 删除项 */
   entries: RestoreDiffEntry[];
 }
+
+/** 操作前自动快照的摘要（独立于整库备份历史）。 */
+export interface OperationSnapshotSummary {
+  path: string;
+  createdAt: string;
+  trigger: string;
+  label: string;
+  modules: BackupModuleId[];
+  totalBytes: number;
+  fileCount: number;
+  dbCount: number;
+}

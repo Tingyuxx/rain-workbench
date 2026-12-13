@@ -161,6 +161,7 @@ async function main(): Promise<void> {
         logger,
         configService,
         dataDir: pluginDataDir(profileDir, row.id),
+        profileDir,
       });
     },
   });

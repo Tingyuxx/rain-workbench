@@ -11,6 +11,7 @@ import type {
   BackupPreviewStats,
   BackupProgress,
   BackupView,
+  OperationSnapshotSummary,
   RestoreDiffSummary,
 } from '@workbench/shared/backup/backup';
 
@@ -121,6 +122,24 @@ const backup = {
     ipcRenderer.invoke('workbench:backup:restore-diff', {
       path: backupPath,
       modules,
+    }),
+  listOperations: (): Promise<OperationSnapshotSummary[]> =>
+    ipcRenderer.invoke('workbench:backup:operations-list'),
+  restoreOperation: (
+    snapshotPath: string,
+  ): Promise<{ ok: boolean; restartRequired: boolean; relaunched: boolean }> =>
+    ipcRenderer.invoke('workbench:backup:operations-restore', {
+      path: snapshotPath,
+    }),
+  deleteOperation: (snapshotPath: string): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('workbench:backup:operations-delete', {
+      path: snapshotPath,
+    }),
+  openOperationFolder: (
+    snapshotPath: string,
+  ): Promise<{ ok: boolean; opened: boolean }> =>
+    ipcRenderer.invoke('workbench:backup:operations-open-folder', {
+      path: snapshotPath,
     }),
   cancel: (): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke('workbench:backup:cancel'),

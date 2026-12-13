@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { BackupModuleId } from '@workbench/shared/backup/backup';
+import { summarizeOperationManifest } from '@workbench/shared/backup/operation';
 import { planRestore } from './backup-restore';
 import { planSelectiveRestore } from './backup-restore-selective';
 import { writeRestoreMarker } from './backup-restore-startup';
@@ -27,14 +28,35 @@ export async function prepareRestorePlan(
   } catch {
     throw new Error('备份清单无法解析');
   }
-  if (modules !== undefined) {
-    planSelectiveRestore(resolved, profileDir, manifest, 'precheck', modules);
+  // 操作快照只包含部分模块，绝不能被通用恢复口当成整库备份覆盖其它模块。
+  let effectiveModules = modules;
+  if (effectiveModules === undefined) {
+    const summary = summarizeOperationManifest(manifest, resolved);
+    if (summary) {
+      effectiveModules = summary.modules;
+    } else if (
+      manifest &&
+      typeof manifest === 'object' &&
+      'operation' in manifest
+    ) {
+      throw new Error('操作快照恢复必须指定模块');
+    }
+  }
+
+  if (effectiveModules !== undefined) {
+    planSelectiveRestore(
+      resolved,
+      profileDir,
+      manifest,
+      'precheck',
+      effectiveModules,
+    );
   } else {
     planRestore(resolved, profileDir, manifest, 'precheck');
   }
   await writeRestoreMarker(profileDir, {
     backupDir: resolved,
     createdAt: new Date().toISOString(),
-    ...(modules !== undefined ? { modules } : {}),
+    ...(effectiveModules !== undefined ? { modules: effectiveModules } : {}),
   });
 }

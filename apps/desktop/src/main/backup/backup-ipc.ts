@@ -215,6 +215,43 @@ export function registerBackupIpc({
     return { ok: true, restartRequired: true, relaunched: true };
   });
 
+  handle('workbench:backup:operations-list', () => service.operations.list());
+
+  handle('workbench:backup:operations-restore', async (params) => {
+    const snapshotPath = (params as { path?: unknown } | undefined)?.path;
+    if (typeof snapshotPath !== 'string' || !snapshotPath) {
+      throw new Error('缺少快照路径');
+    }
+    await service.operations.restore(snapshotPath);
+    if (process.env.WORKBENCH_E2E === '1') {
+      return { ok: true, restartRequired: true, relaunched: false };
+    }
+    app.relaunch();
+    app.quit();
+    return { ok: true, restartRequired: true, relaunched: true };
+  });
+
+  handle('workbench:backup:operations-delete', async (params) => {
+    const snapshotPath = (params as { path?: unknown } | undefined)?.path;
+    if (typeof snapshotPath !== 'string' || !snapshotPath) {
+      throw new Error('缺少快照路径');
+    }
+    await service.operations.remove(snapshotPath);
+    return { ok: true };
+  });
+
+  handle('workbench:backup:operations-open-folder', async (params) => {
+    const snapshotPath = (params as { path?: unknown } | undefined)?.path;
+    if (typeof snapshotPath !== 'string' || !snapshotPath) {
+      throw new Error('缺少快照路径');
+    }
+    const resolved = service.operations.folderPath(snapshotPath);
+    if (process.env.WORKBENCH_E2E === '1') return { ok: true, opened: false };
+    const message = await shell.openPath(resolved);
+    if (message) throw new Error(message);
+    return { ok: true, opened: true };
+  });
+
   service.subscribe((view) => {
     const window = getWindow();
     if (!window || window.isDestroyed()) return;

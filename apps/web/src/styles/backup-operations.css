@@ -1,0 +1,42 @@
+.operation-snapshots {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.operation-snapshots-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.operation-snapshot-list {
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.operation-snapshot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.operation-snapshot-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+.operation-snapshot-label {
+  font-weight: 600;
+}
