@@ -4,7 +4,6 @@ import type { RpcResponse } from '@workbench/shared/protocol/envelope';
 import {
   normalizeBackupSettings,
   type BackupCleanupPreview,
-  type BackupDrillResult,
   type BackupKind,
   type BackupModuleId,
   type BackupPreviewStats,
@@ -23,13 +22,16 @@ import {
   previewViaHost,
   resolveBackupFolder,
 } from './backup-query';
-import { runRestoreDrill } from './backup-drill';
-import { listBackupSummaries } from './backup-list';
 import { prepareRestorePlan } from './backup-restore-prep';
 import { computeRestoreDiff } from './backup-restore-diff';
 import { BackupOperationsController, isInsidePath } from './backup-operations';
 import { BackupPackageController } from './backup-package-service';
-import { verifyBackup, type BackupVerifyResult } from './backup-verify';
+import { BackupHistoryStore, freeBytesOf } from './backup-history';
+import {
+  buildDashboard,
+  type BackupDashboardData,
+} from '@workbench/shared/backup/dashboard';
+import { BackupMaintenanceController } from './backup-maintenance';
 
 export interface BackupServiceOptions {
   profileDir: string;
@@ -46,12 +48,13 @@ export class BackupService {
   private readonly store: BackupSettingsStore;
   readonly operations: BackupOperationsController;
   readonly packages: BackupPackageController;
+  private readonly history: BackupHistoryStore;
+  readonly maintenance: BackupMaintenanceController;
   private busy = false;
   private idleWaiters: Array<() => void> = [];
   private listeners = new Set<(view: BackupView) => void>();
   private progressListeners = new Set<(progress: BackupProgress) => void>();
   private activeCancel: (() => void) | null = null;
-  private verifying = false;
   private deleting = false;
   /** 差异预览请求序号：新请求会让仍在跑的旧请求尽快中止 */
   private diffToken = 0;
@@ -70,6 +73,20 @@ export class BackupService {
       assertIdle: () => this.assertIdle(),
       getView: () => this.getView(),
       notifyView: (view) => this.notify(view),
+    });
+    this.history = new BackupHistoryStore(options.profileDir);
+    this.maintenance = new BackupMaintenanceController({
+      profileDir: options.profileDir,
+      store: this.store,
+      history: this.history,
+      assertIdle: () => this.assertIdle(),
+      beginBusy: () => {
+        this.busy = true;
+      },
+      endBusy: () => this.setIdle(),
+      getView: () => this.getView(),
+      notifyView: (view) => this.notify(view),
+      isBusy: () => this.busy || this.packages.isBusy(),
     });
   }
 
@@ -157,7 +174,9 @@ export class BackupService {
   /** 与备份 / 校验 / 删除 / 整包操作互斥的统一预检。 */
   private assertIdle(): void {
     if (this.busy) throw new Error('备份进行中，请稍后再试');
-    if (this.verifying) throw new Error('正在校验备份，请稍候');
+    if (this.maintenance.isVerifying()) {
+      throw new Error('正在校验备份，请稍候');
+    }
     if (this.deleting) throw new Error('正在删除备份，请稍候');
     if (this.packages.isBusy()) {
       throw new Error('整包导出/导入进行中，请稍后再试');
@@ -166,7 +185,9 @@ export class BackupService {
 
   async create(kind: BackupKind): Promise<BackupView> {
     if (this.busy) throw new Error('已有备份正在进行，请稍后再试');
-    if (this.verifying) throw new Error('正在校验备份，请稍后再试');
+    if (this.maintenance.isVerifying()) {
+      throw new Error('正在校验备份，请稍后再试');
+    }
     if (this.deleting) throw new Error('正在删除备份，请稍后再试');
     if (this.packages.isBusy()) {
       throw new Error('整包导出/导入进行中，请稍后再试');
@@ -175,6 +196,7 @@ export class BackupService {
     try {
       await runBackupCreateJob(kind, {
         store: this.store,
+        history: this.history,
         appVersion: this.options.appVersion,
         callHostStream: this.options.callHostStream,
         notifyProgress: (progress) => this.notifyProgress(progress),
@@ -203,7 +225,13 @@ export class BackupService {
     const settings = await this.store.loadSettings();
     if (!settings.enabled) return 'disabled';
     if (settings.lastAutoDate === today) return 'already';
-    if (this.busy || this.verifying || this.packages.isBusy()) return 'busy';
+    if (
+      this.busy ||
+      this.maintenance.isVerifying() ||
+      this.packages.isBusy()
+    ) {
+      return 'busy';
+    }
     try {
       await this.create('auto');
     } catch (error) {
@@ -323,6 +351,20 @@ export class BackupService {
     });
   }
 
+  /** 仪表盘数据：历史聚合 + 现存存储 + 剩余空间与增长预测。 */
+  async dashboard(): Promise<BackupDashboardData> {
+    const view = await this.getView();
+    const history = await this.history.loadOrSeed(view.backups, view.runs);
+    const freeBytes = await freeBytesOf(view.settings.targetDir);
+    return buildDashboard({
+      history,
+      storage: view.storage,
+      targetDir: view.settings.targetDir,
+      freeBytes,
+      now: new Date(),
+    });
+  }
+
   /** 只读预览本次备份将新增/修改/复用多少文件。 */
   previewBackup(): Promise<BackupPreviewStats> {
     this.assertIdle();
@@ -353,55 +395,4 @@ export class BackupService {
     return cleanupPreviewFromSettings(this.store);
   }
 
-  /** 自动演练前置条件：没有任务在跑，且至少有一份格式兼容的备份。 */
-  async drillReady(): Promise<boolean> {
-    if (this.busy || this.verifying) return false;
-    const settings = await this.store.loadSettings();
-    const backups = await listBackupSummaries(settings.targetDir);
-    return backups.some((item) => item.compatible !== false);
-  }
-
-  /** 立即执行一次恢复演练：抽样复制最新兼容备份并校验，结果写入状态。 */
-  async runDrill(): Promise<BackupDrillResult> {
-    this.assertIdle();
-    this.busy = true;
-    try {
-      const settings = await this.store.loadSettings();
-      const latest = (await listBackupSummaries(settings.targetDir)).find(
-        (item) => item.compatible !== false,
-      );
-      if (!latest) throw new Error('没有可演练的备份');
-      const result = await runRestoreDrill({ backupDir: latest.path });
-      await this.store.mutateStatus((current) => ({
-        ...current,
-        lastDrillAt: result.at,
-        lastDrillOk: result.ok,
-        lastDrillError: result.error ?? null,
-        lastDrillFiles: result.files,
-        lastDrillBytes: result.bytes,
-      }));
-      this.notify(await this.getView());
-      return result;
-    } finally {
-      this.setIdle();
-    }
-  }
-
-  /** 只读校验备份完整性（体检）；结果持久化到状态供健康面板展示。 */
-  async verify(backupDir: string): Promise<BackupVerifyResult> {
-    this.assertIdle();
-    this.verifying = true;
-    try {
-      const result = await verifyBackup(backupDir, this.options.profileDir);
-      await this.store.mutateStatus((current) => ({
-        ...current,
-        lastVerifyAt: new Date().toISOString(),
-        lastVerifyOk: result.ok,
-      }));
-      this.notify(await this.getView());
-      return result;
-    } finally {
-      this.verifying = false;
-    }
-  }
 }

@@ -90,11 +90,11 @@ function scheduleDrillCheck(
         return;
       }
       // 备份/校验进行中或还没有备份：稍后再试，不当作演练失败
-      if (!(await service.drillReady())) {
+      if (!(await service.maintenance.drillReady())) {
         scheduleDrillCheck(service, DRILL_RETRY_MS);
         return;
       }
-      const result = await service.runDrill();
+      const result = await service.maintenance.runDrill();
       if (!result.ok) notifyDrillFailure(result.error ?? '未知错误');
     })().catch((error: unknown) => {
       console.error('[backup] 恢复演练未执行：', error);

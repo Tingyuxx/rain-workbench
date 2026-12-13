@@ -4,6 +4,7 @@ import {
   CircleCheck,
   Compass,
   Download,
+  HardDrive,
   Home,
   Image as ImageIcon,
   NotebookText,
@@ -152,6 +153,15 @@ export function Sidebar({
           );
         })}
 
+        <button
+          className={`nav-item${tab === 'backup' ? ' active' : ''}`}
+          data-testid="nav-backup"
+          title="备份"
+          onClick={() => onTabChange('backup')}
+        >
+          <HardDrive size={18} />
+          <span className="nav-label">备份</span>
+        </button>
         <button
           className={`nav-item${tab === 'settings' ? ' active' : ''}`}
           data-testid="nav-settings"

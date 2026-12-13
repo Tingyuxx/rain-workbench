@@ -2,13 +2,16 @@ import type { RpcResponse } from '@workbench/shared/protocol/envelope';
 import type {
   BackupKind,
   BackupProgress,
+  BackupRun,
 } from '@workbench/shared/backup/backup';
 import type { BackupSettingsStore } from './backup-settings';
+import type { BackupHistoryStore } from './backup-history';
 
 const BACKUP_TIMEOUT_MS = 10 * 60 * 1000;
 
 export interface BackupJobContext {
   store: BackupSettingsStore;
+  history: BackupHistoryStore;
   appVersion: string;
   callHostStream: (
     method: string,
@@ -87,24 +90,26 @@ export async function runBackupCreateJob(
           ? `空间不足，已删除 ${evicted} 份最旧自动备份（保留最新一份）`
           : null,
     }));
-    await context.store
-      .appendRun({
-        kind,
-        startedAt: attemptedAt,
-        finishedAt: new Date().toISOString(),
-        ok: true,
-        durationMs: result.durationMs ?? Date.now() - startedAt.getTime(),
-        totalBytes: result.totalBytes,
-        copiedBytes: result.copiedBytes,
-        copiedFiles: result.copiedFiles,
-        linkedBytes: result.linkedBytes,
-        linkedFiles: result.linkedFiles,
-        evicted,
-        quarantined: result.removed?.length ?? 0,
-      })
-      .catch((error: unknown) => {
-        console.error('[backup] 写入运行记录失败：', error);
-      });
+    const run: BackupRun = {
+      kind,
+      startedAt: attemptedAt,
+      finishedAt: new Date().toISOString(),
+      ok: true,
+      durationMs: result.durationMs ?? Date.now() - startedAt.getTime(),
+      totalBytes: result.totalBytes,
+      copiedBytes: result.copiedBytes,
+      copiedFiles: result.copiedFiles,
+      linkedBytes: result.linkedBytes,
+      linkedFiles: result.linkedFiles,
+      evicted,
+      quarantined: result.removed?.length ?? 0,
+    };
+    await context.store.appendRun(run).catch((error: unknown) => {
+      console.error('[backup] 写入运行记录失败：', error);
+    });
+    await context.history.recordRun(run).catch((error: unknown) => {
+      console.error('[backup] 写入历史聚合失败：', error);
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (!isCancelledMessage(message)) {
@@ -114,20 +119,22 @@ export async function runBackupCreateJob(
         lastError: message,
       }));
     }
-    await context.store
-      .appendRun({
-        kind,
-        startedAt: attemptedAt,
-        finishedAt: new Date().toISOString(),
-        ok: false,
-        cancelled: isCancelledMessage(message),
-        error: message,
-        durationMs: Date.now() - startedAt.getTime(),
-        totalBytes: 0,
-      })
-      .catch((runError: unknown) => {
-        console.error('[backup] 写入运行记录失败：', runError);
-      });
+    const run: BackupRun = {
+      kind,
+      startedAt: attemptedAt,
+      finishedAt: new Date().toISOString(),
+      ok: false,
+      cancelled: isCancelledMessage(message),
+      error: message,
+      durationMs: Date.now() - startedAt.getTime(),
+      totalBytes: 0,
+    };
+    await context.store.appendRun(run).catch((runError: unknown) => {
+      console.error('[backup] 写入运行记录失败：', runError);
+    });
+    await context.history.recordRun(run).catch((runError: unknown) => {
+      console.error('[backup] 写入历史聚合失败：', runError);
+    });
     throw error;
   } finally {
     context.setActiveCancel(null);

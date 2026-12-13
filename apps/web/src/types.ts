@@ -38,7 +38,7 @@ export interface AiConfigPatch {
   apiKey?: string;
 }
 
-export type Tab = 'workbench' | 'ai' | 'plugins' | 'settings';
+export type Tab = 'workbench' | 'ai' | 'plugins' | 'backup' | 'settings';
 
 export type {
   AiChatMessage,

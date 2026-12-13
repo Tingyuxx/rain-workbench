@@ -16,6 +16,7 @@
 | yauzl | 3.4.0 | MIT |
 | React | 19.3.1 | MIT |
 | React DOM | 19.3.1 | MIT |
+| recharts | 3.11.3 | MIT |
 
 ## Electron 运行时包含的组件
 

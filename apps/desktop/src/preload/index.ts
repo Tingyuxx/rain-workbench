@@ -4,6 +4,7 @@ import type {
   UpdateState,
 } from '@workbench/shared/update/update';
 import type { AiStreamEvent } from '@workbench/shared/ai/chat';
+import type { BackupDashboardData } from '@workbench/shared/backup/dashboard';
 import type {
   BackupCleanupPreview,
   BackupDrillResult,
@@ -89,6 +90,8 @@ const windowControls = {
 const backup = {
   getState: (): Promise<BackupView> =>
     ipcRenderer.invoke('workbench:backup:get-state'),
+  dashboard: (): Promise<BackupDashboardData> =>
+    ipcRenderer.invoke('workbench:backup:dashboard'),
   create: (): Promise<BackupView> =>
     ipcRenderer.invoke('workbench:backup:create'),
   setEnabled: (enabled: boolean): Promise<BackupView> =>

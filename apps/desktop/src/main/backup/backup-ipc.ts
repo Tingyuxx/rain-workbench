@@ -69,6 +69,8 @@ export function registerBackupIpc({
 
   handle('workbench:backup:get-state', () => service.getView());
 
+  handle('workbench:backup:dashboard', () => service.dashboard());
+
   handle('workbench:backup:create', () => service.create('manual'));
 
   handle('workbench:backup:set-enabled', (params) => {
@@ -141,7 +143,7 @@ export function registerBackupIpc({
     if (typeof backupPath !== 'string' || !backupPath) {
       throw new Error('缺少备份路径');
     }
-    return service.verify(backupPath);
+    return service.maintenance.verify(backupPath);
   });
 
   handle('workbench:backup:preview', () => service.previewBackup());
@@ -168,7 +170,7 @@ export function registerBackupIpc({
     return { ok: true, opened: true };
   });
 
-  handle('workbench:backup:drill', () => service.runDrill());
+  handle('workbench:backup:drill', () => service.maintenance.runDrill());
 
   handle('workbench:backup:choose-target', async () => {
     if (process.env.WORKBENCH_E2E === '1') return service.getView();

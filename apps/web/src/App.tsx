@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type {
   UpdatePreferences,
   UpdateState,
@@ -18,6 +18,12 @@ import type {
   RpcResult,
   Tab,
 } from './types';
+
+const BackupOverviewPage = lazy(() =>
+  import('./pages/BackupOverviewPage').then((module) => ({
+    default: module.BackupOverviewPage,
+  })),
+);
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -402,6 +408,18 @@ export default function App() {
               />
             )}
           </div>
+
+          {tab === 'backup' && (
+            <Suspense
+              fallback={
+                <div className="page">
+                  <small className="muted">加载中…</small>
+                </div>
+              }
+            >
+              <BackupOverviewPage />
+            </Suspense>
+          )}
 
           {tab === 'settings' && (
             <SettingsPage

@@ -3,6 +3,7 @@ import type {
   UpdateState,
 } from '@workbench/shared/update/update';
 import type { AiStreamEvent } from '@workbench/shared/ai/chat';
+import type { BackupDashboardData } from '@workbench/shared/backup/dashboard';
 import type {
   BackupCleanupPreview,
   BackupDrillResult,
@@ -51,6 +52,7 @@ declare global {
       };
       backup?: {
         getState: () => Promise<BackupView>;
+        dashboard: () => Promise<BackupDashboardData>;
         create: () => Promise<BackupView>;
         setEnabled: (enabled: boolean) => Promise<BackupView>;
         updateSettings: (patch: {
